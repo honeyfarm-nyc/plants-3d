@@ -34,8 +34,11 @@ export function centerline(item, fraction) {
 }
 
 function directionAt(item, fraction) {
-  const base = add(subtract(item.end, item.start), scale(item.bend, 4 * (1 - 2 * fraction)));
-  return unit(item.nodes ? add(base, spineOffset(item.nodes, fraction)[1]) : base);
+  const chord = subtract(item.end, item.start);
+  const base = add(chord, scale(item.bend, 4 * (1 - 2 * fraction)));
+  const tangent = item.nodes ? add(base, spineOffset(item.nodes, fraction)[1]) : base;
+  if (Math.hypot(...tangent) > 1e-12) return unit(tangent);
+  return Math.hypot(...chord) > 1e-12 ? unit(chord) : [0, 1, 0];
 }
 
 const twigDepth = id => id.split("/").length - 1;
@@ -101,8 +104,20 @@ export function grow(input) {
     const bend = override
       ? scale(override, Math.min(1, length * 0.23 / (Math.hypot(...override) || 1)))
       : [Math.cos(angle) * amount, parent ? -amount * 0.55 : 0, Math.sin(angle) * amount];
-    if (p.gravity > 0 && parent && !override) bend[1] -= p.gravity * length * 0.15 * flexibility(id);
+    const sags = p.gravity > 0 && parent && !override;
+    const chord = scale(subtract(end, start), 1 / length);
+    const alongChord = vector => vector.reduce((sum, value, i) => sum + value * chord[i], 0);
+    if (sags) {
+      bend[1] -= p.gravity * length * 0.15 * flexibility(id);
+      const longitudinal = alongChord(bend);
+      for (let i = 0; i < 3; i++) bend[i] -= chord[i] * longitudinal;
+    }
     if (p.wall !== null) bend[0] = Math.min(bend[0], Math.max(0, p.wall - radius - Math.max(start[0], end[0])));
+    // Wall clipping can reintroduce a longitudinal bend. Keep the tangent advancing.
+    if (sags) {
+      const factor = Math.min(1, length * 0.23 / Math.abs(alongChord(bend)));
+      for (let i = 0; i < 3; i++) bend[i] *= factor;
+    }
     const item = { id, parent, start, end, bend, radius, tip };
     if (p.spineNodes > 1) {
       const edited = p.spines[id] ?? [];

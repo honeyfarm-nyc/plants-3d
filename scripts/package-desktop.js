@@ -16,7 +16,7 @@ try {
     filter: source => !source.includes("__pycache__") });
   const engine = join(root, "engine/target/release", process.platform === "win32" ? "plants-engine.exe" : "plants-engine");
   if (existsSync(engine)) await cp(engine, join(stage, "engine/bin", basename(engine)));
-  else console.warn("Rust engine not built; the package will use the Python worker. Run npm run build:engine first.");
+  else console.warn("Rust engine not built; the package will use the JavaScript worker for CPU generation. Run npm run build:engine first.");
   await writeFile(join(stage, "package.json"), JSON.stringify({
     name: manifest.name, productName: "Plants 3D Studio", version: manifest.version, main: manifest.main, type: manifest.type
   }));

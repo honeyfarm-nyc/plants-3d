@@ -117,4 +117,5 @@ claude mcp add plants-3d -- node /path/to/plants-3d/apps/cli/main.js mcp
 The default backend is the native Rust engine (`backend: "rust"` in results),
 then the Rust WebAssembly module (`"rust-wasm"`), then JavaScript (`"js"`, with a
 warning). `--backend js` forces JavaScript and `--backend cuda` needs an NVIDIA
-GPU with CuPy. All backends produce the same geometry.
+GPU with CuPy for compatible projects. When gravity, phototropism, or a season is enabled,
+a CUDA request uses a CPU backend and reports the actual backend and a warning.

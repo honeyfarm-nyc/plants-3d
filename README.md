@@ -200,9 +200,11 @@ The original dependency-free Python prototype is still available as
 ## NVIDIA CUDA generation
 
 The desktop **Generation processor** selector and the CLI `--backend` flag support
-`cpu`, `auto`, and `cuda`. CPU is the default. Automatic mode tries CUDA and
-falls back to CPU if unavailable. Explicit CUDA mode reports an error if it
-cannot run. Set `PLANTS3D_BACKEND` to change the default.
+`cpu`, `auto`, and `cuda`. CPU and automatic mode prefer the native Rust engine.
+The CLI can fall back to Rust WebAssembly, and both can use JavaScript when the
+native engine is unavailable. Select CUDA explicitly to use an NVIDIA GPU.
+Projects with gravity, phototropism, or a season selected fall back to CPU and show a warning.
+For compatible projects, explicit CUDA mode reports an error if CUDA cannot run.
 
 CUDA still runs through the Python worker and CuPy; moving it to Rust (CubeCL, with
 WebGPU on other vendors) is tracked in #31. CUDA runs the batched leaf-card position calculations using CuPy. Growth of

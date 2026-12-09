@@ -91,10 +91,11 @@ export function createHandlers(engine, cwd = process.cwd()) {
     },
     async render_preview(args) {
       const state = buildState(args);
-      const { trees: [tree], meshes: [geometry] } = await engine.generate(state, [state.age], true);
+      const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
       const image = renderPreview(state, geometry, { views: args.views, size: args.size ?? 384,
         background: args.background, deflate: deflateSync });
-      const result = { ok: true, views: image.views, width: image.width, height: image.height, stats: plantStats(tree, geometry) };
+      const result = { ok: true, backend, warnings: engine.warnings, views: image.views,
+        width: image.width, height: image.height, stats: plantStats(tree, geometry) };
       if (args.path) {
         const path = isAbsolute(args.path) ? args.path : resolve(cwd, args.path);
         await mkdir(dirname(path), { recursive: true });
@@ -107,7 +108,8 @@ export function createHandlers(engine, cwd = process.cwd()) {
       const state = buildState(args);
       const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
       return { content: [text({ ok: true, backend, project: state, stats: plantStats(tree, geometry),
-        segments: tree.segments.map(segment => ({ id: segment.id, parent: segment.parent })) })] };
+        segments: tree.segments.map(segment => ({ id: segment.id, parent: segment.parent })),
+        warnings: engine.warnings })] };
     }
   };
 }

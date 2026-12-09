@@ -4,6 +4,7 @@ const { existsSync } = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
+const { Worker } = require("node:worker_threads");
 
 const binaryName = process.platform === "win32" ? "plants-engine.exe" : "plants-engine";
 
@@ -31,6 +32,17 @@ function failedWorker(error) {
 
 function spawnWorker(executable, args, label) {
   const child = spawn(executable, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  return connectWorker(child, label, () => child.kill());
+}
+
+function javascriptWorker(coreDirectory) {
+  const worker = new Worker(path.join(__dirname, "javascript-worker.cjs"), {
+    stdin: true, stdout: true, stderr: true, workerData: { coreDirectory }
+  });
+  return connectWorker(worker, "JavaScript", () => worker.terminate());
+}
+
+function connectWorker(child, label, stop) {
   const reader = createInterface({ input: child.stdout });
   const pending = new Map();
   let sequence = 0;
@@ -59,7 +71,7 @@ function spawnWorker(executable, args, label) {
       if (!response || !Number.isInteger(response.id)) throw new Error("missing response ID");
     } catch (error) {
       fail(new Error("Invalid response from Plants 3D " + label + " worker: " + error.message));
-      child.kill();
+      stop();
       return;
     }
     const request = pending.get(response.id);
@@ -79,7 +91,7 @@ function spawnWorker(executable, args, label) {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           fail(new Error("Plants 3D " + label + " worker timed out"));
-          child.kill();
+          stop();
         }, 120000);
         pending.set(id, { resolve, reject, timer });
         child.stdin.write(JSON.stringify({ id, project, ages, backend, includeMesh, summary }) + "\n");
@@ -92,4 +104,4 @@ function spawnWorker(executable, args, label) {
   };
 }
 
-module.exports = { pythonWorker, rustWorker, rustEnginePath };
+module.exports = { javascriptWorker, pythonWorker, rustWorker, rustEnginePath };
