@@ -33,7 +33,12 @@ test("the Python worker preserves tree and mesh parity with the existing engine"
         { kind: "obstacle", min: [0.8, 0, -1], max: [2, 9, 1] },
         { kind: "shade", min: [-3, 0, -3], max: [-0.5, 8, 3], strength: 0.7 }
       ], pruned: ["branch-2"], pinned: { "branch-1": [1, 0.5, -0.3] } },
-    { lod: 2, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } }
+    { lod: 2, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } },
+    { branches: 4, twigs: 2, twigDepth: 3, spineNodes: 4, gnarl: 0.3, leaves: 3, curvature: 0.3,
+      spines: { "branch-1": [[0.2, 0.1, 0], [0, -0.2, 0.1]], trunk: [[0.3, 0, 0]] },
+      pruned: ["branch-2/twig-1/twig-2"], pinned: { "branch-3/twig-1/twig-1": [0.2, 0.3, 0.1] },
+      volumes: [{ kind: "obstacle", min: [0.5, 0, -1], max: [2, 9, 1] }] },
+    { lod: 1, twigs: 3, twigDepth: 2, spineNodes: 3, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } }
   ];
   for (const input of inputs) {
     const state = project(input);

@@ -2,7 +2,7 @@
 
 import math
 
-from growth import add, centerline, scale, subtract
+from growth import add, centerline, scale, spine_offset, subtract
 
 
 def unit(vector):
@@ -17,14 +17,16 @@ def cross(a, b):
 
 def tangent(segment, t):
     direction = subtract(segment["end"], segment["start"])
-    return unit(add(direction, scale(segment["bend"], 4 * (1 - 2 * t))))
+    base = add(direction, scale(segment["bend"], 4 * (1 - 2 * t)))
+    nodes = segment.get("nodes")
+    return unit(add(base, spine_offset(nodes, t)[1]) if nodes else base)
 
 
 def mesh(project, tree):
     vertices, uv, normals, wood, foliage, parts = [], [], [], [], [], []
     lod, wall = project["lod"], project["wall"]
     sides_by_kind = ((12, 8, 5), (8, 5, 3), (5, 3, 0))[lod]
-    rings = (6, 4, 2)[lod]
+    base_rings = (6, 4, 2)[lod]
 
     def vertex(point, texture, normal):
         if wall is not None:
@@ -42,6 +44,7 @@ def mesh(project, tree):
         reference = [1, 0, 0] if abs(tangent(segment, 0.5)[1]) > 0.95 else [0, 1, 0]
         first, stride = len(vertices) + 1, sides + 1
         length = math.hypot(*subtract(segment["end"], segment["start"]))
+        rings = base_rings * (len(segment["nodes"]) + 1 if segment.get("nodes") else 1)
         for ring in range(rings + 1):
             fraction = ring / rings
             center = centerline(segment, fraction)

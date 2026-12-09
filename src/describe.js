@@ -1,0 +1,145 @@
+// Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
+import { connections, defaultGraph, fields, materials, presets } from "./project.js";
+import { errorCodes, exitCodes } from "./errors.js";
+import { textureModes } from "./textures.js";
+
+export const cliVersion = "0.3.0";
+
+const units = { height: "m", leafSize: "m", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const descriptions = {
+  seed: "Random seed. The same seed and settings give identical output.",
+  height: "Mature trunk height in metres.",
+  age: "Maturity from sapling (0) to mature (1). Scales height and branch count.",
+  branches: "Number of primary branches on the trunk at full maturity.",
+  spread: "Crown width multiplier.",
+  curvature: "How strongly branches bend along their length.",
+  twigs: "Twigs per branch (or per trunk when twigs grow from the trunk).",
+  twigDepth: "Levels of twigs: 1 = twigs on branches; 2-4 = twigs that grow their own twigs (cost grows with twigs^levels).",
+  spineNodes: "Spans per branch spine. 1 = one smooth curve; 2-6 adds interior control nodes that gnarl or --spine can move.",
+  gnarl: "Random offset of interior spine nodes as a fraction of branch length (needs spineNodes > 1).",
+  leaves: "Leaf cards per input segment.",
+  leafSize: "Maximum leaf length in metres.",
+  wall: "Optional wall plane at +X in metres; null disables it.",
+  shade: "Directional shade from +X; reduces growth toward the shaded side.",
+  lod: "Level of detail: 0 full, 1 reduced, 2 lowest (drops twigs).",
+  barkColor: "Bark base colour, #RRGGBB.",
+  leafColor: "Foliage base colour, #RRGGBB.",
+  textures: "Material detail: solid colours or procedural bark and leaf-cutout textures."
+};
+const flag = key => key.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
+
+export function catalogue() {
+  const parameters = {};
+  for (const [key, spec] of Object.entries(fields)) {
+    parameters[key] = {
+      flag: "--" + flag(key), type: spec.step === 1 ? "integer" : "number",
+      min: spec.min, max: spec.max, step: spec.step, default: spec.value,
+      ...(units[key] ? { units: units[key] } : {}),
+      ...(key === "wall" ? { nullable: true, nullFlagValue: "none" } : {}),
+      description: descriptions[key]
+    };
+  }
+  for (const [key, spec] of Object.entries(materials)) {
+    parameters[key] = { flag: "--" + flag(key), type: "color", pattern: "^#[0-9a-fA-F]{6}$",
+      default: spec.value, description: descriptions[key] };
+  }
+  parameters.textures = { flag: "--textures", type: "enum", values: Object.keys(textureModes),
+    default: "none", description: descriptions.textures };
+  return {
+    tool: "plants-3d",
+    version: cliVersion,
+    units: "metres, Y-up",
+    commands: {
+      describe: "Print this catalogue.",
+      schema: "Print the JSON Schema for .plants.json project files.",
+      mcp: "Run a Model Context Protocol server on stdio (tools: describe_parameters, generate_plant, render_preview, inspect_plant).",
+      generate: "Create assets from JSON specs in one call (--spec FILE or -, repeatable; --manifest FILE).",
+      project: "Write a normalised project JSON from flags and/or --project.",
+      inspect: "Report the segment hierarchy, leaf count, and mesh size.",
+      timeline: "Sample hierarchy sizes across maturity (--frames, --from, --to).",
+      export: "Write an OBJ or GLB (--format, --animation, --output).",
+      render: "Write a PNG preview without a GPU (--views, --size, --background, --output)."
+    },
+    globalFlags: {
+      "--json": "Write one JSON result envelope to stdout, including on errors.",
+      "--project FILE": "Start from a saved project.",
+      "--preset ID": "Apply a species preset before other flags.",
+      "--backend js|cpu|auto|cuda": "Generation backend. js needs no Python; cpu/auto/cuda use the Python worker (auto tries CUDA)."
+    },
+    parameters,
+    graph: { connections: Object.fromEntries(Object.entries(connections).map(([node, sources]) =>
+      [node, { flag: "--" + node + "-from", values: Object.keys(sources), default: defaultGraph[node] }])) },
+    edits: {
+      "--prune ID": "Remove a segment and its children (repeatable).",
+      "--pin ID=X,Y,Z": "Fix a segment's tip offset in metres (repeatable).",
+      "--bend ID=X,Y,Z": "Override a segment's bend vector (repeatable).",
+      "--spine ID=X,Y,Z;X,Y,Z": "Set interior spine node offsets in metres for a segment, in order from base to tip (repeatable).",
+      "--volume obstacle:X0,Y0,Z0,X1,Y1,Z1": "Obstacle box that clips growth (repeatable, up to 32).",
+      "--volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH": "Shade box that reduces growth (repeatable)."
+    },
+    segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]",
+    export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB." },
+    spec: {
+      fields: {
+        name: "Optional job name used in results.",
+        preset: "Optional preset ID applied first.",
+        project: "Partial or full project; overrides the preset.",
+        outputs: "[{ path, format?: glb|obj, animation?: none|growth|wind, lod?: 0|1|2 }]; paths are relative to the spec file.",
+        budget: "{ maxTriangles }: picks the most detailed LOD that fits, else BUDGET_EXCEEDED.",
+        preview: "{ path, views?, size?, background? }: PNG preview of the generated plant.",
+        variants: "{ count: 1-1000, seed?: sequential|random }: numbered copies with different seeds."
+      },
+      batch: "{ jobs: [spec, ...] } or repeated --spec; batches write manifest.json and exit 3 if any job failed.",
+      example: { preset: "silver-birch", project: { seed: 7, textures: "procedural" },
+        outputs: [{ path: "birch.glb", animation: "wind" }], budget: { maxTriangles: 20000 },
+        preview: { path: "birch.png", views: ["front", "side"] } }
+    },
+    render: { views: ["front", "side", "back", "top", "iso"], defaultViews: ["front", "side", "top"],
+      size: { min: 64, max: 2048, default: 512, note: "pixels per view; views are placed side by side" },
+      background: { default: "#dfe5e1", values: "#RRGGBB or transparent" } },
+    presets: Object.fromEntries(Object.entries(presets).map(([id, preset]) =>
+      [id, { label: preset.label, settings: preset.settings }])),
+    exitCodes,
+    errorCodes: Object.keys(errorCodes)
+  };
+}
+
+const vector = { type: "array", items: { type: "number", minimum: -300, maximum: 300 }, minItems: 3, maxItems: 3 };
+const point = { type: "array", items: { type: "number", minimum: -500, maximum: 500 }, minItems: 3, maxItems: 3 };
+const segment = "^(?:branch-[1-9][0-9]{0,2}(?:/twig-[1-3]){0,4}|trunk(?:/twig-[1-3]){1,4})$";
+
+export function schema() {
+  const properties = { version: { const: 1 } };
+  for (const [key, spec] of Object.entries(fields)) {
+    const number = { type: spec.step === 1 ? "integer" : "number", minimum: spec.min, maximum: spec.max,
+      default: spec.value, description: descriptions[key] };
+    properties[key] = key === "wall" ? { ...number, type: ["number", "null"], default: null } : number;
+  }
+  for (const [key, spec] of Object.entries(materials)) {
+    properties[key] = { type: "string", pattern: "^#[0-9a-fA-F]{6}$", default: spec.value, description: descriptions[key] };
+  }
+  properties.textures = { enum: Object.keys(textureModes), default: "none", description: descriptions.textures };
+  properties.volumes = { type: "array", maxItems: 32, items: { oneOf: [
+    { type: "object", required: ["kind", "min", "max"], additionalProperties: false,
+      properties: { kind: { const: "obstacle" }, min: point, max: point } },
+    { type: "object", required: ["kind", "min", "max"], additionalProperties: false,
+      properties: { kind: { const: "shade" }, min: point, max: point, strength: { type: "number", minimum: 0, maximum: 1, default: 0.5 } } }
+  ] }, description: "Axis-aligned boxes; min must be below max on every axis." };
+  properties.graph = { type: "object", additionalProperties: false, properties: Object.fromEntries(
+    Object.entries(connections).map(([node, sources]) => [node, { enum: Object.keys(sources), default: defaultGraph[node] }])) };
+  properties.pruned = { type: "array", items: { type: "string", pattern: segment }, uniqueItems: true };
+  properties.pinned = { type: "object", propertyNames: { pattern: segment }, additionalProperties: vector };
+  properties.spines = { type: "object", propertyNames: { pattern: segment.replace("^(?:", "^(?:trunk|") },
+    additionalProperties: { type: "array", minItems: 1, maxItems: 5, items: vector },
+    description: "Interior spine node offsets per segment (metres), base to tip; used when spineNodes > 1." };
+  properties.bends = { type: "object", propertyNames: { pattern: segment.replace("^(?:", "^(?:trunk|") }, additionalProperties: vector };
+  return {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://github.com/opme/plants-3d/schemas/project-v1.json",
+    title: "Plants 3D project",
+    description: "Editable plant project. Every property is optional; missing values use the defaults.",
+    type: "object",
+    additionalProperties: false,
+    properties
+  };
+}

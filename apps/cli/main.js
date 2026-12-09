@@ -1,18 +1,33 @@
 import { parseArgs } from "node:util";
+import { deflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
 import { connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
 import { obj } from "../../src/tree.js";
 
 import { exportAges, glb } from "../../src/glb.js";
-import { fileURLToPath } from "node:url";
-import { pythonWorker } from "../desktop/python-worker.cjs";
+import { catalogue, schema } from "../../src/describe.js";
+import { errorEnvelope, exitCodeFor, invalid, PlantsError } from "../../src/errors.js";
+import { plantStats } from "../../src/stats.js";
+import { renderPreview } from "../../src/render.js";
+import { createEngine } from "./engine.js";
+import { loadJobs, runJob } from "./spec.js";
+import { dirname, resolve } from "node:path";
+
+const commands = ["describe", "schema", "generate", "mcp", "project", "inspect", "timeline", "export", "render"];
 
 const help = `Plants 3D CLI
+
+  node apps/cli/main.js describe            machine-readable parameters, presets, and codes
+  node apps/cli/main.js schema              JSON Schema for .plants.json projects
+  node apps/cli/main.js mcp [--backend B]   Model Context Protocol server on stdio for AI agents
+  node apps/cli/main.js generate --spec FILE|- [--spec FILE ...] [--manifest FILE] [--backend B] [--json]
+                                            one-call assets from JSON specs (outputs, budget, preview, variants)
 
   node apps/cli/main.js project [--project FILE] [options] [--output FILE]
   node apps/cli/main.js inspect [--project FILE] [options] [--output FILE]
   node apps/cli/main.js timeline [--project FILE] [--frames N] [--from N] [--to N] [--output FILE]
   node apps/cli/main.js export [--project FILE] [options] --output FILE
+  node apps/cli/main.js render [--project FILE] [options] [--views front,side,top] [--size N] --output FILE.png
 
   project writes editable project JSON; inspect writes the hierarchy and mesh counts.
   timeline samples maturity between --from and --to (defaults: 12 frames, 0 to 1).
@@ -20,61 +35,87 @@ const help = `Plants 3D CLI
 
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
+  --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
   --branches-from trunk|none --twigs-from branches|trunk|none
   --leaves-from tips|branches|twigs|trunk|none
   --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
-  --textures none|procedural
-  --format obj|glb --animation none|growth|wind --backend cpu|auto|cuda
+  --textures none|procedural --json
+  --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
+  --format obj|glb --animation none|growth|wind --backend js|cpu|auto|cuda
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
-  --bend ID=X,Y,Z --unbend ID
+  --bend ID=X,Y,Z --unbend ID --spine ID=X,Y,Z;X,Y,Z --unspine ID
   Prune, restore, pin, unpin, bend, and unbend flags may be repeated.`;
 
-async function run() {
-  const argv = process.argv.slice(2);
-  if (!argv.length || argv[0] === "--help" || argv.includes("--help")) {
-    console.log(help);
-    return;
-  }
-  const command = argv.shift();
-  if (!["project", "inspect", "timeline", "export"].includes(command)) throw new Error("Unknown command " + command);
+const kebab = key => key.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
+const usage = message => new PlantsError("USAGE", message);
+const wantsJson = process.argv.includes("--json");
+
+export function parse(argv) {
   const flags = Object.fromEntries(Object.keys(fields).map(key => [
-    key === "leafSize" ? "leaf-size" : key, { type: "string" }
+    kebab(key), { type: "string" }
   ]));
   for (const name of ["bark-color", "leaf-color"]) flags[name] = { type: "string" };
   for (const node of Object.keys(connections)) flags[node + "-from"] = { type: "string" };
-  const { values } = parseArgs({ args: argv, options: {
-    ...flags,
-    project: { type: "string" },
-    output: { type: "string" },
-    preset: { type: "string" },
-    format: { type: "string" },
-    animation: { type: "string" },
-    backend: { type: "string" },
-    textures: { type: "string" },
-    volume: { type: "string", multiple: true },
-    "clear-volumes": { type: "boolean" },
-    frames: { type: "string" },
-    from: { type: "string" },
-    to: { type: "string" },
-    prune: { type: "string", multiple: true },
-    restore: { type: "string", multiple: true },
-    "restore-all": { type: "boolean" },
-    pin: { type: "string", multiple: true },
-    bend: { type: "string", multiple: true },
-    unbend: { type: "string", multiple: true },
-    unpin: { type: "string", multiple: true }
-  } });
-  if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
-    throw new Error("--frames, --from, and --to are timeline options");
+  try {
+    return parseArgs({ args: argv, options: {
+      ...flags,
+      json: { type: "boolean" },
+      spec: { type: "string", multiple: true },
+      manifest: { type: "string" },
+      project: { type: "string" },
+      output: { type: "string" },
+      preset: { type: "string" },
+      format: { type: "string" },
+      animation: { type: "string" },
+      backend: { type: "string" },
+      textures: { type: "string" },
+      views: { type: "string" },
+      size: { type: "string" },
+      background: { type: "string" },
+      volume: { type: "string", multiple: true },
+      "clear-volumes": { type: "boolean" },
+      frames: { type: "string" },
+      from: { type: "string" },
+      to: { type: "string" },
+      prune: { type: "string", multiple: true },
+      restore: { type: "string", multiple: true },
+      "restore-all": { type: "boolean" },
+      pin: { type: "string", multiple: true },
+      bend: { type: "string", multiple: true },
+      spine: { type: "string", multiple: true },
+      unspine: { type: "string", multiple: true },
+      unbend: { type: "string", multiple: true },
+      unpin: { type: "string", multiple: true }
+    } }).values;
+  } catch (error) {
+    throw usage(error.message);
   }
-  if (command !== "export" && (values.format || values.animation)) {
-    throw new Error("--format and --animation are export options");
+}
+
+async function loadProject(path) {
+  let text;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    throw new PlantsError("READ_FAILED", "Could not read project " + path + ": " + error.message, { field: "project" });
   }
-  const data = project(values.project ? JSON.parse(await readFile(values.project, "utf8")) : {});
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new PlantsError("INVALID_PROJECT", "Project " + path + " is not valid JSON: " + error.message, { field: "project" });
+  }
+}
+
+// Builds a validated project from --project, --preset, and modelling flags.
+export async function buildProject(values) {
+  const data = project(values.project ? await loadProject(values.project) : {});
   if (values.preset !== undefined) {
-    if (!Object.hasOwn(presets, values.preset)) throw new Error("Unknown preset " + values.preset);
+    if (!Object.hasOwn(presets, values.preset)) {
+      throw new PlantsError("UNKNOWN_PRESET", "Unknown preset " + values.preset,
+        { field: "preset", allowed: Object.keys(presets) });
+    }
     Object.assign(data, presets[values.preset].settings);
   }
   for (const key of Object.keys(materials)) {
@@ -87,14 +128,14 @@ async function run() {
     const [kind, coordinates, extra] = value.split(":");
     const fields = coordinates?.split(",") ?? [];
     if (extra !== undefined || fields.some(field => !field.trim()) ||
-        fields.length !== (kind === "shade" ? 7 : 6)) throw new Error("Invalid scene volume");
+        fields.length !== (kind === "shade" ? 7 : 6)) throw invalid("volumes", "Invalid scene volume");
     const numbers = fields.map(Number);
     data.volumes.push({ kind, min: numbers.slice(0, 3), max: numbers.slice(3, 6), strength: numbers[6] });
   }
   for (const key of Object.keys(fields)) {
-    const flag = key === "leafSize" ? "leaf-size" : key;
+    const flag = kebab(key);
     if (values[flag] === undefined) continue;
-    if (!values[flag].trim()) throw new Error("Missing value for --" + flag);
+    if (!values[flag].trim()) throw invalid(key, "Missing value for --" + flag);
     data[key] = key === "wall" && values[flag] === "none" ? null : Number(values[flag]);
   }
   for (const node of Object.keys(connections)) {
@@ -102,7 +143,7 @@ async function run() {
     if (source !== undefined) data.graph[node] = source;
   }
   const edits = [...values.prune ?? [], ...values.restore ?? [], ...values.unpin ?? []];
-  if (edits.some(id => !segmentId.test(id))) throw new Error("Invalid segment ID");
+  if (edits.some(id => !segmentId.test(id))) throw invalid("pruned", "Invalid segment ID");
   const cuts = new Set(values["restore-all"] ? [] : data.pruned);
   for (const id of values.restore ?? []) cuts.delete(id);
   for (const id of values.prune ?? []) cuts.add(id);
@@ -110,75 +151,190 @@ async function run() {
   for (const id of values.unpin ?? []) delete data.pinned[id];
   for (const pin of values.pin ?? []) {
     const [id, vector, extra] = pin.split("=");
-    if (!segmentId.test(id) || !vector || extra !== undefined) throw new Error("Use --pin ID=X,Y,Z");
+    if (!segmentId.test(id) || !vector || extra !== undefined) throw invalid("pinned", "Use --pin ID=X,Y,Z");
     const parts = vector.split(",");
-    if (parts.some(value => !value.trim())) throw new Error("Use --pin ID=X,Y,Z");
+    if (parts.some(value => !value.trim())) throw invalid("pinned", "Use --pin ID=X,Y,Z");
     data.pinned[id] = parts.map(Number);
   }
   for (const id of values.unbend ?? []) {
-    if (id !== "trunk" && !segmentId.test(id)) throw new Error("Invalid bend segment ID");
+    if (id !== "trunk" && !segmentId.test(id)) throw invalid("bends", "Invalid bend segment ID");
     delete data.bends[id];
+  }
+  for (const id of values.unspine ?? []) {
+    if (id !== "trunk" && !segmentId.test(id)) throw invalid("spines", "Invalid spine segment ID");
+    delete data.spines[id];
+  }
+  for (const spine of values.spine ?? []) {
+    const [id, list, extra] = spine.split("=");
+    const nodes = list?.split(";").map(node => node.split(",")) ?? [];
+    if ((id !== "trunk" && !segmentId.test(id)) || extra !== undefined || !nodes.length ||
+        nodes.some(parts => parts.length !== 3 || parts.some(value => !value.trim()))) {
+      throw invalid("spines", "Use --spine ID=X,Y,Z;X,Y,Z (one offset per interior spine node)");
+    }
+    data.spines[id] = nodes.map(parts => parts.map(Number));
   }
   for (const bend of values.bend ?? []) {
     const [id, vector, extra] = bend.split("=");
     const parts = vector?.split(",") ?? [];
     if ((id !== "trunk" && !segmentId.test(id)) || extra !== undefined ||
-        parts.length !== 3 || parts.some(value => !value.trim())) throw new Error("Use --bend ID=X,Y,Z");
+        parts.length !== 3 || parts.some(value => !value.trim())) throw invalid("bends", "Use --bend ID=X,Y,Z");
     data.bends[id] = parts.map(Number);
   }
-  const state = project(data);
-  const json = value => JSON.stringify(value, null, 2) + "\n";
-  const result = command === "project" ? json(state) : await evaluate(command, state, values, json);
-  if (values.output) await writeFile(values.output, result, "utf8");
-  else process.stdout.write(result);
+  return project(data);
 }
 
-async function evaluate(command, state, values, json) {
-  const backend = values.backend;
-  if (backend !== undefined && !["cpu", "auto", "cuda"].includes(backend)) {
-    throw new Error("Invalid generation backend");
-  }
-  const worker = pythonWorker(fileURLToPath(new URL("../../src/python/worker.py", import.meta.url)));
+async function write(path, content) {
   try {
-    if (command === "inspect") {
-      const { trees: [tree], meshes: [geometry], backend: used } =
-        await worker.generate(state, [state.age], backend, true);
-      return json({ project: state, backend: used, segments: tree.segments, leaves: tree.leaves.length,
-        mesh: { vertices: geometry.vertices.length, faces: geometry.wood.length + geometry.foliage.length } });
-    }
-    if (command === "timeline") {
-      const frames = Number(values.frames ?? 12);
-      const from = Number(values.from ?? 0);
-      const to = Number(values.to ?? 1);
-      if (!Number.isInteger(frames) || frames < 2 || frames > 120) {
-        throw new Error("--frames must be an integer between 2 and 120");
-      }
-      if (values.from?.trim() === "" || values.to?.trim() === "" ||
-          !(0 <= from && from <= to && to <= 1)) {
-        throw new Error("Timeline maturity must satisfy 0 <= from <= to <= 1");
-      }
-      const ages = Array.from({ length: frames }, (_, frame) =>
-        frame === frames - 1 ? to : from + (to - from) * frame / (frames - 1));
-      const { frames: samples, backend: used } = await worker.generate(state, ages, backend, false, true);
-      return json({ project: state, backend: used, frames: samples.map((sample, frame) =>
-        ({ frame, age: ages[frame], ...sample })) });
-    }
-    const format = values.format ?? (values.output?.toLowerCase().endsWith(".glb") ? "glb" : "obj");
-    const animation = values.animation ?? "none";
-    if (!["glb", "obj"].includes(format)) throw new Error("Unknown export format " + format);
-    if (!["none", "growth", "wind"].includes(animation)) throw new Error("Invalid GLB animation");
-    if (format === "obj" && animation !== "none") throw new Error("Animation export requires GLB");
-    const ages = exportAges(state.age, animation);
-    const { meshes } = await worker.generate(state, ages, backend, true);
-    if (format === "obj") return obj(state, meshes[0]);
-    const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
-    return glb(state, { animation, meshAtAge: age => byAge.get(age) });
-  } finally {
-    worker.close();
+    await writeFile(path, content, typeof content === "string" ? "utf8" : undefined);
+  } catch (error) {
+    throw new PlantsError("WRITE_FAILED", "Could not write " + path + ": " + error.message, { field: "output" });
   }
+  return typeof content === "string" ? Buffer.byteLength(content) : content.length;
+}
+
+// Writes or prints a command result. With --json, returns one envelope; otherwise keeps the human format.
+async function emit(command, values, content, extra = {}) {
+  const outputs = [];
+  if (values.output) {
+    const bytes = await write(values.output, content);
+    outputs.push({ path: values.output, ...(extra.format ? { format: extra.format } : {}), bytes });
+  } else if (!values.json) {
+    process.stdout.write(content);
+    return;
+  } else if (typeof content !== "string") {
+    throw usage("--output is required for binary exports with --json");
+  }
+  if (!values.json) return;
+  const envelope = { ok: true, command, outputs, ...extra.envelope };
+  if (!values.output && typeof content === "string") envelope.result = JSON.parse(content);
+  process.stdout.write(JSON.stringify(envelope, null, 2) + "\n");
+}
+
+async function run() {
+  const argv = process.argv.slice(2);
+  if (!argv.length || argv[0] === "--help" || argv.includes("--help")) {
+    console.log(help);
+    return;
+  }
+  const command = argv.shift();
+  if (!commands.includes(command)) {
+    throw new PlantsError("UNKNOWN_COMMAND", "Unknown command " + command, { allowed: commands });
+  }
+  const values = parse(argv);
+  const json = value => JSON.stringify(value, null, 2) + "\n";
+  if (command === "describe") return emit(command, values, json(catalogue()));
+  if (command === "schema") return emit(command, values, json(schema()));
+  if (command === "generate") return generate(values);
+  if (command === "mcp") return (await import("./mcp.js")).serve({ backend: values.backend });
+  if (values.spec || values.manifest) throw usage("--spec and --manifest are generate options");
+  if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
+    throw usage("--frames, --from, and --to are timeline options");
+  }
+  if (command !== "export" && (values.format || values.animation)) {
+    throw usage("--format and --animation are export options");
+  }
+  if (command !== "render" && ["views", "size", "background"].some(key => values[key] !== undefined)) {
+    throw usage("--views, --size, and --background are render options");
+  }
+  const state = await buildProject(values);
+  if (command === "project") return emit(command, values, json(state));
+  const engine = createEngine(values.backend);
+  try {
+    const result = await evaluate(command, state, values, json, engine);
+    const envelope = { backend: result.backend, ...(result.stats ? { stats: result.stats } : {}), warnings: engine.warnings };
+    if (!values.json) for (const warning of engine.warnings) console.error("plants-3d: warning: " + warning);
+    await emit(command, values, result.content, { format: result.format, envelope });
+  } finally {
+    engine.close();
+  }
+}
+
+async function generate(values) {
+  const jobs = await loadJobs(values.spec);
+  const engine = createEngine(values.backend);
+  const entries = [];
+  try {
+    for (const job of jobs) {
+      try {
+        entries.push(await runJob(job, engine));
+      } catch (error) {
+        if (!(error instanceof PlantsError)) throw error;
+        entries.push({ name: job.name, ok: false, error: errorEnvelope(error).error });
+      }
+    }
+  } finally {
+    engine.close();
+  }
+  const ok = entries.every(entry => entry.ok);
+  let manifest;
+  if (values.manifest || jobs.length > 1) {
+    manifest = resolve(values.manifest ?? resolve(jobs[0].base, "manifest.json"));
+    await write(manifest, JSON.stringify({ tool: "plants-3d", jobs: entries }, null, 2) + "\n");
+  }
+  const outputs = entries.flatMap(entry => [...entry.outputs ?? [], ...entry.preview ? [entry.preview] : []]);
+  if (values.json) {
+    process.stdout.write(JSON.stringify({ ok, command: "generate", outputs, jobs: entries,
+      ...(manifest ? { manifest } : {}), warnings: engine.warnings }, null, 2) + "\n");
+  } else {
+    for (const warning of engine.warnings) console.error("plants-3d: warning: " + warning);
+    for (const entry of entries) {
+      if (entry.ok) console.log(entry.name + ": " + [...entry.outputs, ...entry.preview ? [entry.preview] : []]
+        .map(output => output.path).join(", ") + " (" + entry.stats.triangles + " triangles, LOD " + entry.lod + ")");
+      else console.error("plants-3d: " + entry.name + ": " + entry.error.message);
+    }
+    if (manifest) console.log("manifest: " + manifest);
+  }
+  if (!ok) process.exitCode = 3;
+}
+
+async function evaluate(command, state, values, json, engine) {
+  if (command === "inspect") {
+    const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
+    return { backend, stats: plantStats(tree, geometry), content: json({ project: state, backend, segments: tree.segments,
+      leaves: tree.leaves.length, mesh: { vertices: geometry.vertices.length, faces: geometry.wood.length + geometry.foliage.length } }) };
+  }
+  if (command === "timeline") {
+    const frames = Number(values.frames ?? 12);
+    const from = Number(values.from ?? 0);
+    const to = Number(values.to ?? 1);
+    if (!Number.isInteger(frames) || frames < 2 || frames > 120) {
+      throw invalid("frames", "--frames must be an integer between 2 and 120");
+    }
+    if (values.from?.trim() === "" || values.to?.trim() === "" ||
+        !(0 <= from && from <= to && to <= 1)) {
+      throw invalid("from", "Timeline maturity must satisfy 0 <= from <= to <= 1");
+    }
+    const ages = Array.from({ length: frames }, (_, frame) =>
+      frame === frames - 1 ? to : from + (to - from) * frame / (frames - 1));
+    const { frames: samples, backend } = await engine.generate(state, ages, false, true);
+    return { backend, content: json({ project: state, backend, frames: samples.map((sample, frame) =>
+      ({ frame, age: ages[frame], ...sample })) }) };
+  }
+  if (command === "render") {
+    const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
+    const size = values.size === undefined ? 512 : Number(values.size);
+    const preview = renderPreview(state, geometry, { size, background: values.background, deflate: deflateSync,
+      views: values.views === undefined ? undefined : values.views.split(",").map(view => view.trim()) });
+    return { backend, format: "png", stats: { ...plantStats(tree, geometry),
+      image: { width: preview.width, height: preview.height, views: preview.views } }, content: preview.png };
+  }
+  const format = values.format ?? (values.output?.toLowerCase().endsWith(".glb") ? "glb" : "obj");
+  const animation = values.animation ?? "none";
+  if (!["glb", "obj"].includes(format)) throw invalid("format", "Unknown export format " + format, ["glb", "obj"]);
+  if (!["none", "growth", "wind"].includes(animation)) {
+    throw invalid("animation", "Invalid GLB animation", ["none", "growth", "wind"]);
+  }
+  if (format === "obj" && animation !== "none") throw invalid("animation", "Animation export requires GLB");
+  const ages = exportAges(state.age, animation);
+  const { trees, meshes, backend } = await engine.generate(state, ages, true);
+  const stats = plantStats(trees[0], meshes[0]);
+  if (format === "obj") return { backend, stats, format, content: obj(state, meshes[0]) };
+  const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
+  return { backend, stats, format, content: glb(state, { animation, meshAtAge: age => byAge.get(age) }) };
 }
 
 run().catch(error => {
-  console.error("plants-3d: " + error.message);
-  process.exitCode = 1;
+  if (wantsJson) process.stdout.write(JSON.stringify(errorEnvelope(error), null, 2) + "\n");
+  else console.error("plants-3d: " + error.message);
+  process.exitCode = exitCodeFor(error);
 });

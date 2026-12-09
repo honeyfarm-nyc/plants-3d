@@ -3,3 +3,5 @@ dist/
 __pycache__/
 *.obj
 release/
+examples/specs/out/
+examples/specs/manifest.json

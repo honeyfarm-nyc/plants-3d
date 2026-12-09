@@ -1,19 +1,21 @@
+import { invalid } from "./errors.js";
+
 const coordinateLimit = 500;
 
 export function validateVolumes(volumes) {
-  if (!Array.isArray(volumes) || volumes.length > 32) throw new Error("Use up to 32 scene volumes");
+  if (!Array.isArray(volumes) || volumes.length > 32) throw invalid("volumes", "Use up to 32 scene volumes");
   return volumes.map((volume, index) => {
     if (!volume || !["obstacle", "shade"].includes(volume.kind) ||
         ![volume.min, volume.max].every(point => Array.isArray(point) && point.length === 3 &&
           point.every(n => Number.isFinite(n) && Math.abs(n) <= coordinateLimit)) ||
         !volume.min.every((value, axis) => value < volume.max[axis])) {
-      throw new Error("Invalid bounds for scene volume " + (index + 1));
+      throw invalid("volumes." + index, "Invalid bounds for scene volume " + (index + 1));
     }
     const result = { kind: volume.kind, min: [...volume.min], max: [...volume.max] };
     if (result.kind === "shade") {
       const strength = volume.strength ?? 0.5;
       if (!Number.isFinite(strength) || strength < 0 || strength > 1) {
-        throw new Error("Shade strength must be between 0 and 1");
+        throw invalid("volumes." + index + ".strength", "Shade strength must be between 0 and 1");
       }
       result.strength = strength;
     }

@@ -1,0 +1,110 @@
+# Plants 3D for AI agents
+
+Plants 3D generates procedural trees and plants as GLB or OBJ files. Units are
+metres and Y is up. The same settings and seed always produce identical files.
+Call it from the command line or as an MCP server.
+
+## Workflow
+
+1. **Discover**: `node apps/cli/main.js describe` lists every parameter (flag,
+   range, default, units), the presets, the spec format, render options, error
+   codes, and exit codes. `node apps/cli/main.js schema` prints the JSON Schema
+   for project files.
+2. **Write a spec**: start from a preset and override only what you need. See
+   [examples/specs](../examples/specs).
+3. **Generate**: `node apps/cli/main.js generate --spec plant.json --json`.
+4. **Check**: open the `preview` PNG from the spec, or run
+   `node apps/cli/main.js render --project plant.plants.json --views front,side,top --output check.png`.
+5. **Adjust and repeat**: change a few parameters, keep the seed to compare
+   like with like, or change the seed for a different individual.
+
+## Spec
+
+```json
+{
+  "name": "game-birch",
+  "preset": "silver-birch",
+  "project": { "seed": 21, "textures": "procedural" },
+  "outputs": [
+    { "path": "out/game-birch.glb", "animation": "wind" },
+    { "path": "out/game-birch-far.glb", "lod": 2 }
+  ],
+  "budget": { "maxTriangles": 12000 },
+  "preview": { "path": "out/game-birch.png", "views": ["front", "side", "top"], "size": 256 }
+}
+```
+
+- `project` takes any project field (see `schema`). It is applied on top of the preset.
+- `outputs[].format` is inferred from `.glb` or `.obj`. Animations (`growth`, `wind`) need GLB.
+- `budget.maxTriangles` lowers the level of detail until the plant fits. If even
+  LOD 2 is too large, the job fails with `BUDGET_EXCEEDED`.
+- `variants: { "count": 10, "seed": "random" }` writes `name-001.glb` to `name-010.glb`.
+  `"sequential"` uses seeds `seed`, `seed+1`, and so on.
+- `{ "jobs": [spec, ...] }` runs a batch and writes `manifest.json` next to the spec.
+- Relative paths resolve against the spec file. With `--spec -` (stdin) they
+  resolve against the working directory.
+
+## Results
+
+With `--json`, stdout holds exactly one JSON document:
+
+```json
+{ "ok": true, "command": "generate", "outputs": [{ "path": "...", "format": "glb", "bytes": 81234 }],
+  "jobs": [{ "name": "game-birch", "ok": true, "lod": 1, "stats": { "triangles": 4876, "bounds": { "min": [], "max": [] } } }],
+  "warnings": [] }
+```
+
+`stats.bounds` gives the plant's extent in metres. Use it to place the asset
+or to check its scale.
+
+## Errors and recovery
+
+| Exit | Code | What to do |
+| --- | --- | --- |
+| 2 | `INVALID_PARAMETER` | Fix `error.field`. Ranges are in `describe`, and enums are listed in `error.allowed`. |
+| 2 | `UNKNOWN_PRESET` | Pick one from `error.allowed`. |
+| 2 | `INVALID_SPEC` | Fix the spec field named in `error.field`. |
+| 2 | `INVALID_PROJECT`, `READ_FAILED` | Check the file path and that the file is valid JSON. |
+| 2 | `USAGE`, `UNKNOWN_COMMAND` | Check the command and flags against `describe`. |
+| 3 | `BUDGET_EXCEEDED` | Reduce `branches`, `twigs`, or `leaves`, or raise the budget. |
+| 3 | `GENERATION_FAILED` | Retry with `--backend js`. CUDA errors mean no usable NVIDIA GPU. |
+| 4 | `WRITE_FAILED` | Choose a writable output path. |
+
+In a batch, a failed job does not stop the others. The envelope and manifest
+show `ok: false` for that job, and the exit code is 3.
+
+## Choosing parameters
+
+- **Scale**: `height` is the mature trunk height in metres. Small shrubs are
+  about 0.5–2 m, garden trees 4–10 m, and large trees 15–30 m.
+  `leafSize` is in metres (0.03–0.1 for small leaves, 0.2–0.4 for large ones).
+- **Shape**: `branches` sets crown density, `spread` crown width, and
+  `curvature` how much branches bend. `twigs` and `leaves` add detail and cost
+  triangles.
+- **Structure**: `twigDepth` (1–4) adds levels of twigs on twigs. Triangles grow
+  with `twigs` raised to the power `twigDepth`, so use a `budget`. `spineNodes`
+  (2–6) with `gnarl` (0.1–0.3) gives crooked, natural-looking limbs, and
+  `--spine ID=X,Y,Z;...` shapes one branch precisely.
+- **Age**: `age` 0.2–0.4 gives a sapling and 1 a mature plant. An `animation: "growth"` GLB animates from sapling to maturity.
+- **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
+  `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip
+  branches.
+- **Game assets**: set `textures: "procedural"`, `animation: "wind"`, and a
+  `budget`, and export a far LOD with `"lod": 2`.
+
+## MCP
+
+`node apps/cli/main.js mcp` serves these tools over stdio: `describe_parameters`,
+`generate_plant` (spec in, files out), `render_preview` (returns the PNG), and
+`inspect_plant`. To register it with Claude Code:
+
+```sh
+claude mcp add plants-3d -- node /path/to/plants-3d/apps/cli/main.js mcp
+```
+
+## Backends
+
+The default backend uses the Python worker and falls back to JavaScript, with
+a warning, when Python is missing. `--backend js` skips Python, and
+`--backend cuda` requires an NVIDIA GPU with CuPy. All backends produce the
+same geometry.

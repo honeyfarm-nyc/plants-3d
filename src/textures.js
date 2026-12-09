@@ -106,7 +106,8 @@ function zlibStore(data) {
   return out;
 }
 
-export function png({ width, height, pixels }) {
+// `deflate` (optional) compresses to a zlib stream, e.g. Node's zlib.deflateSync; otherwise blocks are stored.
+export function png({ width, height, pixels }, { deflate } = {}) {
   const raw = new Uint8Array(height * (width * 4 + 1));
   for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
   const chunks = [];
@@ -124,7 +125,7 @@ export function png({ width, height, pixels }) {
   new DataView(header.buffer).setUint32(4, height);
   header.set([8, 6, 0, 0, 0], 8);
   chunk("IHDR", header);
-  chunk("IDAT", zlibStore(raw));
+  chunk("IDAT", deflate ? new Uint8Array(deflate(raw)) : zlibStore(raw));
   chunk("IEND", new Uint8Array());
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
   const output = new Uint8Array(8 + chunks.reduce((sum, c) => sum + c.length, 0));

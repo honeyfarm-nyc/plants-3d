@@ -30,8 +30,15 @@ precedence over a pin when it limits the branch.
 Turn on **Shape handles** in the viewport. Select a branch and drag its square
 handle to move the tip or its circular handle to bend the centerline. The trunk
 has a bend handle. Descendants follow the edited curve and the edit remains
-attached to the same segment ID when the plant regenerates. Use **Clear bend**
-or **Clear pin** to restore the corresponding procedural default. **Undo** and
+attached to the same segment ID when the plant regenerates. Use **Clear shape**
+(bend and spine nodes) or **Clear pin** to restore the corresponding procedural default.
+
+Set **Spine nodes** on the Branches node to give every branch, twig, and the trunk
+several control nodes instead of one curve. **Gnarl** offsets those nodes
+randomly, and in **Shape handles** mode each node has a diamond handle you can
+drag. Set **Twig levels** on the Twigs node to let twigs grow their own twigs (up
+to four levels). Segment IDs extend with each level, for example
+`branch-3/twig-1/twig-2`, so pins, pruning, and spine edits stay attached. **Undo** and
 **Redo** operate within the open project. A drag counts as one edit.
 
 Choose **Input source** on the Branches, Twigs, or Leaves node to rewire it.
@@ -99,6 +106,33 @@ an iOS Simulator app. Store releases and signed device packages are planned.
 
 ## Command line
 
+The CLI is designed to be called by AI agents as well as people. Agents should
+start with [llms.txt](llms.txt), the [agent guide](docs/agents-guide.md), and the
+[example specs](examples/specs).
+
+- `node apps/cli/main.js describe` prints every parameter with its flag, range,
+  default, and units, plus presets, enum values, error codes, and exit codes.
+- `node apps/cli/main.js schema` prints a JSON Schema for `.plants.json` files.
+- Add `--json` to any command for one JSON envelope on stdout: `{ "ok": true,
+  "outputs", "stats", "backend", "warnings" }` or `{ "ok": false, "error":
+  { "code", "message", "field", "allowed" } }`.
+- Exit codes: `0` success, `2` invalid input, `3` generation failed, `4` output
+  not written, `1` unexpected.
+- `node apps/cli/main.js generate --spec birch.json --json` creates finished assets
+  in one call. A spec names a preset and project overrides, the outputs (GLB/OBJ,
+  animation, LOD), an optional `budget.maxTriangles` (lowers LOD automatically),
+  a `preview` PNG, and `variants` for numbered copies with different seeds. Use
+  `{ "jobs": [...] }` or repeat `--spec` for batches; batches write `manifest.json`.
+- `node apps/cli/main.js render --preset silver-birch --views front,side,top --output preview.png`
+  writes a PNG preview without a browser or GPU so an agent can check its result.
+- `node apps/cli/main.js mcp` runs a Model Context Protocol server on stdio with
+  `describe_parameters`, `generate_plant`, `render_preview` (returns the PNG),
+  and `inspect_plant` tools. For example, in Claude Code:
+  `claude mcp add plants-3d -- node /path/to/plants-3d/apps/cli/main.js mcp`.
+  Other MCP clients use `{ "command": "node", "args": ["/path/to/plants-3d/apps/cli/main.js", "mcp"] }`.
+- `--backend js` runs without Python. Without an explicit backend, a missing
+  Python falls back to the JavaScript engine and adds a warning.
+
 All modeling parameters, presets, scene volumes, branch edits, project files, and exports are
 available through the CLI. CPU generation requires Node.js and Python but no
 additional Python packages. The CLI and desktop editor send normalized projects
@@ -115,6 +149,7 @@ node apps/cli/main.js --help
 node apps/cli/main.js project --preset silver-birch --age 0.8 --volume obstacle:1,0,-1,2,12,1 --volume shade:-2,0,-1,-1,12,1,0.6 --output tree.plants.json
 node apps/cli/main.js inspect --project tree.plants.json --twigs-from trunk --leaves-from twigs
 node apps/cli/main.js project --project tree.plants.json --bend branch-1=0,0.15,0 --pin branch-1=1,0.5,0 --output edited.plants.json
+node apps/cli/main.js export --twig-depth 3 --spine-nodes 4 --gnarl 0.2 --spine "branch-1=0.2,0,0;0,0.3,0;0,0,0.1" --output gnarled.glb
 node apps/cli/main.js timeline --project tree.plants.json --frames 12 --from 0 --to 1
 node apps/cli/main.js export --project tree.plants.json --lod 2 --output tree.obj
 node apps/cli/main.js export --project tree.plants.json --animation growth --output tree.glb
