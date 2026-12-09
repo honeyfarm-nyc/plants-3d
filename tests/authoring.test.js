@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { editHistory, shapePatch, viewPlaneDelta } from "../packages/core/authoring.js";
+import { project } from "../packages/core/project.js";
+import { centerline, grow, mesh } from "../packages/core/tree.js";
+
+test("drag deltas stay in the camera plane and match screen movement", () => {
+  for (const [yaw, pitch] of [[0, 0], [0.6, 0.18], [-1.3, -0.8]]) {
+    const pixels = 37;
+    const [x, y, z] = viewPlaneDelta(12, -25, { yaw, pitch, pixels });
+    const depth = z * Math.cos(yaw) + x * Math.sin(yaw);
+    assert.ok(Math.abs((x * Math.cos(yaw) - z * Math.sin(yaw)) * pixels - 12) < 1e-10);
+    assert.ok(Math.abs((-y * Math.cos(pitch) + depth * Math.sin(pitch)) * pixels + 25) < 1e-10);
+    assert.ok(Math.abs(depth * Math.cos(pitch) + y * Math.sin(pitch)) < 1e-10);
+  }
+});
+
+test("shape patches are independent of the base project", () => {
+  const initial = project();
+  const bent = shapePatch(initial, "branch-1", "bend", [0, 0, 0], [0, 0.1, -0.05]);
+  const pinned = shapePatch(bent, "branch-1", "tip", [1, 1, 0], [0, 0.2, 0]);
+  assert.deepEqual(initial.bends, {});
+  assert.deepEqual(bent.bends, { "branch-1": [0, 0.1, -0.05] });
+  assert.deepEqual(pinned.pinned, { "branch-1": [1, 1.2, 0] });
+  assert.equal(shapePatch(initial, "branch-1", "tip", [1, 0, 0], [-1, 0, 0]), initial);
+  assert.equal(shapePatch(initial, "trunk", "tip", [0, 8, 0], [1, 0, 0]), initial);
+});
+
+test("saved bends preserve branch endpoints and attach descendants after regeneration", () => {
+  const state = project({ curvature: 0, bends: { "branch-1": [0, 0.12, 0.04] } });
+  assert.deepEqual(project(JSON.parse(JSON.stringify(state))), state);
+  for (const seed of [42, 19]) {
+    const input = { ...state, seed };
+    const baseline = grow({ ...input, bends: {} });
+    const adjusted = grow(input);
+    const segment = adjusted.segments.find(item => item.id === "branch-1");
+    const original = baseline.segments.find(item => item.id === "branch-1");
+    const twig = adjusted.segments.find(item => item.id === "branch-1/twig-1");
+    assert.deepEqual(segment.bend, [0, 0.12, 0.04]);
+    assert.deepEqual(segment.start, original.start);
+    assert.deepEqual(segment.end, original.end);
+    assert.deepEqual(twig.start, centerline(segment, 0.38));
+  }
+  const paused = project({ ...state, pruned: ["branch-1"] });
+  assert.deepEqual(paused.bends, state.bends);
+  assert.ok(!grow(paused).segments.some(item => item.id === "branch-1"));
+});
+
+test("strong bends are bounded and degenerate vectors do not create invalid mesh values", () => {
+  const extreme = { branches: 2, bends: { trunk: [0, 300, 0], "branch-1": [300, 300, 300] } };
+  assert.ok(mesh(extreme).vertices.every(vertex => vertex.every(Number.isFinite)));
+  assert.deepEqual(grow({ bends: { trunk: [0, 0, 0] } }).segments[0].bend, [0, 0, 0]);
+  assert.throws(() => project({ bends: { unknown: [0, 0, 0] } }), /Invalid bend/);
+  assert.throws(() => project({ bends: { trunk: [Infinity, 0, 0] } }), /Invalid bend/);
+  assert.throws(() => project({ bends: null }), /Invalid bend map/);
+});
+
+test("undo and redo preserve edit snapshots and discard obsolete redo steps", () => {
+  const history = editHistory(2);
+  const a = project({ height: 8 }), b = project({ height: 9 });
+  const c = project({ height: 10 }), d = project({ height: 11 });
+  history.record(a, a);
+  assert.equal(history.canUndo, false);
+  history.record(a, b);
+  history.record(b, c);
+  history.record(c, d);
+  assert.equal(history.undo(d), c);
+  assert.equal(history.undo(c), b);
+  assert.equal(history.undo(b), b);
+  assert.equal(history.redo(b), c);
+  assert.equal(history.canRedo, true);
+  history.record(c, a);
+  assert.equal(history.canRedo, false);
+  assert.equal(history.undo(a), c);
+  history.reset();
+  assert.equal(history.canUndo, false);
+  assert.equal(history.canRedo, false);
+});

@@ -12,6 +12,8 @@
   <strong class="brand"><span aria-hidden="true">✳</span> Plants 3D Studio</strong>
   <div class="tools">
     <select id="preset" aria-label="Species preset"><option value="">Apply preset</option></select>
+    <button id="undo" title="Ctrl or Command+Z" disabled>Undo</button>
+    <button id="redo" title="Ctrl or Command+Shift+Z" disabled>Redo</button>
     <button id="open">Open</button><button id="save">Save project</button>
     <button id="export">Export OBJ</button>
     <select id="animation" aria-label="GLB animation"><option value="none">Static</option><option value="growth">Growth</option><option value="wind">Wind</option></select>
@@ -23,7 +25,8 @@
   <section class="workspace">
     <section class="viewport" aria-label="3D viewport">
       <canvas id="view" aria-label="Tree model preview"></canvas>
-      <div class="view-tools"><button id="orbit-left" aria-label="Orbit left">←</button><button id="orbit-right" aria-label="Orbit right">→</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="reset-view">Frame</button></div>
+      <div class="view-tools"><button id="orbit-left" aria-label="Orbit left">←</button><button id="orbit-right" aria-label="Orbit right">→</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="reset-view">Frame</button><button id="shape-mode" aria-pressed="false">Shape handles</button></div>
+      <span id="shape-hint" class="shape-hint" hidden>Drag the square to move the tip or the circle to bend.</span>
       <span class="orientation">Y ↑</span>
     </section>
     <section class="timeline" aria-label="Growth timeline">
@@ -52,6 +55,7 @@
       <div id="offsets"></div>
       <div class="edit-tools">
         <button id="pin">Set pin</button><button id="unpin">Clear pin</button>
+        <button id="clear-bend">Clear bend</button>
         <button id="prune">Prune</button><button id="restore">Restore cuts</button>
       </div>
     </section>

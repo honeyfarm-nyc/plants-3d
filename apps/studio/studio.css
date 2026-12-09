@@ -53,3 +53,7 @@ footer { background: #1b2722; color: #c4d3c8; border-top: 1px solid #37473e; pad
 .volume-bounds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
 .volume-bounds label { display: grid; gap: 3px; font-size: 12px; }
 .volume-bounds input { min-width: 0; width: 100%; padding: 5px; }
+
+#shape-mode[aria-pressed="true"] { color: #bef5a9; border-color: #abe68e; }
+.shape-hint { position: absolute; top: 14px; left: 16px; background: #17251ee8;
+  color: #dcebe0; border-radius: 4px; padding: 5px 8px; max-width: calc(100% - 72px); pointer-events: none; }

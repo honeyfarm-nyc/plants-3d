@@ -25,7 +25,8 @@ const help = `Plants 3D CLI
   --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
   --format obj|glb --animation none|growth|wind
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
-  Prune, restore, pin, and unpin flags may be repeated.`;
+  --bend ID=X,Y,Z --unbend ID
+  Prune, restore, pin, unpin, bend, and unbend flags may be repeated.`;
 
 async function run() {
   const argv = process.argv.slice(2);
@@ -56,6 +57,8 @@ async function run() {
     restore: { type: "string", multiple: true },
     "restore-all": { type: "boolean" },
     pin: { type: "string", multiple: true },
+    bend: { type: "string", multiple: true },
+    unbend: { type: "string", multiple: true },
     unpin: { type: "string", multiple: true }
   } });
   if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
@@ -105,6 +108,17 @@ async function run() {
     const parts = vector.split(",");
     if (parts.some(value => !value.trim())) throw new Error("Use --pin ID=X,Y,Z");
     data.pinned[id] = parts.map(Number);
+  }
+  for (const id of values.unbend ?? []) {
+    if (id !== "trunk" && !segmentId.test(id)) throw new Error("Invalid bend segment ID");
+    delete data.bends[id];
+  }
+  for (const bend of values.bend ?? []) {
+    const [id, vector, extra] = bend.split("=");
+    const parts = vector?.split(",") ?? [];
+    if ((id !== "trunk" && !segmentId.test(id)) || extra !== undefined ||
+        parts.length !== 3 || parts.some(value => !value.trim())) throw new Error("Use --bend ID=X,Y,Z");
+    data.bends[id] = parts.map(Number);
   }
   const state = project(data);
   const json = value => JSON.stringify(value, null, 2) + "\n";

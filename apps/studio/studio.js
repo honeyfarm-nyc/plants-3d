@@ -1,6 +1,7 @@
 import { connections, fields, materials, presets, project, stages } from "./core/project.js";
 import { centerline, grow, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 
+import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
 import { glb } from "./core/glb.js";
 import { sceneControls } from "./scene-controls.js";
 
@@ -27,6 +28,10 @@ let pitch = 0.18;
 let zoom = 1;
 let pickSegments = [];
 let down;
+let editShape = false;
+let handles = [];
+let viewScale = 1;
+const history = editHistory();
 let playbackFrame = null;
 let listedSegments = [];
 const growthSlider = element("growth-age");
@@ -68,14 +73,38 @@ function syncSelection() {
   element("branch").value = selection;
   element("prune").disabled = element("pin").disabled = !item.parent;
   element("unpin").disabled = !state.pinned[selection];
+  element("clear-bend").disabled = !state.bends[selection];
   element("restore").disabled = !state.pruned.length;
   draw();
 }
 
-function setProject(next) {
-  state = project(next);
+function setProject(next, record = true) {
+  const updated = project(next);
+  if (record) history.record(state, updated);
+  state = updated;
+  element("undo").disabled = !history.canUndo;
+  element("redo").disabled = !history.canRedo;
   refresh();
 }
+
+function restoreEdit(direction) {
+  if (down?.handle) return;
+  stopGrowth();
+  setProject(history[direction](state), false);
+  showStage(stage);
+  showVolumes();
+}
+
+element("undo").onclick = () => restoreEdit("undo");
+element("redo").onclick = () => restoreEdit("redo");
+document.addEventListener("keydown", event => {
+  if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key !== "z" && key !== "y") return;
+  event.preventDefault();
+  restoreEdit(key === "y" || event.shiftKey ? "redo" : "undo");
+});
 
 function showStage(index) {
   stage = index;
@@ -143,7 +172,7 @@ function stopGrowth() {
 }
 
 function setAge(age) {
-  setProject({ ...state, age });
+  setProject({ ...state, age }, false);
   const input = element("maturity-parameter");
   if (input) input.value = age;
 }
@@ -185,6 +214,7 @@ function draw() {
   graphics.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   const trunkHeight = state.height;
   const pixels = Math.min(width, height) / (trunkHeight * 1.35) * zoom;
+  viewScale = pixels;
   const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
   const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
   function screen([x, y, z]) {
@@ -252,11 +282,28 @@ function draw() {
     item, points: Array.from({ length: 7 }, (_, i) => screen(centerline(item, i / 6)))
   }));
   const selected = pickSegments.find(entry => entry.item.id === selection);
-  if (selected && selected.item.parent) {
+  handles = [];
+  if (selected && (selected.item.parent || editShape)) {
     path(selected.points);
     graphics.strokeStyle = "#f3ce88";
     graphics.lineWidth = 2;
     graphics.stroke();
+    if (editShape) {
+      const { item, points } = selected;
+      handles.push({ kind: "bend", point: points[3], value: item.bend, id: item.id });
+      if (item.parent) handles.push({
+        kind: "tip", point: points[6], value: subtract(item.end, item.start), id: item.id
+      });
+      for (const { kind, point: [x, y] } of handles) {
+        graphics.beginPath();
+        if (kind === "tip") graphics.rect(x - 6, y - 6, 12, 12);
+        else graphics.arc(x, y, 6, 0, Math.PI * 2);
+        graphics.fillStyle = kind === "tip" ? "#aee28f" : "#f3ce88";
+        graphics.fill();
+        graphics.strokeStyle = "#15201c";
+        graphics.stroke();
+      }
+    }
   }
 }
 
@@ -268,18 +315,44 @@ function distanceToSegment(x, y, [a, b]) {
 }
 
 canvas.addEventListener("pointerdown", event => {
-  if (down) return;
+  if (down || event.button !== 0) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left, y = event.clientY - rect.top;
+  const handle = handles.map(item => ({ item, distance: Math.hypot(item.point[0] - x, item.point[1] - y) }))
+    .sort((a, b) => a.distance - b.distance)[0];
+  const picked = handle?.distance <= 14 ? handle.item : null;
+  if (picked) stopGrowth();
   canvas.setPointerCapture(event.pointerId);
-  down = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw, pitch };
+  down = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw, pitch,
+    pixels: viewScale, origin: state, handle: picked, moved: false };
 });
 canvas.addEventListener("pointermove", event => {
   if (!down || down.id !== event.pointerId) return;
+  if (down.handle) {
+    const dx = event.clientX - down.x, dy = event.clientY - down.y;
+    if (!down.moved && Math.hypot(dx, dy) < 2) return;
+    down.moved = true;
+    const handle = down.handle;
+    const delta = viewPlaneDelta(dx, dy, down);
+    setProject(shapePatch(down.origin, handle.id, handle.kind, handle.value, delta), false);
+    return;
+  }
   yaw = down.yaw + (event.clientX - down.x) / 170;
   pitch = Math.max(-1.2, Math.min(1.2, down.pitch + (event.clientY - down.y) / 170));
   draw();
 });
 canvas.addEventListener("pointerup", event => {
   if (!down || down.id !== event.pointerId) return;
+  if (down.handle) {
+    const drag = down;
+    down = null;
+    if (drag.moved) {
+      const final = state;
+      state = drag.origin;
+      setProject(final);
+    }
+    return;
+  }
   if (Math.hypot(event.clientX - down.x, event.clientY - down.y) < 5) {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
@@ -293,13 +366,24 @@ canvas.addEventListener("pointerup", event => {
   }
   down = null;
 });
-canvas.addEventListener("pointercancel", () => { down = null; });
+function cancelDrag(event) {
+  if (!down || down.id !== event.pointerId) return;
+  const drag = down;
+  down = null;
+  if (drag.handle) {
+    selection = drag.handle.id;
+    setProject(drag.origin, false);
+  }
+}
+canvas.addEventListener("pointercancel", cancelDrag);
+canvas.addEventListener("lostpointercapture", cancelDrag);
 function zoomBy(factor) {
   zoom = Math.min(4, Math.max(0.3, zoom * factor));
   draw();
 }
 canvas.addEventListener("wheel", event => {
   event.preventDefault();
+  if (down?.handle) return;
   zoomBy(Math.exp(-event.deltaY * 0.001));
 }, { passive: false });
 element("orbit-left").onclick = () => { yaw -= 0.25; draw(); };
@@ -307,6 +391,12 @@ element("orbit-right").onclick = () => { yaw += 0.25; draw(); };
 element("zoom-in").onclick = () => zoomBy(1.2);
 element("zoom-out").onclick = () => zoomBy(1 / 1.2);
 element("reset-view").onclick = () => { yaw = 0.6; pitch = 0.18; zoom = 1; draw(); };
+element("shape-mode").onclick = () => {
+  editShape = !editShape;
+  element("shape-mode").setAttribute("aria-pressed", editShape);
+  element("shape-hint").hidden = !editShape;
+  draw();
+};
 element("branch").onchange = event => { selection = event.target.value; syncSelection(); };
 element("pin").onclick = () => {
   try {
@@ -319,6 +409,11 @@ element("unpin").onclick = () => {
   const pinned = { ...state.pinned };
   delete pinned[selection];
   setProject({ ...state, pinned });
+};
+element("clear-bend").onclick = () => {
+  const bends = { ...state.bends };
+  delete bends[selection];
+  setProject({ ...state, bends });
 };
 element("prune").onclick = () => setProject({ ...state, pruned: [...state.pruned, selection] });
 element("restore").onclick = () => setProject({ ...state, pruned: [] });
@@ -357,7 +452,9 @@ element("file").onchange = async event => {
   if (!file) return;
   try {
     stopGrowth();
-    setProject(JSON.parse(await file.text()));
+    const loaded = project(JSON.parse(await file.text()));
+    history.reset();
+    setProject(loaded, false);
     showStage(stage);
     showVolumes();
   } catch (error) {

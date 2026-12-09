@@ -22,7 +22,7 @@ test("CLI authors, inspects, restores and exports a project", () => {
     const state = JSON.parse(readFileSync(file, "utf8"));
     assert.deepEqual(state, {version: 1, seed: 8, height: 10, age: 0.8, branches: 8,
       spread: 1.2, curvature: 0.12, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
-      barkColor: "#88674b", leafColor: "#81aa52", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}});
+      barkColor: "#88674b", leafColor: "#81aa52", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}});
     result = run("inspect", "--project", file);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!JSON.parse(result.stdout).segments.some(item => item.id === "branch-2"));

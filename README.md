@@ -27,6 +27,13 @@ inspector to prune it or pin its endpoint offset. Pins are relative to the start
 of the segment and survive changes to the seed and maturity. A wall takes
 precedence over a pin when it limits the branch.
 
+Turn on **Shape handles** in the viewport. Select a branch and drag its square
+handle to move the tip or its circular handle to bend the centerline. The trunk
+has a bend handle. Descendants follow the edited curve and the edit remains
+attached to the same segment ID when the plant regenerates. Use **Clear bend**
+or **Clear pin** to restore the corresponding procedural default. **Undo** and
+**Redo** operate within the open project. A drag counts as one edit.
+
 Choose **Input source** on the Branches, Twigs, or Leaves node to rewire it.
 Twigs can grow directly from the trunk or from branches. Leaves can attach to
 terminal shoots, the trunk, branches, or twigs. To bypass a generator, set its
@@ -94,6 +101,7 @@ available through the CLI. It requires Node.js and uses no installed packages.
 node apps/cli/main.js --help
 node apps/cli/main.js project --preset silver-birch --age 0.8 --volume obstacle:1,0,-1,2,12,1 --volume shade:-2,0,-1,-1,12,1,0.6 --output tree.plants.json
 node apps/cli/main.js inspect --project tree.plants.json --twigs-from trunk --leaves-from twigs
+node apps/cli/main.js project --project tree.plants.json --bend branch-1=0,0.15,0 --pin branch-1=1,0.5,0 --output edited.plants.json
 node apps/cli/main.js timeline --project tree.plants.json --frames 12 --from 0 --to 1
 node apps/cli/main.js export --project tree.plants.json --lod 2 --output tree.obj
 node apps/cli/main.js export --project tree.plants.json --animation growth --output tree.glb
@@ -108,7 +116,7 @@ The original dependency-free Python prototype is still available as
 | Area | Available now | Planned |
 | --- | --- | --- |
 | Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, and a silver birch preset | Reusable node groups, merged branch junctions, roots, flowers, fruit, and a larger species library |
-| Viewport editing | Orbit, zoom, branch selection, pruning, and persistent endpoint pins | Transform handles, freehand branch placement and shaping, undo and redo, and reusable presets |
+| Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, branch pivots, wind weights, and animated wind GLB | Impostors, detail transitions, leaf flutter, and engine integrations |
 | Materials and export | Bark and foliage color controls, UVs, OBJ, and GLB validated in Blender | Bark and foliage texture maps, UV editing, and richer Blender and game-engine workflows |

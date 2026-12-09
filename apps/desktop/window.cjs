@@ -2,7 +2,7 @@ const { BrowserWindow, net, protocol } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
-const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/core/project.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
+const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
 protocol.registerSchemesAsPrivileged([
   { scheme: "plants", privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ]);

@@ -84,15 +84,21 @@ export function project(data = {}) {
     throw new Error("Invalid pruned branch IDs");
   }
   result.pruned = [...new Set(pruned)];
-  const pinned = data.pinned ?? {};
-  if (!record(pinned)) throw new Error("Invalid pinned branches");
-  result.pinned = Object.fromEntries(Object.entries(pinned).map(([id, vector]) => {
-    if (!segmentId.test(id) || !Array.isArray(vector) || vector.length !== 3 ||
+  result.pinned = editVectors(data.pinned ?? {}, false);
+  result.bends = editVectors(Object.hasOwn(data, "bends") ? data.bends : {}, true);
+  return result;
+}
+
+function editVectors(values, bend) {
+  const label = bend ? "bend" : "pin";
+  if (!record(values)) throw new Error("Invalid " + label + " map");
+  return Object.fromEntries(Object.entries(values).map(([id, vector]) => {
+    if (!(segmentId.test(id) || (bend && id === "trunk")) ||
+        !Array.isArray(vector) || vector.length !== 3 ||
         !vector.every(n => Number.isFinite(n) && Math.abs(n) <= 300) ||
-        Math.hypot(...vector) < 0.000001) throw new Error("Invalid pin for " + id);
+        (!bend && Math.hypot(...vector) < 0.000001)) throw new Error("Invalid " + label + " for " + id);
     return [id, [...vector]];
   }));
-  return result;
 }
 
 function record(value) {

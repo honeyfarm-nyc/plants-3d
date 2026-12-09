@@ -53,7 +53,10 @@ export function grow(input) {
     if (length < 0.000001) return null;
     const angle = random(p.seed, id, "bend") * 2 * Math.PI;
     const amount = length * p.curvature * (parent ? 0.6 : 0.3);
-    const bend = [Math.cos(angle) * amount, parent ? -amount * 0.55 : 0, Math.sin(angle) * amount];
+    const override = p.bends[id];
+    const bend = override
+      ? scale(override, Math.min(1, length * 0.23 / (Math.hypot(...override) || 1)))
+      : [Math.cos(angle) * amount, parent ? -amount * 0.55 : 0, Math.sin(angle) * amount];
     if (p.wall !== null) bend[0] = Math.min(bend[0], Math.max(0, p.wall - radius - Math.max(start[0], end[0])));
     const item = { id, parent, start, end, bend, radius, tip };
     if (parent && obstacles.some(volume =>
