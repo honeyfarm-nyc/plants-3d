@@ -12,15 +12,23 @@ export const fields = {
   lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 }
 };
 
+export const connections = {
+  branches: { trunk: "Trunk", none: "Disconnected" },
+  twigs: { branches: "Branches", trunk: "Trunk", none: "Disconnected" },
+  leaves: { tips: "Terminal shoots", branches: "Branches", twigs: "Twigs", trunk: "Trunk", none: "Disconnected" }
+};
+
+export const defaultGraph = Object.freeze({ branches: "trunk", twigs: "branches", leaves: "tips" });
+
 export const stages = [
   { name: "Trunk", fields: ["seed", "height", "age"] },
-  { name: "Branches", fields: ["branches", "spread", "wall", "shade"] },
-  { name: "Twigs", fields: ["twigs"] },
-  { name: "Leaves", fields: ["leaves", "leafSize"] },
+  { id: "branches", name: "Branches", fields: ["branches", "spread", "wall", "shade"] },
+  { id: "twigs", name: "Twigs", fields: ["twigs"] },
+  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize"] },
   { name: "Output", fields: ["lod"] }
 ];
 
-export const segmentId = /^(?:branch-[1-9][0-9]{0,2})(?:\/twig-[1-3])?$/;
+export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-3])?|trunk\/twig-[1-3])$/;
 
 export function project(data = {}) {
   if (!record(data)) throw new Error("Expected a Plants 3D project object");
@@ -38,6 +46,15 @@ export function project(data = {}) {
     }
     result[key] = value;
   }
+  const graph = Object.hasOwn(data, "graph") ? data.graph : {};
+  if (!record(graph)) throw new Error("Expected a graph object");
+  for (const [node, input] of Object.entries(graph)) {
+    if (!Object.hasOwn(connections, node) || typeof input !== "string" ||
+        !Object.hasOwn(connections[node], input)) {
+      throw new Error("Invalid graph connection for " + node);
+    }
+  }
+  result.graph = { ...defaultGraph, ...graph };
   const pruned = data.pruned ?? [];
   if (!Array.isArray(pruned) || !pruned.every(id => typeof id === "string" && segmentId.test(id))) {
     throw new Error("Invalid pruned branch IDs");

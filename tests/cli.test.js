@@ -22,7 +22,7 @@ test("CLI authors, inspects, restores and exports a project", () => {
     const state = JSON.parse(readFileSync(file, "utf8"));
     assert.deepEqual(state, {version: 1, seed: 8, height: 10, age: 0.8, branches: 8,
       spread: 1.2, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
-      pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}});
+      graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}});
     result = run("inspect", "--project", file);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!JSON.parse(result.stdout).segments.some(item => item.id === "branch-2"));
@@ -46,4 +46,16 @@ test("CLI rejects invalid commands, input, and edits", () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /plants-3d:/);
   }
+});
+
+test("CLI rewires graph inputs and validates connection types", () => {
+  const result = run("inspect", "--branches-from", "none", "--twigs-from", "trunk",
+    "--leaves-from", "twigs", "--prune", "trunk/twig-2");
+  assert.equal(result.status, 0, result.stderr);
+  const tree = JSON.parse(result.stdout);
+  assert.deepEqual(tree.segments.map(item => item.id), ["trunk", "trunk/twig-1", "trunk/twig-3"]);
+  assert.equal(tree.leaves, 18);
+  const invalid = run("export", "--twigs-from", "leaves");
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /Invalid graph connection for twigs/);
 });

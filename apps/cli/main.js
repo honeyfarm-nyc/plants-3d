@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
-import { fields, project, segmentId } from "../../packages/core/project.js";
+import { connections, fields, project, segmentId } from "../../packages/core/project.js";
 import { grow, mesh, obj } from "../../packages/core/tree.js";
 
 const help = `Plants 3D CLI
@@ -14,6 +14,8 @@ const help = `Plants 3D CLI
 
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
+  --branches-from trunk|none --twigs-from branches|trunk|none
+  --leaves-from tips|branches|twigs|trunk|none
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   Prune, restore, pin, and unpin flags may be repeated.`;
 
@@ -28,6 +30,7 @@ async function run() {
   const flags = Object.fromEntries(Object.keys(fields).map(key => [
     key === "leafSize" ? "leaf-size" : key, { type: "string" }
   ]));
+  for (const node of Object.keys(connections)) flags[node + "-from"] = { type: "string" };
   const { values } = parseArgs({ args: argv, options: {
     ...flags,
     project: { type: "string" },
@@ -44,6 +47,10 @@ async function run() {
     if (values[flag] === undefined) continue;
     if (!values[flag].trim()) throw new Error("Missing value for --" + flag);
     data[key] = key === "wall" && values[flag] === "none" ? null : Number(values[flag]);
+  }
+  for (const node of Object.keys(connections)) {
+    const source = values[node + "-from"];
+    if (source !== undefined) data.graph[node] = source;
   }
   const edits = [...values.prune ?? [], ...values.restore ?? [], ...values.unpin ?? []];
   if (edits.some(id => !segmentId.test(id))) throw new Error("Invalid segment ID");

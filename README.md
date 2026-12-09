@@ -28,8 +28,13 @@ inspector to prune it or pin its endpoint offset. Pins are relative to the start
 of the segment and survive changes to the seed and maturity. A wall takes
 precedence over a pin when it limits the branch.
 
-The graph currently has a fixed trunk → branches → twigs → leaves → output
-pipeline. Maturity controls branch emergence and scale. The wall is a vertical
+Choose **Input source** on the Branches, Twigs, or Leaves node to rewire it.
+Twigs can grow directly from the trunk or from branches. Leaves can attach to
+terminal shoots, the trunk, branches, or twigs. To bypass a generator, set its
+input to **Disconnected**. Existing projects default to branches from the trunk,
+twigs from branches, and leaves on terminal shoots.
+
+Maturity controls branch emergence and scale. The wall is a vertical
 plane on the positive X side of the trunk. Shade is a directional growth
 parameter. This release uses straight, intersecting wood sections and leaf cards.
 
@@ -54,7 +59,7 @@ available through the CLI. It requires Node.js and uses no installed packages.
 ```sh
 node apps/cli/main.js --help
 node apps/cli/main.js project --height 9 --age 0.8 --wall 1.4 --shade 0.5 --pin branch-1=1,1,0 --prune branch-3 --output tree.plants.json
-node apps/cli/main.js inspect --project tree.plants.json
+node apps/cli/main.js inspect --project tree.plants.json --twigs-from trunk --leaves-from twigs
 node apps/cli/main.js export --project tree.plants.json --lod 2 --output tree.obj
 ```
 
@@ -65,7 +70,7 @@ The original dependency-free Python prototype is still available as
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Parameterized trunk, branches, twigs, and leaf cards in a fixed graph | Editable connections, reusable node groups, curved and merged branch junctions, roots, flowers, fruit, and species presets |
+| Procedural authoring | Parameterized trunk, branches, twigs, and leaf cards with editable input connections | Reusable node groups, curved and merged branch junctions, roots, flowers, fruit, and species presets |
 | Viewport editing | Orbit, zoom, branch selection, pruning, and persistent endpoint pins | Transform handles, freehand branch placement and shaping, undo and redo, and reusable presets |
 | Growth | Maturity, a directional shade control, and one planar obstacle | Growth timeline and animation, multiple scene obstacles, spatial light and shade, and competition with neighboring plants |
 | Runtime assets | Three mesh detail levels with geometry and foliage reduction | Impostors, transition controls, branch pivots and wind weights, animated foliage, and engine-ready asset export |

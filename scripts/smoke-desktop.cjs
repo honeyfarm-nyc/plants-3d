@@ -27,20 +27,26 @@ app.whenReady().then(async () => {
       const after = select.options.length;
       document.querySelector("#restore").click();
       const restored = select.options.length;
+      document.querySelectorAll("#nodes button")[2].click();
+      const input = document.querySelector("#node-input");
+      input.value = "trunk";
+      input.dispatchEvent(new Event("change"));
+      const rewired = [...select.options].some(option => option.value === "trunk/twig-1");
       document.querySelector("#nodes button:last-child").click();
       const lod = document.querySelector("#parameters input");
       lod.value = "2";
       lod.dispatchEvent(new Event("input"));
-      return { before, after, restored, pinned, status: status.textContent,
+      return { before, after, restored, pinned, rewired, status: status.textContent,
         canvas: document.querySelector("canvas").width };
     })()`);
     assert.equal(actual.before, 89);
     assert.equal(actual.after, 85);
     assert.equal(actual.restored, 89);
     assert.equal(actual.pinned, true);
+    assert.equal(actual.rewired, true);
     assert.match(actual.status, /LOD 2$/);
     assert.ok(actual.canvas > 0);
-    console.log("Desktop smoke passed: viewport, branch selection, pin, prune, restore, LOD.");
+    console.log("Desktop smoke passed: viewport, branch selection, pin, prune, restore, graph input routing, LOD.");
     app.exit(0);
   } catch (error) {
     console.error(error);

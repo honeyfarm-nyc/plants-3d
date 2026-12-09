@@ -34,8 +34,26 @@ export function grow(input) {
     segments.push(item);
     return item;
   }
-  segment("trunk", null, [0, 0, 0], [0, height, 0], height * 0.028, height * 0.002);
-  for (let i = 0; i < Math.ceil(p.branches * p.age); i++) {
+  function growTwigs(parent) {
+    const axis = subtract(parent.end, parent.start);
+    const fromTrunk = !parent.parent;
+    const heading = Math.atan2(axis[2], axis[0]);
+    for (let n = 0; n < p.twigs; n++) {
+      const position = [0.38, 0.61, 0.8][n];
+      const id = parent.id + "/twig-" + (n + 1);
+      const jitter = random(p.seed, id, "angle");
+      const turn = fromTrunk ? n * goldenAngle + jitter * 0.6 :
+        heading + (n % 2 ? -1 : 1) * (0.55 + jitter * 0.5);
+      const length = Math.hypot(...axis) * (1 - position) * (fromTrunk ? 0.24 * p.age : 0.72);
+      const twigRise = length * 0.55;
+      const start = between(parent.start, parent.end, position);
+      segment(id, parent.id, start, [Math.cos(turn) * length, twigRise, Math.sin(turn) * length],
+        parent.radius * (1 - position) * 0.6, parent.radius * 0.045);
+    }
+  }
+  const trunk = segment("trunk", null, [0, 0, 0], [0, height, 0], height * 0.028, height * 0.002);
+  const branchCount = p.graph.branches === "trunk" ? Math.ceil(p.branches * p.age) : 0;
+  for (let i = 0; i < branchCount; i++) {
     const id = "branch-" + (i + 1);
     const fraction = i / Math.max(1, p.branches - 1);
     const angle = i * goldenAngle + (random(p.seed, id, "angle") - 0.5) * 0.6;
@@ -48,23 +66,15 @@ export function grow(input) {
     const branch = segment(id, "trunk", start,
       [Math.cos(angle) * reach, reach * (0.35 + random(p.seed, id, "rise") * 0.4),
        Math.sin(angle) * reach], radius, radius * 0.12);
-    if (!branch) continue;
-    const axis = subtract(branch.end, start);
-    const heading = Math.atan2(axis[2], axis[0]);
-    for (let n = 0; n < p.twigs; n++) {
-      const position = [0.38, 0.61, 0.8][n];
-      const twig = id + "/twig-" + (n + 1);
-      const turn = heading + (n % 2 ? -1 : 1) * (0.55 + random(p.seed, twig, "angle") * 0.5);
-      const length = Math.hypot(...axis) * (1 - position) * 0.72;
-      segment(twig, id, between(start, branch.end, position),
-        [Math.cos(turn) * length, length * 0.55, Math.sin(turn) * length],
-        radius * (1 - position) * 0.6, radius * 0.045);
-    }
+    if (branch && p.graph.twigs === "branches") growTwigs(branch);
   }
+  if (p.graph.twigs === "trunk" && p.age > 0) growTwigs(trunk);
   const parents = new Set(segments.map(item => item.parent));
   const leaves = [];
   for (const item of segments) {
-    if (!item.parent || parents.has(item.id)) continue;
+    const source = item.id === "trunk" ? "trunk" : item.id.includes("/") ? "twigs" : "branches";
+    const isTip = item.parent !== null && !parents.has(item.id);
+    if (p.graph.leaves !== source && !(p.graph.leaves === "tips" && isTip)) continue;
     const length = Math.min(p.leafSize, Math.hypot(...subtract(item.end, item.start)) * 0.65);
     for (let i = 0; i < p.leaves; i += 2 ** p.lod) {
       const center = between(item.start, item.end, (i + 1) / (p.leaves + 1));
@@ -95,7 +105,7 @@ export function mesh(input) {
   const foliage = [];
   const sidesByLevel = [[12, 8, 5], [8, 5, 3], [5, 3, 0]][p.lod];
   for (const item of visibleSegments(tree.segments, p.lod)) {
-    const sides = sidesByLevel[item.parent === null ? 0 : item.parent === "trunk" ? 1 : 2];
+    const sides = sidesByLevel[item.parent === null ? 0 : item.id.includes("/") ? 2 : 1];
     const axis = unit(subtract(item.end, item.start));
     const u = unit(cross(Math.abs(axis[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], axis));
     const v = cross(axis, u);

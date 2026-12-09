@@ -1,4 +1,4 @@
-import { fields, project, stages } from "./core/project.js";
+import { connections, fields, project, stages } from "./core/project.js";
 import { grow, obj, subtract, visibleSegments } from "./core/tree.js";
 
 const element = id => document.getElementById(id);
@@ -34,6 +34,9 @@ function refresh() {
   element("branch").replaceChildren(...tree.segments.map(item => new Option(item.id, item.id)));
   element("branch").value = selection;
   syncSelection();
+  for (const [node, sources] of Object.entries(connections)) {
+    element("source-" + node).textContent = sources[state.graph[node]];
+  }
   status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · LOD " + state.lod);
 }
 
@@ -63,11 +66,11 @@ function showStage(index) {
   [...element("nodes").querySelectorAll("button")].forEach((button, i) => {
     button.setAttribute("aria-pressed", i === index);
   });
-  element("parameters").replaceChildren(...node.fields.map(key => {
+  const controls = node.fields.map(key => {
     const spec = fields[key];
     const label = document.createElement("label");
     label.className = "field";
-    label.textContent = spec.label;
+    label.textContent = key === "twigs" ? "Twigs per input" : key === "leaves" ? "Leaves per input" : spec.label;
     const input = document.createElement("input");
     input.type = "number";
     input.min = spec.min;
@@ -91,7 +94,20 @@ function showStage(index) {
     });
     label.append(input);
     return label;
-  }));
+  });
+  if (node.id) {
+    const label = document.createElement("label");
+    label.className = "field";
+    label.textContent = "Input source";
+    const select = document.createElement("select");
+    select.id = "node-input";
+    select.replaceChildren(...Object.entries(connections[node.id]).map(([key, name]) => new Option(name, key)));
+    select.value = state.graph[node.id];
+    select.onchange = () => setProject({ ...state, graph: { ...state.graph, [node.id]: select.value } });
+    label.append(select);
+    controls.unshift(label);
+  }
+  element("parameters").replaceChildren(...controls);
 }
 
 function draw() {
@@ -252,15 +268,14 @@ element("file").onchange = async event => {
 element("save").onclick = () => save("tree.plants.json", "application/json", JSON.stringify(state, null, 2));
 element("export").onclick = () => save("tree.obj", "text/plain", obj(state));
 stages.forEach((node, i) => {
-  if (i) {
-    const arrow = document.createElement("span");
-    arrow.className = "arrow";
-    arrow.setAttribute("aria-hidden", "true");
-    arrow.textContent = "→";
-    element("nodes").append(arrow);
-  }
   const button = document.createElement("button");
-  button.textContent = node.name;
+  const title = document.createElement("strong");
+  title.textContent = node.name;
+  const input = document.createElement("span");
+  input.className = "node-source";
+  if (node.id) input.id = "source-" + node.id;
+  else input.textContent = i === 0 ? "Root generator" : "Wood and foliage";
+  button.append(title, input);
   button.onclick = () => showStage(i);
   element("nodes").append(button);
 });

@@ -72,3 +72,30 @@ test("LOD reduces detail and every OBJ face refers to a valid vertex", () => {
     }
   }
 });
+
+test("saved projects without a graph retain the original terminal foliage rule", () => {
+  const original = { branches: 3, twigs: 2, leaves: 2 };
+  assert.deepEqual(grow(original), grow({ ...original,
+    graph: { branches: "trunk", twigs: "branches", leaves: "tips" } }));
+  assert.throws(() => project({ graph: { branches: "twigs" } }), /Invalid graph connection/);
+  assert.throws(() => project({ graph: { output: "leaves" } }), /Invalid graph connection/);
+  assert.throws(() => project({ graph: null }), /Expected a graph/);
+});
+
+test("graph connections route geometry and preserve inactive segment edits", () => {
+  const disconnected = project({ graph: { branches: "none", twigs: "branches" } });
+  assert.deepEqual(grow(disconnected).segments.map(item => item.id), ["trunk"]);
+  const rewired = project({ graph: { branches: "none", twigs: "trunk", leaves: "twigs" },
+    leaves: 2, pruned: ["trunk/twig-2", "branch-1"] });
+  const tree = grow(rewired);
+  assert.deepEqual(tree.segments.map(item => item.id), ["trunk", "trunk/twig-1", "trunk/twig-3"]);
+  assert.equal(tree.leaves.length, 4);
+  assert.ok(tree.leaves.every(leaf => leaf.parent.startsWith("trunk/twig-")));
+  assert.equal(mesh({ ...rewired, lod: 2 }).wood.length, 7);
+  const reconnected = { ...rewired, graph: { branches: "trunk", twigs: "branches", leaves: "branches" } };
+  const restored = grow(reconnected);
+  assert.ok(restored.segments.some(item => item.id === "branch-2/twig-1"));
+  assert.ok(!restored.segments.some(item => item.id === "branch-1"));
+  assert.ok(restored.leaves.every(leaf => !leaf.parent.includes("/")));
+  assert.equal(grow({ ...rewired, graph: { ...rewired.graph, leaves: "none" } }).leaves.length, 0);
+});
