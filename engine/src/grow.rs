@@ -96,11 +96,19 @@ pub fn centerline(item: &Segment, fraction: f64) -> Vec3 {
 }
 
 pub fn direction_at(item: &Segment, fraction: f64) -> Vec3 {
-    let base = add(subtract(item.end, item.start), scale(item.bend, 4.0 * (1.0 - 2.0 * fraction)));
-    unit(match &item.nodes {
+    let chord = subtract(item.end, item.start);
+    let base = add(chord, scale(item.bend, 4.0 * (1.0 - 2.0 * fraction)));
+    let tangent = match &item.nodes {
         Some(nodes) => add(base, spine_offset(nodes, fraction).1),
         None => base,
-    })
+    };
+    if hypot(tangent) > 1e-12 {
+        unit(tangent)
+    } else if hypot(chord) > 1e-12 {
+        unit(chord)
+    } else {
+        [0.0, 1.0, 0.0]
+    }
 }
 
 /// Same as `entryFraction` in src/environment.js.
@@ -211,11 +219,21 @@ impl<'a> Grower<'a> {
             }
             None => [angle.cos() * amount, if parent.is_some() { -amount * 0.55 } else { 0.0 }, angle.sin() * amount],
         };
-        if p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id) {
+        let sags = p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id);
+        let chord = scale(subtract(end, start), 1.0 / length);
+        let along_chord = |vector: Vec3| -> f64 {
+            vector.iter().zip(chord).map(|(value, axis)| *value * axis).sum()
+        };
+        if sags {
             bend[1] -= p.gravity * length * 0.15 * flexibility(&id);
+            bend = subtract(bend, scale(chord, along_chord(bend)));
         }
         if let Some(wall) = p.wall {
             bend[0] = bend[0].min(0f64.max(wall - radius - start[0].max(end[0])));
+        }
+        // Wall clipping can reintroduce a longitudinal bend. Keep the tangent advancing.
+        if sags {
+            bend = scale(bend, (length * 0.23 / along_chord(bend).abs()).min(1.0));
         }
         let mut item = Segment { id, parent: parent.map(str::to_string), start, end, bend, radius, tip, nodes: None };
         if p.spine_nodes > 1 {

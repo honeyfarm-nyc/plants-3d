@@ -1,7 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project } from "../src/project.js";
-import { grow } from "../src/tree.js";
+import { centerline, grow, mesh, subtract } from "../src/tree.js";
+
+test("gravity keeps a vertically pinned twig finite and deep branches advancing", () => {
+  const pinned = "branch-1/twig-1/twig-1";
+  const input = { branches: 1, twigs: 1, twigDepth: 2, curvature: 0, gravity: 5 / 6, pinned: { [pinned]: [0, -1, 0] } };
+  const tree = grow(input);
+  const twig = tree.segments.find(item => item.id === pinned);
+  assert.deepEqual(subtract(twig.end, twig.start), [0, -1, 0]);
+  const { vertices, normals } = mesh(input, tree);
+  assert.ok(vertices.every(vertex => vertex.every(Number.isFinite)));
+  assert.ok(normals.every(normal => normal.every(Number.isFinite)));
+
+  for (const wall of [null, 0.8]) {
+    const crown = grow({ branches: 12, twigs: 2, twigDepth: 4, gravity: 1, curvature: 0.45, wall });
+    for (const item of crown.segments.filter(segment => segment.parent)) {
+      const chord = subtract(item.end, item.start);
+      for (let i = 1; i <= 8; i++) {
+        const step = subtract(centerline(item, i / 8), centerline(item, (i - 1) / 8));
+        assert.ok(step.reduce((sum, value, axis) => sum + value * chord[axis], 0) > 0, item.id);
+      }
+    }
+  }
+});
 
 const tips = input => grow(input).segments.filter(item => item.parent);
 const mean = (items, axis) => items.reduce((sum, item) => sum + item.end[axis], 0) / items.length;

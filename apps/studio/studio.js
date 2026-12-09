@@ -16,6 +16,7 @@ let gpu = null;
 let wasmEngine = null;
 let uploaded = null;
 let lastBackend = "";
+let lastWarning;
 const preferredRenderer = new URLSearchParams(location.search).get("renderer") ?? undefined;
 function startRenderer() {
   createViewport(element("view-gpu"), { prefer: preferredRenderer, onLost: reason => {
@@ -72,7 +73,7 @@ function status(message) {
   element("status").textContent = message;
 }
 
-function presentTree(snapshot, result, backend, surface = mesh(snapshot, result)) {
+function presentTree(snapshot, result, backend, surface = mesh(snapshot, result), warning) {
   renderedState = snapshot;
   tree = result;
   geometry = surface;
@@ -86,21 +87,23 @@ function presentTree(snapshot, result, backend, surface = mesh(snapshot, result)
   document.body.dataset.preview = "ready";
   syncSelection();
   lastBackend = backend;
+  lastWarning = warning;
   if (!playing()) showTreeStatus();
 }
 
 function showTreeStatus() {
   status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · " +
-    lastBackend + " · " + (gpu?.kind ?? "Canvas") + " · LOD " + renderedState.lod);
+    lastBackend + " · " + (gpu?.kind ?? "Canvas") +
+    (lastWarning ? " · " + lastWarning : "") + " · LOD " + renderedState.lod);
 }
 
 async function pumpPreview() {
   const request = newestPreview;
   previewRunning = true;
   try {
-    const { trees: [result], meshes: [surface], backend } = await engine.generate(
+    const { trees: [result], meshes: [surface], backend, warning } = await engine.generate(
       request.snapshot, [request.snapshot.age], request.backend, true);
-    if (request === newestPreview) presentTree(request.snapshot, result, backend.toUpperCase(), surface);
+    if (request === newestPreview) presentTree(request.snapshot, result, backend.toUpperCase(), surface, warning);
   } catch (error) {
     if (request === newestPreview) {
       document.body.dataset.preview = "error";
@@ -586,6 +589,7 @@ async function exportTree(format) {
     } else {
       await save("tree.glb", "model/gltf-binary", glb(snapshot, { animation, meshAtAge: age => byAge?.get(age) }));
     }
+    if (generated?.warning) status(generated.warning);
   } catch (error) {
     status(error.message);
   }

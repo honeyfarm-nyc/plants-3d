@@ -107,7 +107,8 @@ export function createHandlers(engine, cwd = process.cwd()) {
       const state = buildState(args);
       const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
       return { content: [text({ ok: true, backend, project: state, stats: plantStats(tree, geometry),
-        segments: tree.segments.map(segment => ({ id: segment.id, parent: segment.parent })) })] };
+        segments: tree.segments.map(segment => ({ id: segment.id, parent: segment.parent })),
+        warnings: engine.warnings })] };
     }
   };
 }

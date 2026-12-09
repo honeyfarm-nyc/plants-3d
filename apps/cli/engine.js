@@ -5,20 +5,9 @@ import { fileURLToPath } from "node:url";
 import { pythonWorker, rustEnginePath, rustWorker } from "../desktop/engine-worker.cjs";
 import { loadWasmEngine } from "../../src/engine-wasm.js";
 import { PlantsError } from "../../src/errors.js";
-import { grow, mesh } from "../../src/tree.js";
+import { cudaFallbackWarning, javascriptGenerate } from "../../src/generation.js";
 
 export const backends = ["rust", "js", "cpu", "auto", "cuda"];
-
-function javascriptGenerate(state, ages, includeMesh, summary) {
-  const trees = ages.map(age => grow({ ...state, age }));
-  if (summary) {
-    return { backend: "js", frames: trees.map(tree => ({
-      trunkHeight: tree.segments[0]?.end[1] ?? 0, segments: tree.segments.length, leaves: tree.leaves.length })) };
-  }
-  const result = { backend: "js", trees };
-  if (includeMesh) result.meshes = trees.map((tree, i) => mesh({ ...state, age: ages[i] }, tree));
-  return result;
-}
 
 const rustDisabled = () => process.env.PLANTS3D_ENGINE === "none";
 const failed = error => new PlantsError("GENERATION_FAILED", error.message, { cause: error });
@@ -33,12 +22,17 @@ export function createEngine(backend) {
 
   if (backend === "cuda") {
     let worker;
+    let cpu;
     return {
       warnings,
-      close() { worker?.close(); },
+      close() { worker?.close(); cpu?.close(); },
       async generate(state, ages, includeMesh = false, summary = false) {
-        if ((state.gravity || state.phototropism) && !warnings.some(w => w.startsWith("CUDA"))) {
-          warnings.push("CUDA backend ignores gravity and phototropism until the Rust GPU backend lands (#31); use the default backend for them.");
+        if (state.gravity || state.phototropism) {
+          cpu ??= createEngine("cpu");
+          const result = await cpu.generate(state, ages, includeMesh, summary);
+          const warning = cudaFallbackWarning(state, result.backend);
+          if (!warnings.includes(warning)) warnings.push(warning);
+          return result;
         }
         worker ??= pythonWorker(fileURLToPath(new URL("../../src/python/worker.py", import.meta.url)));
         try {

@@ -18,6 +18,20 @@ fn project(overrides: Value) -> Project {
 }
 
 #[test]
+fn gravity_keeps_pinned_twig_geometry_finite() {
+    let id = "branch-1/twig-1/twig-1";
+    let p = project(json!({
+        "branches": 1, "twigs": 1, "twigDepth": 2, "curvature": 0,
+        "gravity": 5.0 / 6.0, "pinned": { (id): [0, -1, 0] }
+    }));
+    let tree = grow(&p);
+    let twig = tree.segments.iter().find(|segment| segment.id == id).unwrap();
+    assert_eq!(twig.bend, [0.0; 3]);
+    let geometry = mesh(&p, &tree);
+    assert!(geometry.vertices.iter().chain(&geometry.normals).flatten().all(|v| v.is_finite()));
+}
+
+#[test]
 fn seeded_hash_matches_javascript() {
     assert_eq!(random(42, "trunk", "bend"), 0.10033097048290074);
     assert_eq!(random(-2147483648, "branch-1", "angle"), 0.31970464205369353);
