@@ -8,6 +8,10 @@ then save the editable project or export a Y-up Wavefront OBJ in meters.
 Generators, scene inputs, and individual branch edits share one project format
 across desktop, mobile, and automated production workflows.
 
+## Authorship
+
+Plants 3D Studio is entirely AI-written, with guidance and direction from project owner Michael Shamberger. The project uses third-party frameworks and tooling, including Electron and Capacitor.
+
 ## Windows, Linux, and macOS
 
 Install Node.js 22 or later. From the repository root:
