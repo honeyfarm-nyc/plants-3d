@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { editHistory, shapePatch, viewPlaneDelta } from "../packages/core/authoring.js";
-import { project } from "../packages/core/project.js";
-import { centerline, grow, mesh } from "../packages/core/tree.js";
+import { editHistory, shapePatch, viewPlaneDelta } from "../src/authoring.js";
+import { project } from "../src/project.js";
+import { centerline, grow, mesh } from "../src/tree.js";
 
 test("drag deltas stay in the camera plane and match screen movement", () => {
   for (const [yaw, pitch] of [[0, 0], [0.6, 0.18], [-1.3, -0.8]]) {

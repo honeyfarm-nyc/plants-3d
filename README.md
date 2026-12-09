@@ -127,7 +127,7 @@ editing and reproducible command-line generation.
 
 ## Structure and tests
 
-- `packages/core` contains project validation, growth, plant hierarchy, and mesh export.
+- `src/` contains the shared plant engine. Start with `src/tree.js` for growth, branch geometry, and meshing, and `src/environment.js` for obstacle and shade calculations.
 - `apps/cli` contains the headless authoring and export commands.
 - `apps/studio` contains the shared editor, with an Electron shell in `apps/desktop`.
 - `android` and `ios` contain the Capacitor native projects.

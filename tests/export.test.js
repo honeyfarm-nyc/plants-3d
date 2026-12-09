@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { glb } from "../packages/core/glb.js";
-import { presets, project } from "../packages/core/project.js";
-import { centerline, grow, mesh } from "../packages/core/tree.js";
+import { glb } from "../src/glb.js";
+import { presets, project } from "../src/project.js";
+import { centerline, grow, mesh } from "../src/tree.js";
 
 function unpack(bytes) {
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

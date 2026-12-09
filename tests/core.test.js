@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { project } from "../packages/core/project.js";
-import { grow, mesh, obj, subtract } from "../packages/core/tree.js";
+import { project } from "../src/project.js";
+import { grow, mesh, obj, subtract } from "../src/tree.js";
 
 test("default projects are versioned and round-trip", () => {
   const state = project();

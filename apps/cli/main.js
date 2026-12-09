@@ -1,9 +1,9 @@
 import { parseArgs } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
-import { connections, fields, materials, presets, project, segmentId } from "../../packages/core/project.js";
-import { grow, mesh, obj } from "../../packages/core/tree.js";
+import { connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
+import { grow, mesh, obj } from "../../src/tree.js";
 
-import { glb } from "../../packages/core/glb.js";
+import { glb } from "../../src/glb.js";
 
 const help = `Plants 3D CLI
 
