@@ -22,7 +22,11 @@ jobs:
           cargo test --manifest-path engine/Cargo.toml
           npm run build:engine
           npm run build:engine:wasm
-          git diff --quiet -- src/plants-engine.wasm || echo "::warning file=src/plants-engine.wasm::The committed WebAssembly engine differs from a fresh build on ${{ runner.os }}; the WebAssembly engine workflow should refresh it."
+      - if: runner.os == 'Linux'
+        name: Check the committed WebAssembly engine is current
+        shell: bash
+        run: |
+          git diff --quiet -- src/plants-engine.wasm || echo "::warning file=src/plants-engine.wasm::The committed WebAssembly engine differs from a fresh Linux build; the WebAssembly engine workflow refreshes it on push."
       - run: npm test
       - run: npm run build
       - if: runner.os == 'Linux'
