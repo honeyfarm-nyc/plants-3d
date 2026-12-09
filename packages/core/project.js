@@ -1,9 +1,25 @@
+import { validateVolumes } from "./environment.js";
+
+export const materials = {
+  barkColor: { label: "Bark color", value: "#88674b" },
+  leafColor: { label: "Leaf color", value: "#81aa52" }
+};
+
+export const presets = {
+  "silver-birch": {
+    label: "Silver birch",
+    settings: { height: 13, branches: 30, spread: 0.86, curvature: 0.21, twigs: 3,
+      leaves: 12, leafSize: 0.11, barkColor: "#cdc6b3", leafColor: "#91af56" }
+  }
+};
+
 export const fields = {
   seed: { label: "Seed", min: -2147483648, max: 2147483647, value: 42, step: 1 },
   height: { label: "Height (m)", min: 0.05, max: 150, value: 8, step: 0.05 },
   age: { label: "Maturity", min: 0, max: 1, value: 1, step: 0.01 },
   branches: { label: "Branch count", min: 0, max: 200, value: 22, step: 1 },
   spread: { label: "Crown spread", min: 0.1, max: 3, value: 1, step: 0.1 },
+  curvature: { label: "Curvature", min: 0, max: 0.45, value: 0.12, step: 0.01 },
   twigs: { label: "Twigs per branch", min: 0, max: 3, value: 3, step: 1 },
   leaves: { label: "Leaves per tip", min: 0, max: 16, value: 9, step: 1 },
   leafSize: { label: "Leaf length (m)", min: 0.01, max: 2, value: 0.24, step: 0.01 },
@@ -22,10 +38,10 @@ export const defaultGraph = Object.freeze({ branches: "trunk", twigs: "branches"
 
 export const stages = [
   { name: "Trunk", fields: ["seed", "height", "age"] },
-  { id: "branches", name: "Branches", fields: ["branches", "spread", "wall", "shade"] },
+  { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize"] },
-  { name: "Output", fields: ["lod"] }
+  { name: "Output", fields: ["lod", "barkColor", "leafColor"] }
 ];
 
 export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-3])?|trunk\/twig-[1-3])$/;
@@ -46,6 +62,14 @@ export function project(data = {}) {
     }
     result[key] = value;
   }
+  for (const [key, spec] of Object.entries(materials)) {
+    const value = Object.hasOwn(data, key) ? data[key] : spec.value;
+    if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) {
+      throw new Error(spec.label + " must use #RRGGBB");
+    }
+    result[key] = value.toLowerCase();
+  }
+  result.volumes = validateVolumes(Object.hasOwn(data, "volumes") ? data.volumes : []);
   const graph = Object.hasOwn(data, "graph") ? data.graph : {};
   if (!record(graph)) throw new Error("Expected a graph object");
   for (const [node, input] of Object.entries(graph)) {

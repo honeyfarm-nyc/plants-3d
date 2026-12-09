@@ -1,7 +1,9 @@
 import { parseArgs } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
-import { connections, fields, project, segmentId } from "../../packages/core/project.js";
+import { connections, fields, materials, presets, project, segmentId } from "../../packages/core/project.js";
 import { grow, mesh, obj } from "../../packages/core/tree.js";
+
+import { glb } from "../../packages/core/glb.js";
 
 const help = `Plants 3D CLI
 
@@ -12,12 +14,16 @@ const help = `Plants 3D CLI
 
   project writes editable project JSON; inspect writes the hierarchy and mesh counts.
   timeline samples maturity between --from and --to (defaults: 12 frames, 0 to 1).
-  export writes a Y-up Wavefront OBJ. Omit --output to write to stdout.
+  export writes a Y-up OBJ or GLB. --animation selects a GLB animation. Omit --output to write to stdout.
 
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --branches-from trunk|none --twigs-from branches|trunk|none
   --leaves-from tips|branches|twigs|trunk|none
+  --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
+  --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
+  --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
+  --format obj|glb --animation none|growth|wind
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   Prune, restore, pin, and unpin flags may be repeated.`;
 
@@ -32,11 +38,17 @@ async function run() {
   const flags = Object.fromEntries(Object.keys(fields).map(key => [
     key === "leafSize" ? "leaf-size" : key, { type: "string" }
   ]));
+  for (const name of ["bark-color", "leaf-color"]) flags[name] = { type: "string" };
   for (const node of Object.keys(connections)) flags[node + "-from"] = { type: "string" };
   const { values } = parseArgs({ args: argv, options: {
     ...flags,
     project: { type: "string" },
     output: { type: "string" },
+    preset: { type: "string" },
+    format: { type: "string" },
+    animation: { type: "string" },
+    volume: { type: "string", multiple: true },
+    "clear-volumes": { type: "boolean" },
     frames: { type: "string" },
     from: { type: "string" },
     to: { type: "string" },
@@ -49,7 +61,27 @@ async function run() {
   if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
     throw new Error("--frames, --from, and --to are timeline options");
   }
+  if (command !== "export" && (values.format || values.animation)) {
+    throw new Error("--format and --animation are export options");
+  }
   const data = project(values.project ? JSON.parse(await readFile(values.project, "utf8")) : {});
+  if (values.preset !== undefined) {
+    if (!Object.hasOwn(presets, values.preset)) throw new Error("Unknown preset " + values.preset);
+    Object.assign(data, presets[values.preset].settings);
+  }
+  for (const key of Object.keys(materials)) {
+    const flag = key === "barkColor" ? "bark-color" : "leaf-color";
+    if (values[flag] !== undefined) data[key] = values[flag];
+  }
+  if (values["clear-volumes"]) data.volumes = [];
+  for (const value of values.volume ?? []) {
+    const [kind, coordinates, extra] = value.split(":");
+    const fields = coordinates?.split(",") ?? [];
+    if (extra !== undefined || fields.some(field => !field.trim()) ||
+        fields.length !== (kind === "shade" ? 7 : 6)) throw new Error("Invalid scene volume");
+    const numbers = fields.map(Number);
+    data.volumes.push({ kind, min: numbers.slice(0, 3), max: numbers.slice(3, 6), strength: numbers[6] });
+  }
   for (const key of Object.keys(fields)) {
     const flag = key === "leafSize" ? "leaf-size" : key;
     if (values[flag] === undefined) continue;
@@ -101,7 +133,15 @@ async function run() {
     });
     result = json({ project: state, frames: samples });
   } else {
-    result = command === "export" ? obj(state) : json(state);
+    if (command === "project") result = json(state);
+    else {
+      const format = values.format ?? (values.output?.toLowerCase().endsWith(".glb") ? "glb" : "obj");
+      if (!["glb", "obj"].includes(format)) throw new Error("Unknown export format " + format);
+      if (format === "obj" && values.animation && values.animation !== "none") {
+        throw new Error("Animation export requires GLB");
+      }
+      result = format === "glb" ? glb(state, { animation: values.animation }) : obj(state);
+    }
   }
   if (values.output) await writeFile(values.output, result, "utf8");
   else process.stdout.write(result);

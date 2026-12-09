@@ -21,8 +21,8 @@ test("CLI authors, inspects, restores and exports a project", () => {
     assert.equal(result.status, 0, result.stderr);
     const state = JSON.parse(readFileSync(file, "utf8"));
     assert.deepEqual(state, {version: 1, seed: 8, height: 10, age: 0.8, branches: 8,
-      spread: 1.2, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
-      graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}});
+      spread: 1.2, curvature: 0.12, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
+      barkColor: "#88674b", leafColor: "#81aa52", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}});
     result = run("inspect", "--project", file);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!JSON.parse(result.stdout).segments.some(item => item.id === "branch-2"));
@@ -75,4 +75,25 @@ test("CLI samples the same growth model from sapling to maturity", () => {
   }
   for (const args of [["timeline", "--frames", "1"], ["timeline", "--from", "0.8", "--to", "0.2"],
     ["timeline", "--to", ""], ["inspect", "--frames", "3"]]) assert.equal(run(...args).status, 1);
+});
+
+test("CLI applies a species preset, scene volumes, and binary export settings", () => {
+  const folder = mkdtempSync(join(tmpdir(), "plants-glb-"));
+  try {
+    const file = join(folder, "tree.glb");
+    const controls = ["--preset", "silver-birch", "--bark-color", "#ededdf",
+      "--volume", "obstacle:1,0,-1,2,12,1", "--volume", "shade:-2,0,-1,-1,12,1,0.8"];
+    const authored = run("project", ...controls);
+    assert.equal(authored.status, 0, authored.stderr);
+    const config = JSON.parse(authored.stdout);
+    assert.equal(config.barkColor, "#ededdf");
+    assert.equal(config.height, 13);
+    assert.deepEqual(config.volumes.map(volume => volume.kind), ["obstacle", "shade"]);
+    const exported = run("export", ...controls, "--animation", "wind", "--output", file);
+    assert.equal(exported.status, 0, exported.stderr);
+    assert.equal(readFileSync(file).subarray(0, 4).toString(), "glTF");
+    assert.equal(run("export", "--animation", "growth", "--format", "obj").status, 1);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 });

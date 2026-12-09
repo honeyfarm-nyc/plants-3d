@@ -68,7 +68,7 @@ test("LOD reduces detail and every OBJ face refers to a valid vertex", () => {
     const text = obj({lod});
     assert.ok(text.includes("g Wood") && text.includes("g Foliage"));
     for (const row of text.split("\n").filter(line => line.startsWith("f "))) {
-      assert.ok(row.slice(2).split(" ").map(Number).every(i => i > 0 && i <= level.vertices.length));
+      assert.ok(row.slice(2).split(" ").every(vertex => vertex.split("/").map(Number).every(i => i > 0 && i <= level.vertices.length)));
     }
   }
 });
@@ -91,7 +91,7 @@ test("graph connections route geometry and preserve inactive segment edits", () 
   assert.deepEqual(tree.segments.map(item => item.id), ["trunk", "trunk/twig-1", "trunk/twig-3"]);
   assert.equal(tree.leaves.length, 4);
   assert.ok(tree.leaves.every(leaf => leaf.parent.startsWith("trunk/twig-")));
-  assert.equal(mesh({ ...rewired, lod: 2 }).wood.length, 7);
+  assert.equal(mesh({ ...rewired, lod: 2 }).wood.length, 12);
   const reconnected = { ...rewired, graph: { branches: "trunk", twigs: "branches", leaves: "branches" } };
   const restored = grow(reconnected);
   assert.ok(restored.segments.some(item => item.id === "branch-2/twig-1"));

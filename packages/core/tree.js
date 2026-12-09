@@ -1,3 +1,4 @@
+import { entryFraction, overlapsCard } from "./environment.js";
 import { project } from "./project.js";
 
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -5,8 +6,16 @@ const add = (a, b) => a.map((value, i) => value + b[i]);
 const scale = (point, factor) => point.map(value => value * factor);
 export const subtract = (a, b) => add(a, scale(b, -1));
 const between = (a, b, t) => add(a, scale(subtract(b, a), t));
-const cross = ([x,y,z], [a,b,c]) => [y*c-z*b, z*a-x*c, x*b-y*a];
-const unit = vector => scale(vector, 1 / Math.hypot(...vector));
+export const cross = ([x,y,z], [a,b,c]) => [y*c-z*b, z*a-x*c, x*b-y*a];
+export const unit = vector => scale(vector, 1 / Math.hypot(...vector));
+
+export function centerline(item, fraction) {
+  return add(between(item.start, item.end, fraction), scale(item.bend, 4 * fraction * (1 - fraction)));
+}
+
+function directionAt(item, fraction) {
+  return unit(add(subtract(item.end, item.start), scale(item.bend, 4 * (1 - 2 * fraction))));
+}
 
 function random(seed, id, channel) {
   let hash = seed ^ 0x811c9dc5;
@@ -24,13 +33,33 @@ export function grow(input) {
   const p = project(input);
   const height = p.height * (0.25 + 0.75 * p.age);
   const segments = [];
+  const obstacles = p.volumes.filter(volume => volume.kind === "obstacle");
+  const shadeVolumes = p.volumes.filter(volume => volume.kind === "shade");
   const pruned = new Set(p.pruned);
   function segment(id, parent, start, delta, radius, tip) {
     if (pruned.has(id)) return null;
-    const end = add(start, p.pinned[id] ?? delta);
+    let end = add(start, p.pinned[id] ?? delta);
     if (p.wall !== null) end[0] = Math.min(end[0], Math.max(0, p.wall - Math.max(radius, tip)));
-    if (Math.hypot(...subtract(end, start)) < 0.000001) return null;
-    const item = { id, parent, start, end, radius, tip };
+    const clearance = Math.max(radius, tip);
+    if (parent) {
+      let fraction = 1;
+      for (const volume of obstacles) {
+        const entry = entryFraction(start, end, volume, clearance);
+        if (entry !== null) fraction = Math.min(fraction, Math.max(0, entry - 0.0001));
+      }
+      if (fraction < 1) end = between(start, end, fraction);
+    }
+    const length = Math.hypot(...subtract(end, start));
+    if (length < 0.000001) return null;
+    const angle = random(p.seed, id, "bend") * 2 * Math.PI;
+    const amount = length * p.curvature * (parent ? 0.6 : 0.3);
+    const bend = [Math.cos(angle) * amount, parent ? -amount * 0.55 : 0, Math.sin(angle) * amount];
+    if (p.wall !== null) bend[0] = Math.min(bend[0], Math.max(0, p.wall - radius - Math.max(start[0], end[0])));
+    const item = { id, parent, start, end, bend, radius, tip };
+    if (parent && obstacles.some(volume =>
+      entryFraction(start, end, volume, clearance + Math.hypot(...bend)) !== null)) {
+      item.bend = [0, 0, 0];
+    }
     segments.push(item);
     return item;
   }
@@ -44,12 +73,18 @@ export function grow(input) {
       const jitter = random(p.seed, id, "angle");
       const turn = fromTrunk ? n * goldenAngle + jitter * 0.6 :
         heading + (n % 2 ? -1 : 1) * (0.55 + jitter * 0.5);
-      const length = Math.hypot(...axis) * (1 - position) * (fromTrunk ? 0.24 * p.age : 0.72);
+      const start = centerline(parent, position);
+      let length = Math.hypot(...axis) * (1 - position) * (fromTrunk ? 0.24 * p.age : 0.72);
+      length *= spatialLight(start, [Math.cos(turn) * length, length * 0.55, Math.sin(turn) * length]);
       const twigRise = length * 0.55;
-      const start = between(parent.start, parent.end, position);
       segment(id, parent.id, start, [Math.cos(turn) * length, twigRise, Math.sin(turn) * length],
         parent.radius * (1 - position) * 0.6, parent.radius * 0.045);
     }
+  }
+  function spatialLight(start, delta) {
+    const end = add(start, delta);
+    return shadeVolumes.reduce((light, volume) =>
+      entryFraction(start, end, volume) === null ? light : light * (1 - volume.strength * 0.9), 1);
   }
   const trunk = segment("trunk", null, [0, 0, 0], [0, height, 0], height * 0.028, height * 0.002);
   const branchCount = p.graph.branches === "trunk" ? Math.ceil(p.branches * p.age) : 0;
@@ -59,10 +94,11 @@ export function grow(input) {
     const angle = i * goldenAngle + (random(p.seed, id, "angle") - 0.5) * 0.6;
     const maturity = Math.min(1, p.branches * p.age - i);
     const light = 1 - p.shade * 0.8 * Math.max(0, Math.cos(angle));
-    const reach = height * p.spread * (0.3 - 0.23 * fraction) *
+    let reach = height * p.spread * (0.3 - 0.23 * fraction) *
       (0.8 + random(p.seed, id, "reach") * 0.4) * light * maturity;
+    const start = centerline(trunk, 0.34 + 0.59 * fraction);
+    reach *= spatialLight(start, [Math.cos(angle) * reach, reach * 0.5, Math.sin(angle) * reach]);
     const radius = reach * 0.05;
-    const start = [0, height * (0.34 + 0.59 * fraction), 0];
     const branch = segment(id, "trunk", start,
       [Math.cos(angle) * reach, reach * (0.35 + random(p.seed, id, "rise") * 0.4),
        Math.sin(angle) * reach], radius, radius * 0.12);
@@ -77,7 +113,7 @@ export function grow(input) {
     if (p.graph.leaves !== source && !(p.graph.leaves === "tips" && isTip)) continue;
     const length = Math.min(p.leafSize, Math.hypot(...subtract(item.end, item.start)) * 0.65);
     for (let i = 0; i < p.leaves; i += 2 ** p.lod) {
-      const center = between(item.start, item.end, (i + 1) / (p.leaves + 1));
+      const center = centerline(item, (i + 1) / (p.leaves + 1));
       const angle = i * goldenAngle + random(p.seed, item.id, "leaf") * 2 * Math.PI;
       const x = Math.cos(angle) * length, z = Math.sin(angle) * length;
       const points = [
@@ -85,8 +121,9 @@ export function grow(input) {
         add(center, [x, length * 0.34, z]),
         add(center, [x * 0.5 + z * 0.24, length * 0.15, z * 0.5 - x * 0.24])
       ];
-      if (p.wall === null || points.every(point => point[0] <= p.wall)) {
-        leaves.push({ parent: item.id, points });
+      if ((p.wall === null || points.every(point => point[0] <= p.wall)) &&
+          !obstacles.some(volume => overlapsCard(points, volume))) {
+        leaves.push({ id: item.id + "/leaf-" + i, parent: item.id, points });
       }
     }
   }
@@ -97,46 +134,80 @@ export function visibleSegments(segments, lod) {
   return lod === 2 ? segments.filter(item => !item.id.includes("/")) : segments;
 }
 
-export function mesh(input) {
+export function mesh(input, tree = grow(input)) {
   const p = project(input);
-  const tree = grow(p);
   const vertices = [];
+  const uv = [];
+  const normals = [];
   const wood = [];
   const foliage = [];
+  const parts = [];
   const sidesByLevel = [[12, 8, 5], [8, 5, 3], [5, 3, 0]][p.lod];
+  const rings = [6, 4, 2][p.lod];
+
+  function vertex(point, texture, normal) {
+    if (p.wall !== null) point[0] = Math.min(point[0], p.wall);
+    vertices.push(point);
+    uv.push(texture);
+    normals.push(normal);
+    return vertices.length;
+  }
+
   for (const item of visibleSegments(tree.segments, p.lod)) {
     const sides = sidesByLevel[item.parent === null ? 0 : item.id.includes("/") ? 2 : 1];
-    const axis = unit(subtract(item.end, item.start));
-    const u = unit(cross(Math.abs(axis[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], axis));
-    const v = cross(axis, u);
+    const axis = directionAt(item, 0.5);
+    const reference = Math.abs(axis[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
     const first = vertices.length + 1;
-    for (const [center, radius] of [[item.start, item.radius], [item.end, item.tip]]) {
-      for (let i = 0; i < sides; i++) {
-        const angle = 2 * Math.PI * i / sides;
-        vertices.push(add(center, add(scale(u, radius * Math.cos(angle)), scale(v, radius * Math.sin(angle)))));
+    const stride = sides + 1;
+    const length = Math.hypot(...subtract(item.end, item.start));
+    for (let ring = 0; ring <= rings; ring++) {
+      const fraction = ring / rings;
+      const center = centerline(item, fraction);
+      const tangent = directionAt(item, fraction);
+      const transverse = cross(reference, tangent);
+      const u = unit(Math.hypot(...transverse) > 1e-8 ? transverse : cross([0, 0, 1], tangent));
+      const v = cross(tangent, u);
+      const radius = item.tip + (item.radius - item.tip) * (1 - fraction) ** 1.25;
+      for (let side = 0; side <= sides; side++) {
+        const angle = 2 * Math.PI * (side % sides) / sides;
+        const normal = add(scale(u, Math.cos(angle)), scale(v, Math.sin(angle)));
+        vertex(add(center, scale(normal, radius)), [side / sides, fraction * length], normal);
+        if (side < sides && ring < rings) {
+          const index = first + ring * stride + side;
+          wood.push([index, index + 1, index + stride + 1, index + stride]);
+        }
       }
     }
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides;
-      wood.push([first + i, first + j, first + sides + j, first + sides + i]);
+    for (const end of [0, 1]) {
+      const normal = scale(directionAt(item, end), end ? 1 : -1);
+      const cap = Array.from({ length: sides }, (_, i) => {
+        const angle = 2 * Math.PI * i / sides;
+        return vertex([...vertices[first + end * rings * stride + i - 1]],
+          [0.5 + 0.5 * Math.cos(angle), 0.5 + 0.5 * Math.sin(angle)], normal);
+      });
+      wood.push(end ? cap : cap.reverse());
     }
-    wood.push(Array.from({ length: sides }, (_, i) => first + sides - 1 - i));
-    wood.push(Array.from({ length: sides }, (_, i) => first + sides + i));
+    parts.push({ id: item.id, parent: item.parent, first: first - 1,
+      count: vertices.length - first + 1, pivot: item.start });
   }
   for (const leaf of tree.leaves) {
-    const first = vertices.length + 1;
-    vertices.push(...leaf.points);
-    foliage.push([first, first + 1, first + 2, first + 3]);
+    const first = vertices.length;
+    const normal = unit(cross(subtract(leaf.points[1], leaf.points[0]), subtract(leaf.points[2], leaf.points[0])));
+    const face = leaf.points.map((point, i) => vertex([...point], [[0.5, 0], [0, 0.5], [0.5, 1], [1, 0.5]][i], normal));
+    foliage.push(face);
+    parts.push({ id: leaf.id, parent: leaf.parent, first, count: face.length, pivot: leaf.points[0] });
   }
-  return { vertices, wood, foliage };
+  return { vertices, uv, normals, wood, foliage, parts };
 }
 
 export function obj(input) {
-  const { vertices, wood, foliage } = mesh(input);
+  const { vertices, uv, normals, wood, foliage } = mesh(input);
   const rows = ["# Plants 3D | Y up | meters", "o Tree"];
   for (const vertex of vertices) rows.push("v " + vertex.map(n => Number(n.toPrecision(9))).join(" "));
+  for (const point of uv) rows.push("vt " + point.map(n => Number(n.toPrecision(9))).join(" "));
+  for (const normal of normals) rows.push("vn " + normal.map(n => Number(n.toPrecision(9))).join(" "));
   for (const [group, faces] of [["Wood", wood], ["Foliage", foliage]]) {
-    if (faces.length) rows.push("g " + group, ...faces.map(face => "f " + face.join(" ")));
+    if (faces.length) rows.push("g " + group, ...faces.map(face => "f " + face.map(index => [index, index, index].join("/")).join(" ")));
   }
   return rows.join("\n") + "\n";
 }
