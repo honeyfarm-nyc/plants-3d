@@ -22,7 +22,7 @@ test("CLI authors, inspects, restores and exports a project", () => {
     const state = JSON.parse(readFileSync(file, "utf8"));
     assert.deepEqual(state, {version: 1, seed: 8, height: 10, age: 0.8, branches: 8,
       spread: 1.2, curvature: 0.12, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
-      barkColor: "#88674b", leafColor: "#81aa52", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}});
+      barkColor: "#88674b", leafColor: "#81aa52", textures: "none", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}});
     result = run("inspect", "--project", file);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!JSON.parse(result.stdout).segments.some(item => item.id === "branch-2"));
@@ -93,6 +93,24 @@ test("CLI applies a species preset, scene volumes, and binary export settings", 
     assert.equal(exported.status, 0, exported.stderr);
     assert.equal(readFileSync(file).subarray(0, 4).toString(), "glTF");
     assert.equal(run("export", "--animation", "growth", "--format", "obj").status, 1);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("CLI exports procedural textures in GLB and rejects unknown texture modes", () => {
+  const folder = mkdtempSync(join(tmpdir(), "plants-textures-"));
+  try {
+    const output = join(folder, "tree.glb");
+    const result = run("export", "--branches", "3", "--textures", "procedural", "--output", output);
+    assert.equal(result.status, 0, result.stderr);
+    const bytes = readFileSync(output);
+    const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+    assert.equal(json.images.length, 2);
+    assert.equal(json.materials[1].alphaMode, "MASK");
+    const invalid = run("project", "--textures", "photo");
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /Textures must be none or procedural/);
   } finally {
     rmSync(folder, { recursive: true });
   }

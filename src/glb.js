@@ -1,5 +1,6 @@
 import { project } from "./project.js";
 import { mesh } from "./tree.js";
+import { materialTextures, png } from "./textures.js";
 
 const align = size => Math.ceil(size / 4) * 4;
 const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -68,6 +69,12 @@ export function glb(input, { animation = "none", meshAtAge } = {}) {
     doubleSided: Boolean(index),
     pbrMetallicRoughness: { baseColorFactor: rgb(color), metallicFactor: 0, roughnessFactor: index ? 0.72 : 0.92 }
   }));
+  if (state.textures === "procedural") {
+    materials[0].pbrMetallicRoughness.baseColorTexture = { index: 0 };
+    materials[1].pbrMetallicRoughness.baseColorTexture = { index: 1 };
+    materials[1].alphaMode = "MASK";
+    materials[1].alphaCutoff = 0.5;
+  }
   const primitives = [];
   for (const [material, faces] of [wood, foliage].entries()) {
     if (!faces.length) continue;
@@ -84,6 +91,22 @@ export function glb(input, { animation = "none", meshAtAge } = {}) {
     nodes: [{ mesh: 0, name: "Plant" }],
     meshes: [{ primitives }], materials, accessors, bufferViews: views, buffers: []
   };
+
+  if (state.textures === "procedural") {
+    const { bark, leaf } = materialTextures();
+    data.images = [bark, leaf].map((texture, index) => {
+      const bytes = png(texture);
+      views.push({ buffer: 0, byteOffset: byteLength, byteLength: bytes.length });
+      blocks.push(bytes);
+      byteLength += align(bytes.length);
+      return { bufferView: views.length - 1, mimeType: "image/png", name: index ? "Leaf" : "Bark" };
+    });
+    data.samplers = [
+      { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
+      { magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }
+    ];
+    data.textures = [{ sampler: 0, source: 0 }, { sampler: 1, source: 1 }];
+  }
 
   function animate(name, times, frames, keyWeights) {
     const targets = frames.map(frame => ({

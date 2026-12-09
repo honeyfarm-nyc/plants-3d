@@ -1,4 +1,5 @@
 import { validateVolumes } from "./environment.js";
+import { textureModes } from "./textures.js";
 
 export const materials = {
   barkColor: { label: "Bark color", value: "#88674b" },
@@ -41,7 +42,7 @@ export const stages = [
   { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize"] },
-  { name: "Output", fields: ["lod", "barkColor", "leafColor"] }
+  { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
 export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-3])?|trunk\/twig-[1-3])$/;
@@ -69,6 +70,9 @@ export function project(data = {}) {
     }
     result[key] = value.toLowerCase();
   }
+  const textures = Object.hasOwn(data, "textures") ? data.textures : "none";
+  if (!Object.hasOwn(textureModes, textures)) throw new Error("Textures must be none or procedural");
+  result.textures = textures;
   result.volumes = validateVolumes(Object.hasOwn(data, "volumes") ? data.volumes : []);
   const graph = Object.hasOwn(data, "graph") ? data.graph : {};
   if (!record(graph)) throw new Error("Expected a graph object");
