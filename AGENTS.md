@@ -20,6 +20,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/render.js` | Software renderer for PNG previews (`render` command); matches the Studio camera and shading |
 | `src/stats.js` | Triangle counts, bounds, and other result statistics |
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |
+| `apps/cli/spec.js` | `generate` command: JSON specs, batches, variants, triangle budgets, previews, and manifests |
 | `apps/cli/engine.js` | CLI generation backends: Python worker (CPU/CUDA) with a JavaScript fallback |
 | `apps/desktop/` | Electron shell, sandboxed IPC, and shared Python worker client |
 | `android/`, `ios/` | Capacitor app wrappers for the same Studio build |
@@ -42,7 +43,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/python-worker.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/python-worker.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

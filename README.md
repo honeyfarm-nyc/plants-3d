@@ -109,6 +109,11 @@ The CLI is designed to be called by AI agents as well as people:
   { "code", "message", "field", "allowed" } }`.
 - Exit codes: `0` success, `2` invalid input, `3` generation failed, `4` output
   not written, `1` unexpected.
+- `node apps/cli/main.js generate --spec birch.json --json` creates finished assets
+  in one call. A spec names a preset and project overrides, the outputs (GLB/OBJ,
+  animation, LOD), an optional `budget.maxTriangles` (lowers LOD automatically),
+  a `preview` PNG, and `variants` for numbered copies with different seeds. Use
+  `{ "jobs": [...] }` or repeat `--spec` for batches; batches write `manifest.json`.
 - `node apps/cli/main.js render --preset silver-birch --views front,side,top --output preview.png`
   writes a PNG preview without a browser or GPU so an agent can check its result.
 - `--backend js` runs without Python. Without an explicit backend, a missing
