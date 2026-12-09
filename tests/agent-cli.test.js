@@ -16,7 +16,7 @@ test("describe lists every parameter with ranges, presets, and codes", () => {
   assert.equal(result.status, 0, result.stderr);
   const info = parsed(result);
   const defaults = project();
-  for (const key of Object.keys(defaults).filter(key => !["version", "volumes", "graph", "pruned", "pinned", "bends"].includes(key))) {
+  for (const key of Object.keys(defaults).filter(key => !["version", "volumes", "graph", "pruned", "pinned", "bends", "spines"].includes(key))) {
     assert.ok(info.parameters[key], "missing " + key);
     assert.deepEqual(info.parameters[key].default, defaults[key], key);
   }

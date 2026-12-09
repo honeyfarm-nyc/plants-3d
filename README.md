@@ -30,8 +30,15 @@ precedence over a pin when it limits the branch.
 Turn on **Shape handles** in the viewport. Select a branch and drag its square
 handle to move the tip or its circular handle to bend the centerline. The trunk
 has a bend handle. Descendants follow the edited curve and the edit remains
-attached to the same segment ID when the plant regenerates. Use **Clear bend**
-or **Clear pin** to restore the corresponding procedural default. **Undo** and
+attached to the same segment ID when the plant regenerates. Use **Clear shape**
+(bend and spine nodes) or **Clear pin** to restore the corresponding procedural default.
+
+Set **Spine nodes** on the Branches node to give every branch, twig, and the trunk
+several control nodes instead of one curve. **Gnarl** offsets those nodes
+randomly, and in **Shape handles** mode each node has a diamond handle you can
+drag. Set **Twig levels** on the Twigs node to let twigs grow their own twigs (up
+to four levels). Segment IDs extend with each level, for example
+`branch-3/twig-1/twig-2`, so pins, pruning, and spine edits stay attached. **Undo** and
 **Redo** operate within the open project. A drag counts as one edit.
 
 Choose **Input source** on the Branches, Twigs, or Leaves node to rewire it.
@@ -142,6 +149,7 @@ node apps/cli/main.js --help
 node apps/cli/main.js project --preset silver-birch --age 0.8 --volume obstacle:1,0,-1,2,12,1 --volume shade:-2,0,-1,-1,12,1,0.6 --output tree.plants.json
 node apps/cli/main.js inspect --project tree.plants.json --twigs-from trunk --leaves-from twigs
 node apps/cli/main.js project --project tree.plants.json --bend branch-1=0,0.15,0 --pin branch-1=1,0.5,0 --output edited.plants.json
+node apps/cli/main.js export --twig-depth 3 --spine-nodes 4 --gnarl 0.2 --spine "branch-1=0.2,0,0;0,0.3,0;0,0,0.1" --output gnarled.glb
 node apps/cli/main.js timeline --project tree.plants.json --frames 12 --from 0 --to 1
 node apps/cli/main.js export --project tree.plants.json --lod 2 --output tree.obj
 node apps/cli/main.js export --project tree.plants.json --animation growth --output tree.glb

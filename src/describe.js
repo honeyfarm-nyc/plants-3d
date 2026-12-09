@@ -14,6 +14,9 @@ const descriptions = {
   spread: "Crown width multiplier.",
   curvature: "How strongly branches bend along their length.",
   twigs: "Twigs per branch (or per trunk when twigs grow from the trunk).",
+  twigDepth: "Levels of twigs: 1 = twigs on branches; 2-4 = twigs that grow their own twigs (cost grows with twigs^levels).",
+  spineNodes: "Spans per branch spine. 1 = one smooth curve; 2-6 adds interior control nodes that gnarl or --spine can move.",
+  gnarl: "Random offset of interior spine nodes as a fraction of branch length (needs spineNodes > 1).",
   leaves: "Leaf cards per input segment.",
   leafSize: "Maximum leaf length in metres.",
   wall: "Optional wall plane at +X in metres; null disables it.",
@@ -70,10 +73,11 @@ export function catalogue() {
       "--prune ID": "Remove a segment and its children (repeatable).",
       "--pin ID=X,Y,Z": "Fix a segment's tip offset in metres (repeatable).",
       "--bend ID=X,Y,Z": "Override a segment's bend vector (repeatable).",
+      "--spine ID=X,Y,Z;X,Y,Z": "Set interior spine node offsets in metres for a segment, in order from base to tip (repeatable).",
       "--volume obstacle:X0,Y0,Z0,X1,Y1,Z1": "Obstacle box that clips growth (repeatable, up to 32).",
       "--volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH": "Shade box that reduces growth (repeatable)."
     },
-    segmentIds: "trunk, branch-N, branch-N/twig-M, trunk/twig-M",
+    segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]",
     export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB." },
     spec: {
       fields: {
@@ -102,7 +106,7 @@ export function catalogue() {
 
 const vector = { type: "array", items: { type: "number", minimum: -300, maximum: 300 }, minItems: 3, maxItems: 3 };
 const point = { type: "array", items: { type: "number", minimum: -500, maximum: 500 }, minItems: 3, maxItems: 3 };
-const segment = "^(?:branch-[1-9][0-9]{0,2}(?:/twig-[1-3])?|trunk/twig-[1-3])$";
+const segment = "^(?:branch-[1-9][0-9]{0,2}(?:/twig-[1-3]){0,4}|trunk(?:/twig-[1-3]){1,4})$";
 
 export function schema() {
   const properties = { version: { const: 1 } };
@@ -125,6 +129,9 @@ export function schema() {
     Object.entries(connections).map(([node, sources]) => [node, { enum: Object.keys(sources), default: defaultGraph[node] }])) };
   properties.pruned = { type: "array", items: { type: "string", pattern: segment }, uniqueItems: true };
   properties.pinned = { type: "object", propertyNames: { pattern: segment }, additionalProperties: vector };
+  properties.spines = { type: "object", propertyNames: { pattern: segment.replace("^(?:", "^(?:trunk|") },
+    additionalProperties: { type: "array", minItems: 1, maxItems: 5, items: vector },
+    description: "Interior spine node offsets per segment (metres), base to tip; used when spineNodes > 1." };
   properties.bends = { type: "object", propertyNames: { pattern: segment.replace("^(?:", "^(?:trunk|") }, additionalProperties: vector };
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",

@@ -23,6 +23,9 @@ export const fields = {
   spread: { label: "Crown spread", min: 0.1, max: 3, value: 1, step: 0.1 },
   curvature: { label: "Curvature", min: 0, max: 0.45, value: 0.12, step: 0.01 },
   twigs: { label: "Twigs per branch", min: 0, max: 3, value: 3, step: 1 },
+  twigDepth: { label: "Twig levels", min: 1, max: 4, value: 1, step: 1 },
+  spineNodes: { label: "Spine nodes", min: 1, max: 6, value: 1, step: 1 },
+  gnarl: { label: "Gnarl", min: 0, max: 0.5, value: 0, step: 0.01 },
   leaves: { label: "Leaves per tip", min: 0, max: 16, value: 9, step: 1 },
   leafSize: { label: "Leaf length (m)", min: 0.01, max: 2, value: 0.24, step: 0.01 },
   wall: { label: "Wall at +X (m)", min: 0, max: 150, value: null, step: 0.05 },
@@ -40,13 +43,13 @@ export const defaultGraph = Object.freeze({ branches: "trunk", twigs: "branches"
 
 export const stages = [
   { name: "Trunk", fields: ["seed", "height", "age"] },
-  { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "wall", "shade"] },
-  { id: "twigs", name: "Twigs", fields: ["twigs"] },
+  { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "wall", "shade"] },
+  { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
-export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-3])?|trunk\/twig-[1-3])$/;
+export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-3]){0,4}|trunk(?:\/twig-[1-3]){1,4})$/;
 
 export function project(data = {}) {
   if (!record(data)) throw new PlantsError("INVALID_PROJECT", "Expected a Plants 3D project object");
@@ -92,6 +95,7 @@ export function project(data = {}) {
   result.pruned = [...new Set(pruned)];
   result.pinned = editVectors(data.pinned ?? {}, false);
   result.bends = editVectors(Object.hasOwn(data, "bends") ? data.bends : {}, true);
+  result.spines = spineNodes(Object.hasOwn(data, "spines") ? data.spines : {});
   return result;
 }
 
@@ -104,6 +108,18 @@ function editVectors(values, bend) {
         !vector.every(n => Number.isFinite(n) && Math.abs(n) <= 300) ||
         (!bend && Math.hypot(...vector) < 0.000001)) throw invalid((bend ? "bends." : "pinned.") + id, "Invalid " + label + " for " + id);
     return [id, [...vector]];
+  }));
+}
+
+function spineNodes(values) {
+  if (!record(values)) throw invalid("spines", "Invalid spine map");
+  return Object.fromEntries(Object.entries(values).map(([id, nodes]) => {
+    if (!(segmentId.test(id) || id === "trunk") || !Array.isArray(nodes) || nodes.length < 1 || nodes.length > 5 ||
+        !nodes.every(vector => Array.isArray(vector) && vector.length === 3 &&
+          vector.every(n => Number.isFinite(n) && Math.abs(n) <= 300))) {
+      throw invalid("spines." + id, "Invalid spine nodes for " + id + "; use 1-5 [x, y, z] offsets in metres");
+    }
+    return [id, nodes.map(vector => [...vector])];
   }));
 }
 

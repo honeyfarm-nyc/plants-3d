@@ -25,9 +25,32 @@ def between(a, b, t):
     return add(a, scale(subtract(b, a), t))
 
 
+def spine_offset(nodes, t):
+    """Catmull-Rom offsets through the spine nodes, zero at both ends: (offset, derivative)."""
+    count = len(nodes) + 1
+
+    def point(k):
+        return [0, 0, 0] if k <= 0 or k >= count else nodes[k - 1]
+
+    s = t * count
+    i = min(math.floor(s), count - 1)
+    u = s - i
+    p0, p1, p2, p3 = point(i - 1), point(i), point(i + 1), point(i + 2)
+    offset, slope = [], []
+    for c in range(3):
+        a = -p0[c] + p2[c]
+        b = 2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]
+        d = -p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]
+        offset.append(0.5 * (2 * p1[c] + a * u + b * u * u + d * u * u * u))
+        slope.append(0.5 * (a + 2 * b * u + 3 * d * u * u) * count)
+    return offset, slope
+
+
 def centerline(segment, t):
-    return add(between(segment["start"], segment["end"], t),
+    base = add(between(segment["start"], segment["end"], t),
                scale(segment["bend"], 4 * t * (1 - t)))
+    nodes = segment.get("nodes")
+    return add(base, spine_offset(nodes, t)[0]) if nodes else base
 
 
 def seeded_value(seed, segment_id, channel):
@@ -100,11 +123,22 @@ def grow(p, cuda=None):
             bend = scale(override, min(1, length * 0.23 / (math.hypot(*override) or 1)))
         if wall is not None:
             bend[0] = min(bend[0], max(0, wall - radius - max(start[0], end[0])))
-        if parent and any(entry_fraction(start, end, volume, clearance + math.hypot(*bend))
-                          is not None for volume in obstacles):
-            bend = [0, 0, 0]
+        zero_bend = bool(parent) and any(
+            entry_fraction(start, end, volume, clearance + math.hypot(*bend)) is not None
+            for volume in obstacles)
         item = dict(id=segment_id, parent=parent, start=start, end=end, bend=bend,
                     radius=radius, tip=tip)
+        if p["spineNodes"] > 1:
+            edited = p["spines"].get(segment_id, [])
+            item["nodes"] = [
+                list(edited[k]) if k < len(edited) else
+                [(seeded_value(seed, segment_id, f"node-{k + 1}{axis}") - 0.5) * 2 * p["gnarl"] * length
+                 * (0.5 if c == 1 else 1) * (1 if parent else 0.35) for c, axis in enumerate("xyz")]
+                for k in range(p["spineNodes"] - 1)]
+        if zero_bend:
+            item["bend"] = [0, 0, 0]
+            if "nodes" in item:
+                item["nodes"] = [[0, 0, 0] for _ in item["nodes"]]
         segments.append(item)
         return item
 
@@ -128,9 +162,11 @@ def grow(p, cuda=None):
             start = centerline(parent, position)
             length = math.hypot(*axis) * (1 - position) * (0.24 * p["age"] if from_trunk else 0.72)
             length *= spatial_light(start, [math.cos(turn) * length, length * 0.55, math.sin(turn) * length])
-            add_segment(twig_id, parent["id"], start,
-                        [math.cos(turn) * length, length * 0.55, math.sin(turn) * length],
-                        parent["radius"] * (1 - position) * 0.6, parent["radius"] * 0.045)
+            twig = add_segment(twig_id, parent["id"], start,
+                               [math.cos(turn) * length, length * 0.55, math.sin(turn) * length],
+                               parent["radius"] * (1 - position) * 0.6, parent["radius"] * 0.045)
+            if twig and twig_id.count("/") < p["twigDepth"]:
+                grow_twigs(twig)
 
     trunk = add_segment("trunk", None, [0, 0, 0], [0, height, 0], height * 0.028, height * 0.002)
     count = math.ceil(p["branches"] * p["age"]) if graph["branches"] == "trunk" else 0

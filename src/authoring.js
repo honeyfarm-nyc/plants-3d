@@ -10,8 +10,14 @@ export function viewPlaneDelta(dx, dy, { yaw, pitch, pixels }) {
   ];
 }
 
-export function shapePatch(state, id, handle, original, delta) {
+// `handle` is "tip" (pinned offset), "bend" (bend vector), or "node" (spine node `index`; `original` is every node).
+export function shapePatch(state, id, handle, original, delta, index = 0) {
   if (handle === "tip" && id === "trunk") return state;
+  if (handle === "node") {
+    const nodes = original.map(node => [...node]);
+    nodes[index] = nodes[index].map((value, i) => Math.round(Math.max(-300, Math.min(300, value + delta[i])) * 1e6) / 1e6);
+    return { ...state, spines: { ...state.spines, [id]: nodes } };
+  }
   const field = handle === "tip" ? "pinned" : "bends";
   const vector = original.map((value, i) => {
     const moved = Math.max(-300, Math.min(300, value + delta[i]));

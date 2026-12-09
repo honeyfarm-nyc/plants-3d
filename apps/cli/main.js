@@ -35,6 +35,7 @@ const help = `Plants 3D CLI
 
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
+  --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
   --branches-from trunk|none --twigs-from branches|trunk|none
   --leaves-from tips|branches|twigs|trunk|none
   --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
@@ -44,15 +45,16 @@ const help = `Plants 3D CLI
   --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
   --format obj|glb --animation none|growth|wind --backend js|cpu|auto|cuda
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
-  --bend ID=X,Y,Z --unbend ID
+  --bend ID=X,Y,Z --unbend ID --spine ID=X,Y,Z;X,Y,Z --unspine ID
   Prune, restore, pin, unpin, bend, and unbend flags may be repeated.`;
 
+const kebab = key => key.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
 const usage = message => new PlantsError("USAGE", message);
 const wantsJson = process.argv.includes("--json");
 
 export function parse(argv) {
   const flags = Object.fromEntries(Object.keys(fields).map(key => [
-    key === "leafSize" ? "leaf-size" : key, { type: "string" }
+    kebab(key), { type: "string" }
   ]));
   for (const name of ["bark-color", "leaf-color"]) flags[name] = { type: "string" };
   for (const node of Object.keys(connections)) flags[node + "-from"] = { type: "string" };
@@ -82,6 +84,8 @@ export function parse(argv) {
       "restore-all": { type: "boolean" },
       pin: { type: "string", multiple: true },
       bend: { type: "string", multiple: true },
+      spine: { type: "string", multiple: true },
+      unspine: { type: "string", multiple: true },
       unbend: { type: "string", multiple: true },
       unpin: { type: "string", multiple: true }
     } }).values;
@@ -129,7 +133,7 @@ export async function buildProject(values) {
     data.volumes.push({ kind, min: numbers.slice(0, 3), max: numbers.slice(3, 6), strength: numbers[6] });
   }
   for (const key of Object.keys(fields)) {
-    const flag = key === "leafSize" ? "leaf-size" : key;
+    const flag = kebab(key);
     if (values[flag] === undefined) continue;
     if (!values[flag].trim()) throw invalid(key, "Missing value for --" + flag);
     data[key] = key === "wall" && values[flag] === "none" ? null : Number(values[flag]);
@@ -155,6 +159,19 @@ export async function buildProject(values) {
   for (const id of values.unbend ?? []) {
     if (id !== "trunk" && !segmentId.test(id)) throw invalid("bends", "Invalid bend segment ID");
     delete data.bends[id];
+  }
+  for (const id of values.unspine ?? []) {
+    if (id !== "trunk" && !segmentId.test(id)) throw invalid("spines", "Invalid spine segment ID");
+    delete data.spines[id];
+  }
+  for (const spine of values.spine ?? []) {
+    const [id, list, extra] = spine.split("=");
+    const nodes = list?.split(";").map(node => node.split(",")) ?? [];
+    if ((id !== "trunk" && !segmentId.test(id)) || extra !== undefined || !nodes.length ||
+        nodes.some(parts => parts.length !== 3 || parts.some(value => !value.trim()))) {
+      throw invalid("spines", "Use --spine ID=X,Y,Z;X,Y,Z (one offset per interior spine node)");
+    }
+    data.spines[id] = nodes.map(parts => parts.map(Number));
   }
   for (const bend of values.bend ?? []) {
     const [id, vector, extra] = bend.split("=");

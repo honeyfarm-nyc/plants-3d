@@ -81,6 +81,10 @@ show `ok: false` for that job, and the exit code is 3.
 - **Shape**: `branches` sets crown density, `spread` crown width, and
   `curvature` how much branches bend. `twigs` and `leaves` add detail and cost
   triangles.
+- **Structure**: `twigDepth` (1–4) adds levels of twigs on twigs. Triangles grow
+  with `twigs` raised to the power `twigDepth`, so use a `budget`. `spineNodes`
+  (2–6) with `gnarl` (0.1–0.3) gives crooked, natural-looking limbs, and
+  `--spine ID=X,Y,Z;...` shapes one branch precisely.
 - **Age**: `age` 0.2–0.4 gives a sapling and 1 a mature plant. An `animation: "growth"` GLB animates from sapling to maturity.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip

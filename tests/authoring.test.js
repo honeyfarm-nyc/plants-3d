@@ -76,3 +76,12 @@ test("undo and redo preserve edit snapshots and discard obsolete redo steps", ()
   assert.equal(history.canUndo, false);
   assert.equal(history.canRedo, false);
 });
+
+test("spine node handles edit one node and keep the others", () => {
+  const state = project({ spineNodes: 3 });
+  const nodes = [[0.1, 0, 0], [0, 0.2, 0]];
+  const moved = shapePatch(state, "branch-1", "node", nodes, [0.05, 0, -0.1], 1);
+  assert.deepEqual(moved.spines["branch-1"], [[0.1, 0, 0], [0.05, 0.2, -0.1]]);
+  assert.deepEqual(nodes[1], [0, 0.2, 0], "original is not mutated");
+  assert.deepEqual(project(moved).spines, moved.spines);
+});

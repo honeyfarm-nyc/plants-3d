@@ -139,7 +139,7 @@ function syncSelection() {
   element("branch").value = selection;
   element("prune").disabled = element("pin").disabled = !item.parent;
   element("unpin").disabled = !state.pinned[selection];
-  element("clear-bend").disabled = !state.bends[selection];
+  element("clear-bend").disabled = !state.bends[selection] && !state.spines[selection];
   element("restore").disabled = !state.pruned.length;
   draw();
 }
@@ -387,11 +387,14 @@ function draw() {
       if (item.parent) handles.push({
         kind: "tip", point: points[6], value: subtract(item.end, item.start), id: item.id
       });
+      (item.nodes ?? []).forEach((_, index) => handles.push({ kind: "node", index, value: item.nodes, id: item.id,
+        point: screen(centerline(item, (index + 1) / (item.nodes.length + 1))) }));
       for (const { kind, point: [x, y] } of handles) {
         graphics.beginPath();
         if (kind === "tip") graphics.rect(x - 6, y - 6, 12, 12);
+        else if (kind === "node") graphics.moveTo(x, y - 7), graphics.lineTo(x + 7, y), graphics.lineTo(x, y + 7), graphics.lineTo(x - 7, y), graphics.closePath();
         else graphics.arc(x, y, 6, 0, Math.PI * 2);
-        graphics.fillStyle = kind === "tip" ? "#aee28f" : "#f3ce88";
+        graphics.fillStyle = kind === "tip" ? "#aee28f" : kind === "node" ? "#8fd3e8" : "#f3ce88";
         graphics.fill();
         graphics.strokeStyle = "#15201c";
         graphics.stroke();
@@ -427,7 +430,7 @@ canvas.addEventListener("pointermove", event => {
     down.moved = true;
     const handle = down.handle;
     const delta = viewPlaneDelta(dx, dy, down);
-    setProject(shapePatch(down.origin, handle.id, handle.kind, handle.value, delta), false);
+    setProject(shapePatch(down.origin, handle.id, handle.kind, handle.value, delta, handle.index), false);
     return;
   }
   yaw = down.yaw + (event.clientX - down.x) / 170;
@@ -505,8 +508,10 @@ element("unpin").onclick = () => {
 };
 element("clear-bend").onclick = () => {
   const bends = { ...state.bends };
+  const spines = { ...state.spines };
   delete bends[selection];
-  setProject({ ...state, bends });
+  delete spines[selection];
+  setProject({ ...state, bends, spines });
 };
 element("prune").onclick = () => setProject({ ...state, pruned: [...state.pruned, selection] });
 element("restore").onclick = () => setProject({ ...state, pruned: [] });

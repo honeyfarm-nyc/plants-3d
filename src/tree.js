@@ -9,13 +9,36 @@ const between = (a, b, t) => add(a, scale(subtract(b, a), t));
 export const cross = ([x,y,z], [a,b,c]) => [y*c-z*b, z*a-x*c, x*b-y*a];
 export const unit = vector => scale(vector, 1 / Math.hypot(...vector));
 
+// Catmull-Rom offsets through the spine nodes, zero at both ends. Returns [offset, derivative] at t.
+export function spineOffset(nodes, fraction) {
+  const count = nodes.length + 1;
+  const point = k => k <= 0 || k >= count ? [0, 0, 0] : nodes[k - 1];
+  const s = fraction * count;
+  const i = Math.min(Math.floor(s), count - 1);
+  const u = s - i;
+  const p0 = point(i - 1), p1 = point(i), p2 = point(i + 1), p3 = point(i + 2);
+  const offset = [0, 1, 2].map(c => {
+    const a = -p0[c] + p2[c], b = 2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c], d = -p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c];
+    return 0.5 * (2 * p1[c] + a * u + b * u * u + d * u * u * u);
+  });
+  const slope = [0, 1, 2].map(c => {
+    const a = -p0[c] + p2[c], b = 2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c], d = -p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c];
+    return 0.5 * (a + 2 * b * u + 3 * d * u * u) * count;
+  });
+  return [offset, slope];
+}
+
 export function centerline(item, fraction) {
-  return add(between(item.start, item.end, fraction), scale(item.bend, 4 * fraction * (1 - fraction)));
+  const base = add(between(item.start, item.end, fraction), scale(item.bend, 4 * fraction * (1 - fraction)));
+  return item.nodes ? add(base, spineOffset(item.nodes, fraction)[0]) : base;
 }
 
 function directionAt(item, fraction) {
-  return unit(add(subtract(item.end, item.start), scale(item.bend, 4 * (1 - 2 * fraction))));
+  const base = add(subtract(item.end, item.start), scale(item.bend, 4 * (1 - 2 * fraction)));
+  return unit(item.nodes ? add(base, spineOffset(item.nodes, fraction)[1]) : base);
 }
+
+const twigDepth = id => id.split("/").length - 1;
 
 function random(seed, id, channel) {
   let hash = seed ^ 0x811c9dc5;
@@ -59,9 +82,15 @@ export function grow(input) {
       : [Math.cos(angle) * amount, parent ? -amount * 0.55 : 0, Math.sin(angle) * amount];
     if (p.wall !== null) bend[0] = Math.min(bend[0], Math.max(0, p.wall - radius - Math.max(start[0], end[0])));
     const item = { id, parent, start, end, bend, radius, tip };
+    if (p.spineNodes > 1) {
+      const edited = p.spines[id] ?? [];
+      item.nodes = Array.from({ length: p.spineNodes - 1 }, (_, k) => edited[k] ? [...edited[k]] :
+        ["x", "y", "z"].map((axis, c) => (random(p.seed, id, "node-" + (k + 1) + axis) - 0.5) * 2 * p.gnarl * length * (c === 1 ? 0.5 : 1) * (parent ? 1 : 0.35)));
+    }
     if (parent && obstacles.some(volume =>
       entryFraction(start, end, volume, clearance + Math.hypot(...bend)) !== null)) {
       item.bend = [0, 0, 0];
+      if (item.nodes) item.nodes = item.nodes.map(() => [0, 0, 0]);
     }
     segments.push(item);
     return item;
@@ -80,8 +109,9 @@ export function grow(input) {
       let length = Math.hypot(...axis) * (1 - position) * (fromTrunk ? 0.24 * p.age : 0.72);
       length *= spatialLight(start, [Math.cos(turn) * length, length * 0.55, Math.sin(turn) * length]);
       const twigRise = length * 0.55;
-      segment(id, parent.id, start, [Math.cos(turn) * length, twigRise, Math.sin(turn) * length],
+      const twig = segment(id, parent.id, start, [Math.cos(turn) * length, twigRise, Math.sin(turn) * length],
         parent.radius * (1 - position) * 0.6, parent.radius * 0.045);
+      if (twig && twigDepth(id) < p.twigDepth) growTwigs(twig);
     }
   }
   function spatialLight(start, delta) {
@@ -146,7 +176,7 @@ export function mesh(input, tree = grow(input)) {
   const foliage = [];
   const parts = [];
   const sidesByLevel = [[12, 8, 5], [8, 5, 3], [5, 3, 0]][p.lod];
-  const rings = [6, 4, 2][p.lod];
+  const baseRings = [6, 4, 2][p.lod];
 
   function vertex(point, texture, normal) {
     if (p.wall !== null) point[0] = Math.min(point[0], p.wall);
@@ -163,6 +193,7 @@ export function mesh(input, tree = grow(input)) {
     const first = vertices.length + 1;
     const stride = sides + 1;
     const length = Math.hypot(...subtract(item.end, item.start));
+    const rings = baseRings * (item.nodes ? item.nodes.length + 1 : 1);
     for (let ring = 0; ring <= rings; ring++) {
       const fraction = ring / rings;
       const center = centerline(item, fraction);
