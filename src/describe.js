@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { connections, defaultGraph, fields, materials, presets } from "./project.js";
+import { categories, connections, defaultGraph, fields, materials, presets } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 
@@ -57,6 +57,7 @@ export function catalogue() {
     commands: {
       describe: "Print this catalogue.",
       schema: "Print the JSON Schema for .plants.json project files.",
+      presets: "List the species library (--category tree|shrub|flower|small-plant, --json).",
       mcp: "Run a Model Context Protocol server on stdio (tools: describe_parameters, generate_plant, render_preview, inspect_plant).",
       generate: "Create assets from JSON specs in one call (--spec FILE or -, repeatable; --manifest FILE).",
       project: "Write a normalised project JSON from flags and/or --project.",
@@ -102,8 +103,11 @@ export function catalogue() {
     render: { views: ["front", "side", "back", "top", "iso"], defaultViews: ["front", "side", "top"],
       size: { min: 64, max: 2048, default: 512, note: "pixels per view; views are placed side by side" },
       background: { default: "#dfe5e1", values: "#RRGGBB or transparent" } },
+    categories,
     presets: Object.fromEntries(Object.entries(presets).map(([id, preset]) =>
-      [id, { label: preset.label, settings: preset.settings }])),
+      [id, { label: preset.label, category: preset.category, scientificName: preset.scientificName,
+        description: preset.description, version: preset.version, settings: preset.settings }])),
+    species: "Applying a preset records { preset, presetVersion, name, scientificName, category } in project.species; edits keep it.",
     exitCodes,
     errorCodes: Object.keys(errorCodes)
   };
@@ -123,6 +127,10 @@ export function schema() {
   for (const [key, spec] of Object.entries(materials)) {
     properties[key] = { type: "string", pattern: "^#[0-9a-fA-F]{6}$", default: spec.value, description: descriptions[key] };
   }
+  properties.species = { type: "object", required: ["preset"], properties: {
+    preset: { type: "string", pattern: "^[a-z0-9-]{1,64}$" }, presetVersion: { type: "integer" },
+    name: { type: "string", maxLength: 200 }, scientificName: { type: "string", maxLength: 200 }, category: { type: "string", maxLength: 200 } },
+    additionalProperties: false, description: "Which library preset the project started from (set automatically)." };
   properties.textures = { enum: Object.keys(textureModes), default: "none", description: descriptions.textures };
   properties.volumes = { type: "array", maxItems: 32, items: { oneOf: [
     { type: "object", required: ["kind", "min", "max"], additionalProperties: false,

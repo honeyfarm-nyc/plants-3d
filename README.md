@@ -62,8 +62,9 @@ slider to set the plant age precisely. Saving the project or exporting geometry
 uses the current maturity. For GLB growth animation, the exporter samples the
 plant from sapling to maturity and interpolates those samples over five seconds.
 
-- Choose **Apply preset → Silver birch** for a starting form with slender growth,
-  pale bark, and smaller leaves. The preset is an artistic starting point.
+- Choose a plant type and a preset from the toolbar to start from a species in
+  the library (below). Presets are artistic starting points. The project records
+  which preset and version it came from in `species`, and keeps it when you edit.
 - Use **Curvature** on the **Branches** node to adjust the centerline bend.
   Twigs and foliage follow their parent curves. The wood is built from tapered,
   intersecting sections with separate junction surfaces.
@@ -80,6 +81,26 @@ plant from sapling to maturity and interpolates those samples over five seconds.
 - The viewport renders on the GPU with WebGPU, falls back to WebGL2, and uses a
   Canvas 2D painter when neither is available. The status bar names the renderer.
   Add `?renderer=webgl2` or `?renderer=canvas` to the Studio URL to force a path.
+
+### Species library
+
+Run `node apps/cli/main.js presets` to list the library, or `presets --category shrub --json`.
+Flowers and small plants will join as the stem, rosette, and flower generators land
+(#6, #7, #8). Regenerate these previews with `npm run thumbnails`.
+
+| Preview | Preset | Species | Type |
+| --- | --- | --- | --- |
+| ![Silver birch](docs/images/presets/silver-birch.png) | `silver-birch` | Silver birch (*Betula pendula*). Slender, light crown with pale bark and small leaves. | Trees |
+| ![English oak](docs/images/presets/english-oak.png) | `english-oak` | English oak (*Quercus robur*). Broad, spreading crown on a stout trunk with crooked limbs. | Trees |
+| ![Sugar maple](docs/images/presets/sugar-maple.png) | `sugar-maple` | Sugar maple (*Acer saccharum*). Dense, rounded crown with upswept branches and large leaves. | Trees |
+| ![Weeping willow](docs/images/presets/weeping-willow.png) | `weeping-willow` | Weeping willow (*Salix babylonica*). Arching branches with long, hanging twigs and narrow leaves. | Trees |
+| ![Lombardy poplar](docs/images/presets/lombardy-poplar.png) | `lombardy-poplar` | Lombardy poplar (*Populus nigra 'Italica'*). Tall, narrow column of upright branches. | Trees |
+| ![Norway spruce](docs/images/presets/norway-spruce.png) | `norway-spruce` | Norway spruce (*Picea abies*). Conical conifer with drooping side branches and dense, short needles. | Trees |
+| ![Scots pine](docs/images/presets/scots-pine.png) | `scots-pine` | Scots pine (*Pinus sylvestris*). Tall bare trunk with an irregular, flat-topped crown of twisted limbs. | Trees |
+| ![Apple tree](docs/images/presets/apple-tree.png) | `apple-tree` | Apple tree (*Malus domestica*). Small orchard tree with a low, open, spreading crown. | Trees |
+| ![Windswept pine](docs/images/presets/windswept-pine.png) | `windswept-pine` | Windswept pine (*Pinus thunbergii*). Coastal pine leaning toward the light with gnarled, swept limbs. | Trees |
+| ![Boxwood](docs/images/presets/boxwood.png) | `boxwood` | Boxwood (*Buxus sempervirens*). Compact, dense evergreen shrub with tiny leaves. | Shrubs |
+| ![Rhododendron](docs/images/presets/rhododendron.png) | `rhododendron` | Rhododendron (*Rhododendron ponticum*). Rounded flowering shrub with large, leathery leaves. | Shrubs |
 
 ### Studio walkthrough
 

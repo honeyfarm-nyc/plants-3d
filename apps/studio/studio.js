@@ -1,4 +1,4 @@
-import { connections, fields, materials, presets, project, stages } from "./core/project.js";
+import { applyPreset, categories, connections, fields, materials, presets, project, stages } from "./core/project.js";
 import { centerline, grow, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 
 import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
@@ -593,13 +593,38 @@ async function exportTree(format) {
 element("export").onclick = () => exportTree("obj");
 element("export-glb").onclick = () => exportTree("glb");
 const preset = element("preset");
-for (const [id, entry] of Object.entries(presets)) preset.add(new Option(entry.label, id));
+const presetCategory = element("preset-category");
+presetCategory.replaceChildren(new Option("All plant types", ""),
+  ...Object.entries(categories).map(([id, title]) => {
+    const count = Object.values(presets).filter(entry => entry.category === id).length;
+    const option = new Option(title + (count ? " (" + count + ")" : " (coming soon)"), id);
+    option.disabled = !count;
+    return option;
+  }));
+function listPresets() {
+  const groups = Object.entries(categories).map(([id, title]) => {
+    const group = document.createElement("optgroup");
+    group.label = title;
+    for (const [key, entry] of Object.entries(presets)) {
+      if (entry.category !== id || (presetCategory.value && presetCategory.value !== id)) continue;
+      const option = new Option(entry.label, key);
+      option.title = entry.scientificName + " – " + entry.description;
+      group.append(option);
+    }
+    return group;
+  }).filter(group => group.children.length);
+  preset.replaceChildren(new Option("Apply preset", ""), ...groups);
+}
+presetCategory.onchange = listPresets;
+listPresets();
 preset.onchange = () => {
   if (!preset.value) return;
   stopGrowth();
-  setProject({ ...state, ...presets[preset.value].settings });
+  const entry = presets[preset.value];
+  setProject(applyPreset(state, preset.value));
   showStage(stage);
   preset.value = "";
+  status("Applied " + entry.label + " (" + entry.scientificName + ")");
 };
 stages.forEach((node, i) => {
   const button = document.createElement("button");
