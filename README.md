@@ -116,6 +116,11 @@ The CLI is designed to be called by AI agents as well as people:
   `{ "jobs": [...] }` or repeat `--spec` for batches; batches write `manifest.json`.
 - `node apps/cli/main.js render --preset silver-birch --views front,side,top --output preview.png`
   writes a PNG preview without a browser or GPU so an agent can check its result.
+- `node apps/cli/main.js mcp` runs a Model Context Protocol server on stdio with
+  `describe_parameters`, `generate_plant`, `render_preview` (returns the PNG),
+  and `inspect_plant` tools. For example, in Claude Code:
+  `claude mcp add plants-3d -- node /path/to/plants-3d/apps/cli/main.js mcp`.
+  Other MCP clients use `{ "command": "node", "args": ["/path/to/plants-3d/apps/cli/main.js", "mcp"] }`.
 - `--backend js` runs without Python. Without an explicit backend, a missing
   Python falls back to the JavaScript engine and adds a warning.
 

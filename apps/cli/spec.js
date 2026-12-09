@@ -36,12 +36,16 @@ export async function loadJobs(paths) {
     } catch (error) {
       throw specError("spec", "Spec " + path + " is not valid JSON: " + error.message);
     }
-    const base = path === "-" ? process.cwd() : dirname(resolve(path));
-    const entries = record(data) && Array.isArray(data.jobs) ? data.jobs : [data];
-    if (!entries.length) throw specError("jobs", "Spec " + path + " has no jobs");
-    entries.forEach((entry, index) => jobs.push(...expand(entry, base, entries.length > 1 ? "jobs." + index : "")));
+    jobs.push(...expandSpec(data, path === "-" ? process.cwd() : dirname(resolve(path))));
   }
   return jobs;
+}
+
+// Expands a parsed spec (single or { jobs }) into jobs whose relative paths resolve against `base`.
+export function expandSpec(data, base) {
+  const entries = record(data) && Array.isArray(data.jobs) ? data.jobs : [data];
+  if (!entries.length) throw specError("jobs", "Spec has no jobs");
+  return entries.flatMap((entry, index) => expand(entry, base, entries.length > 1 ? "jobs." + index : ""));
 }
 
 function seedFor(seed, index, mode) {
