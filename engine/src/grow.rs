@@ -135,6 +135,10 @@ pub fn overlaps_card(points: &[Vec3; 4], volume: &Volume) -> bool {
     })
 }
 
+fn flexibility(id: &str) -> f64 {
+    1.0 + 0.5 * id.matches('/').count() as f64
+}
+
 struct Grower<'a> {
     p: &'a Project,
     obstacles: Vec<&'a Volume>,
@@ -144,12 +148,41 @@ struct Grower<'a> {
 }
 
 impl<'a> Grower<'a> {
+    /// Gravity and light steer the growth direction; mirrors `tropism` in src/tree.js.
+    fn tropism(&self, id: &str, parent: Option<&str>, delta: Vec3) -> Vec3 {
+        let p = self.p;
+        if p.gravity == 0.0 && p.phototropism == 0.0 {
+            return delta;
+        }
+        let size = hypot(delta);
+        if size < 1e-12 {
+            return delta;
+        }
+        let steer = |direction: Vec3, target: Vec3, amount: f64| {
+            let mixed = add(scale(direction, 1.0 - amount), scale(target, amount));
+            let length = hypot(mixed);
+            if length < 1e-9 { direction } else { scale(mixed, 1.0 / length) }
+        };
+        let mut direction = scale(delta, 1.0 / size);
+        if p.phototropism != 0.0 {
+            let (azimuth, elevation) = (p.light_azimuth * PI / 180.0, p.light_elevation * PI / 180.0);
+            let light = [elevation.cos() * azimuth.cos(), elevation.sin(), elevation.cos() * azimuth.sin()];
+            direction = steer(direction, light, p.phototropism * if parent.is_some() { 0.5 } else { 0.2 });
+        }
+        if p.gravity != 0.0 && parent.is_some() {
+            let target = [0.0, if p.gravity > 0.0 { -1.0 } else { 1.0 }, 0.0];
+            direction = steer(direction, target, (p.gravity.abs() * 0.6 * flexibility(id)).min(0.95));
+        }
+        scale(direction, size)
+    }
+
     fn segment(&mut self, id: String, parent: Option<&str>, start: Vec3, delta: Vec3, radius: f64, tip: f64) -> Option<usize> {
         let p = self.p;
         if self.pruned.contains(id.as_str()) {
             return None;
         }
-        let mut end = add(start, *p.pinned.get(&id).unwrap_or(&delta));
+        let steered = self.tropism(&id, parent, delta);
+        let mut end = add(start, *p.pinned.get(&id).unwrap_or(&steered));
         if let Some(wall) = p.wall {
             end[0] = end[0].min(0f64.max(wall - radius.max(tip)));
         }
@@ -178,6 +211,9 @@ impl<'a> Grower<'a> {
             }
             None => [angle.cos() * amount, if parent.is_some() { -amount * 0.55 } else { 0.0 }, angle.sin() * amount],
         };
+        if p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id) {
+            bend[1] -= p.gravity * length * 0.15 * flexibility(&id);
+        }
         if let Some(wall) = p.wall {
             bend[0] = bend[0].min(0f64.max(wall - radius - start[0].max(end[0])));
         }

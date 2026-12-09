@@ -41,7 +41,12 @@ attached to the same segment ID when the plant regenerates. Use **Clear shape**
 Set **Spine nodes** on the Branches node to give every branch, twig, and the trunk
 several control nodes instead of one curve. **Gnarl** offsets those nodes
 randomly, and in **Shape handles** mode each node has a diamond handle you can
-drag. Set **Twig levels** on the Twigs node to let twigs grow their own twigs (up
+drag. Set **Gravity** on the Branches node to droop branches and twigs (positive,
+weeping) or lift them (negative, upright); deeper twigs respond more. **Light
+seeking** turns branches, and slightly the trunk, toward the light set by **Light
+azimuth** and **Light elevation**. Pins still fix a segment's tip exactly.
+
+Set **Twig levels** on the Twigs node to let twigs grow their own twigs (up
 to four levels). Segment IDs extend with each level, for example
 `branch-3/twig-1/twig-2`, so pins, pruning, and spine edits stay attached. **Undo** and
 **Redo** operate within the open project. A drag counts as one edit.

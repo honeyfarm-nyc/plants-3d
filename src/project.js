@@ -28,6 +28,10 @@ export const fields = {
   gnarl: { label: "Gnarl", min: 0, max: 0.5, value: 0, step: 0.01 },
   leaves: { label: "Leaves per tip", min: 0, max: 16, value: 9, step: 1 },
   leafSize: { label: "Leaf length (m)", min: 0.01, max: 2, value: 0.24, step: 0.01 },
+  gravity: { label: "Gravity", min: -1, max: 1, value: 0, step: 0.05 },
+  phototropism: { label: "Light seeking", min: 0, max: 1, value: 0, step: 0.05 },
+  lightAzimuth: { label: "Light azimuth (°)", min: 0, max: 360, value: 0, step: 5 },
+  lightElevation: { label: "Light elevation (°)", min: 0, max: 90, value: 90, step: 5 },
   wall: { label: "Wall at +X (m)", min: 0, max: 150, value: null, step: 0.05 },
   shade: { label: "Shade on +X", min: 0, max: 1, value: 0, step: 0.05 },
   lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 }
@@ -43,7 +47,7 @@ export const defaultGraph = Object.freeze({ branches: "trunk", twigs: "branches"
 
 export const stages = [
   { name: "Trunk", fields: ["seed", "height", "age"] },
-  { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "wall", "shade"] },
+  { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }

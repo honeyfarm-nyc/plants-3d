@@ -20,6 +20,10 @@ pub struct Graph {
     pub leaves: String,
 }
 
+fn overhead() -> f64 {
+    90.0
+}
+
 fn one() -> u32 {
     1
 }
@@ -40,6 +44,14 @@ pub struct Project {
     pub spine_nodes: u32,
     #[serde(default)]
     pub gnarl: f64,
+    #[serde(default)]
+    pub gravity: f64,
+    #[serde(default)]
+    pub phototropism: f64,
+    #[serde(default)]
+    pub light_azimuth: f64,
+    #[serde(default = "overhead")]
+    pub light_elevation: f64,
     pub leaves: u32,
     pub leaf_size: f64,
     pub wall: Option<f64>,

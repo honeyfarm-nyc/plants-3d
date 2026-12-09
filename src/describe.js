@@ -5,7 +5,7 @@ import { textureModes } from "./textures.js";
 
 export const cliVersion = "0.3.0";
 
-const units = { height: "m", leafSize: "m", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { lightAzimuth: "degrees", lightElevation: "degrees", height: "m", leafSize: "m", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk height in metres.",
@@ -16,6 +16,10 @@ const descriptions = {
   twigs: "Twigs per branch (or per trunk when twigs grow from the trunk).",
   twigDepth: "Levels of twigs: 1 = twigs on branches; 2-4 = twigs that grow their own twigs (cost grows with twigs^levels).",
   spineNodes: "Spans per branch spine. 1 = one smooth curve; 2-6 adds interior control nodes that gnarl or --spine can move.",
+  gravity: "Positive droops branches and twigs (weeping); negative makes them grow upright. Deeper twigs respond more.",
+  phototropism: "How strongly branches (and slightly the trunk) turn toward the light direction.",
+  lightAzimuth: "Compass direction of the light in degrees: 0 = +X, 90 = +Z.",
+  lightElevation: "Light height in degrees: 90 = overhead, 0 = horizon.",
   gnarl: "Random offset of interior spine nodes as a fraction of branch length (needs spineNodes > 1).",
   leaves: "Leaf cards per input segment.",
   leafSize: "Maximum leaf length in metres.",
@@ -49,6 +53,7 @@ export function catalogue() {
     tool: "plants-3d",
     version: cliVersion,
     units: "metres, Y-up",
+    negativeValues: "Pass negative numbers with an equals sign, e.g. --gravity=-0.5 or --seed=-7.",
     commands: {
       describe: "Print this catalogue.",
       schema: "Print the JSON Schema for .plants.json project files.",

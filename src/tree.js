@@ -59,9 +59,30 @@ export function grow(input) {
   const obstacles = p.volumes.filter(volume => volume.kind === "obstacle");
   const shadeVolumes = p.volumes.filter(volume => volume.kind === "shade");
   const pruned = new Set(p.pruned);
+  // Gravity and light steer each segment's growth direction; children inherit the bent geometry.
+  const toRadians = Math.PI / 180;
+  const light = [Math.cos(p.lightElevation * toRadians) * Math.cos(p.lightAzimuth * toRadians),
+    Math.sin(p.lightElevation * toRadians), Math.cos(p.lightElevation * toRadians) * Math.sin(p.lightAzimuth * toRadians)];
+  const flexibility = id => 1 + 0.5 * (id.split("/").length - 1);
+  function steer(direction, target, amount) {
+    const mixed = add(scale(direction, 1 - amount), scale(target, amount));
+    const size = Math.hypot(...mixed);
+    return size < 1e-9 ? direction : scale(mixed, 1 / size);
+  }
+  function tropism(id, parent, delta) {
+    if (!p.gravity && !p.phototropism) return delta;
+    const size = Math.hypot(...delta);
+    if (size < 1e-12) return delta;
+    let direction = scale(delta, 1 / size);
+    if (p.phototropism) direction = steer(direction, light, p.phototropism * (parent ? 0.5 : 0.2));
+    if (p.gravity && parent) {
+      direction = steer(direction, [0, p.gravity > 0 ? -1 : 1, 0], Math.min(0.95, Math.abs(p.gravity) * 0.6 * flexibility(id)));
+    }
+    return scale(direction, size);
+  }
   function segment(id, parent, start, delta, radius, tip) {
     if (pruned.has(id)) return null;
-    let end = add(start, p.pinned[id] ?? delta);
+    let end = add(start, p.pinned[id] ?? tropism(id, parent, delta));
     if (p.wall !== null) end[0] = Math.min(end[0], Math.max(0, p.wall - Math.max(radius, tip)));
     const clearance = Math.max(radius, tip);
     if (parent) {
@@ -80,6 +101,7 @@ export function grow(input) {
     const bend = override
       ? scale(override, Math.min(1, length * 0.23 / (Math.hypot(...override) || 1)))
       : [Math.cos(angle) * amount, parent ? -amount * 0.55 : 0, Math.sin(angle) * amount];
+    if (p.gravity > 0 && parent && !override) bend[1] -= p.gravity * length * 0.15 * flexibility(id);
     if (p.wall !== null) bend[0] = Math.min(bend[0], Math.max(0, p.wall - radius - Math.max(start[0], end[0])));
     const item = { id, parent, start, end, bend, radius, tip };
     if (p.spineNodes > 1) {
