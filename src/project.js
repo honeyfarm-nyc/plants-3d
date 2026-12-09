@@ -1,5 +1,6 @@
 import { validateVolumes } from "./environment.js";
 import { textureModes } from "./textures.js";
+import { invalid, PlantsError } from "./errors.js";
 
 export const materials = {
   barkColor: { label: "Bark color", value: "#88674b" },
@@ -48,8 +49,8 @@ export const stages = [
 export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-3])?|trunk\/twig-[1-3])$/;
 
 export function project(data = {}) {
-  if (!record(data)) throw new Error("Expected a Plants 3D project object");
-  if (Object.hasOwn(data, "version") && data.version !== 1) throw new Error("Unsupported project version");
+  if (!record(data)) throw new PlantsError("INVALID_PROJECT", "Expected a Plants 3D project object");
+  if (Object.hasOwn(data, "version") && data.version !== 1) throw invalid("version", "Unsupported project version", [1]);
   const result = { version: 1 };
   for (const [key, spec] of Object.entries(fields)) {
     const value = Object.hasOwn(data, key) ? data[key] : spec.value;
@@ -59,33 +60,34 @@ export function project(data = {}) {
     }
     if (!Number.isFinite(value) || value < spec.min || value > spec.max ||
         (spec.step === 1 && !Number.isInteger(value))) {
-      throw new Error(spec.label + " must be between " + spec.min + " and " + spec.max);
+      throw invalid(key, spec.label + " must be between " + spec.min + " and " + spec.max);
     }
     result[key] = value;
   }
   for (const [key, spec] of Object.entries(materials)) {
     const value = Object.hasOwn(data, key) ? data[key] : spec.value;
     if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) {
-      throw new Error(spec.label + " must use #RRGGBB");
+      throw invalid(key, spec.label + " must use #RRGGBB");
     }
     result[key] = value.toLowerCase();
   }
   const textures = Object.hasOwn(data, "textures") ? data.textures : "none";
-  if (!Object.hasOwn(textureModes, textures)) throw new Error("Textures must be none or procedural");
+  if (!Object.hasOwn(textureModes, textures)) throw invalid("textures", "Textures must be none or procedural", Object.keys(textureModes));
   result.textures = textures;
   result.volumes = validateVolumes(Object.hasOwn(data, "volumes") ? data.volumes : []);
   const graph = Object.hasOwn(data, "graph") ? data.graph : {};
-  if (!record(graph)) throw new Error("Expected a graph object");
+  if (!record(graph)) throw invalid("graph", "Expected a graph object");
   for (const [node, input] of Object.entries(graph)) {
     if (!Object.hasOwn(connections, node) || typeof input !== "string" ||
         !Object.hasOwn(connections[node], input)) {
-      throw new Error("Invalid graph connection for " + node);
+      throw invalid("graph." + node, "Invalid graph connection for " + node,
+        Object.hasOwn(connections, node) ? Object.keys(connections[node]) : Object.keys(connections));
     }
   }
   result.graph = { ...defaultGraph, ...graph };
   const pruned = data.pruned ?? [];
   if (!Array.isArray(pruned) || !pruned.every(id => typeof id === "string" && segmentId.test(id))) {
-    throw new Error("Invalid pruned branch IDs");
+    throw invalid("pruned", "Invalid pruned branch IDs");
   }
   result.pruned = [...new Set(pruned)];
   result.pinned = editVectors(data.pinned ?? {}, false);
@@ -95,12 +97,12 @@ export function project(data = {}) {
 
 function editVectors(values, bend) {
   const label = bend ? "bend" : "pin";
-  if (!record(values)) throw new Error("Invalid " + label + " map");
+  if (!record(values)) throw invalid(bend ? "bends" : "pinned", "Invalid " + label + " map");
   return Object.fromEntries(Object.entries(values).map(([id, vector]) => {
     if (!(segmentId.test(id) || (bend && id === "trunk")) ||
         !Array.isArray(vector) || vector.length !== 3 ||
         !vector.every(n => Number.isFinite(n) && Math.abs(n) <= 300) ||
-        (!bend && Math.hypot(...vector) < 0.000001)) throw new Error("Invalid " + label + " for " + id);
+        (!bend && Math.hypot(...vector) < 0.000001)) throw invalid((bend ? "bends." : "pinned.") + id, "Invalid " + label + " for " + id);
     return [id, [...vector]];
   }));
 }

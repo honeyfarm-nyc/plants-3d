@@ -43,7 +43,7 @@ test("CLI rejects invalid commands, input, and edits", () => {
   for (const args of [["unknown"], ["export", "--lod", "3"], ["project", "--pin", "branch-1=1,,2"],
     ["project", "--height", ""], ["project", "--prune", "trunk"]]) {
     const result = run(...args);
-    assert.equal(result.status, 1);
+    assert.equal(result.status, 2);
     assert.match(result.stderr, /plants-3d:/);
   }
 });
@@ -56,7 +56,7 @@ test("CLI rewires graph inputs and validates connection types", () => {
   assert.deepEqual(tree.segments.map(item => item.id), ["trunk", "trunk/twig-1", "trunk/twig-3"]);
   assert.equal(tree.leaves, 18);
   const invalid = run("export", "--twigs-from", "leaves");
-  assert.equal(invalid.status, 1);
+  assert.equal(invalid.status, 2);
   assert.match(invalid.stderr, /Invalid graph connection for twigs/);
 });
 
@@ -74,7 +74,7 @@ test("CLI samples the same growth model from sapling to maturity", () => {
     assert.equal(JSON.parse(inspected.stdout).leaves, frame.leaves);
   }
   for (const args of [["timeline", "--frames", "1"], ["timeline", "--from", "0.8", "--to", "0.2"],
-    ["timeline", "--to", ""], ["inspect", "--frames", "3"]]) assert.equal(run(...args).status, 1);
+    ["timeline", "--to", ""], ["inspect", "--frames", "3"]]) assert.equal(run(...args).status, 2);
 });
 
 test("CLI applies a species preset, scene volumes, and binary export settings", () => {
@@ -92,7 +92,7 @@ test("CLI applies a species preset, scene volumes, and binary export settings", 
     const exported = run("export", ...controls, "--animation", "wind", "--output", file);
     assert.equal(exported.status, 0, exported.stderr);
     assert.equal(readFileSync(file).subarray(0, 4).toString(), "glTF");
-    assert.equal(run("export", "--animation", "growth", "--format", "obj").status, 1);
+    assert.equal(run("export", "--animation", "growth", "--format", "obj").status, 2);
   } finally {
     rmSync(folder, { recursive: true });
   }
@@ -109,7 +109,7 @@ test("CLI exports procedural textures in GLB and rejects unknown texture modes",
     assert.equal(json.images.length, 2);
     assert.equal(json.materials[1].alphaMode, "MASK");
     const invalid = run("project", "--textures", "photo");
-    assert.equal(invalid.status, 1);
+    assert.equal(invalid.status, 2);
     assert.match(invalid.stderr, /Textures must be none or procedural/);
   } finally {
     rmSync(folder, { recursive: true });

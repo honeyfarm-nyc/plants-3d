@@ -99,6 +99,19 @@ an iOS Simulator app. Store releases and signed device packages are planned.
 
 ## Command line
 
+The CLI is designed to be called by AI agents as well as people:
+
+- `node apps/cli/main.js describe` prints every parameter with its flag, range,
+  default, and units, plus presets, enum values, error codes, and exit codes.
+- `node apps/cli/main.js schema` prints a JSON Schema for `.plants.json` files.
+- Add `--json` to any command for one JSON envelope on stdout: `{ "ok": true,
+  "outputs", "stats", "backend", "warnings" }` or `{ "ok": false, "error":
+  { "code", "message", "field", "allowed" } }`.
+- Exit codes: `0` success, `2` invalid input, `3` generation failed, `4` output
+  not written, `1` unexpected.
+- `--backend js` runs without Python. Without an explicit backend, a missing
+  Python falls back to the JavaScript engine and adds a warning.
+
 All modeling parameters, presets, scene volumes, branch edits, project files, and exports are
 available through the CLI. CPU generation requires Node.js and Python but no
 additional Python packages. The CLI and desktop editor send normalized projects
