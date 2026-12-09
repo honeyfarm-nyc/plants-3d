@@ -10,13 +10,17 @@ import { errorEnvelope, exitCodeFor, invalid, PlantsError } from "../../src/erro
 import { plantStats } from "../../src/stats.js";
 import { renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
+import { loadJobs, runJob } from "./spec.js";
+import { dirname, resolve } from "node:path";
 
-const commands = ["describe", "schema", "project", "inspect", "timeline", "export", "render"];
+const commands = ["describe", "schema", "generate", "project", "inspect", "timeline", "export", "render"];
 
 const help = `Plants 3D CLI
 
   node apps/cli/main.js describe            machine-readable parameters, presets, and codes
   node apps/cli/main.js schema              JSON Schema for .plants.json projects
+  node apps/cli/main.js generate --spec FILE|- [--spec FILE ...] [--manifest FILE] [--backend B] [--json]
+                                            one-call assets from JSON specs (outputs, budget, preview, variants)
 
   node apps/cli/main.js project [--project FILE] [options] [--output FILE]
   node apps/cli/main.js inspect [--project FILE] [options] [--output FILE]
@@ -55,6 +59,8 @@ export function parse(argv) {
     return parseArgs({ args: argv, options: {
       ...flags,
       json: { type: "boolean" },
+      spec: { type: "string", multiple: true },
+      manifest: { type: "string" },
       project: { type: "string" },
       output: { type: "string" },
       preset: { type: "string" },
@@ -200,6 +206,8 @@ async function run() {
   const json = value => JSON.stringify(value, null, 2) + "\n";
   if (command === "describe") return emit(command, values, json(catalogue()));
   if (command === "schema") return emit(command, values, json(schema()));
+  if (command === "generate") return generate(values);
+  if (values.spec || values.manifest) throw usage("--spec and --manifest are generate options");
   if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
     throw usage("--frames, --from, and --to are timeline options");
   }
@@ -220,6 +228,44 @@ async function run() {
   } finally {
     engine.close();
   }
+}
+
+async function generate(values) {
+  const jobs = await loadJobs(values.spec);
+  const engine = createEngine(values.backend);
+  const entries = [];
+  try {
+    for (const job of jobs) {
+      try {
+        entries.push(await runJob(job, engine));
+      } catch (error) {
+        if (!(error instanceof PlantsError)) throw error;
+        entries.push({ name: job.name, ok: false, error: errorEnvelope(error).error });
+      }
+    }
+  } finally {
+    engine.close();
+  }
+  const ok = entries.every(entry => entry.ok);
+  let manifest;
+  if (values.manifest || jobs.length > 1) {
+    manifest = resolve(values.manifest ?? resolve(jobs[0].base, "manifest.json"));
+    await write(manifest, JSON.stringify({ tool: "plants-3d", jobs: entries }, null, 2) + "\n");
+  }
+  const outputs = entries.flatMap(entry => [...entry.outputs ?? [], ...entry.preview ? [entry.preview] : []]);
+  if (values.json) {
+    process.stdout.write(JSON.stringify({ ok, command: "generate", outputs, jobs: entries,
+      ...(manifest ? { manifest } : {}), warnings: engine.warnings }, null, 2) + "\n");
+  } else {
+    for (const warning of engine.warnings) console.error("plants-3d: warning: " + warning);
+    for (const entry of entries) {
+      if (entry.ok) console.log(entry.name + ": " + [...entry.outputs, ...entry.preview ? [entry.preview] : []]
+        .map(output => output.path).join(", ") + " (" + entry.stats.triangles + " triangles, LOD " + entry.lod + ")");
+      else console.error("plants-3d: " + entry.name + ": " + entry.error.message);
+    }
+    if (manifest) console.log("manifest: " + manifest);
+  }
+  if (!ok) process.exitCode = 3;
 }
 
 async function evaluate(command, state, values, json, engine) {

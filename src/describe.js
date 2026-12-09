@@ -49,6 +49,7 @@ export function catalogue() {
     commands: {
       describe: "Print this catalogue.",
       schema: "Print the JSON Schema for .plants.json project files.",
+      generate: "Create assets from JSON specs in one call (--spec FILE or -, repeatable; --manifest FILE).",
       project: "Write a normalised project JSON from flags and/or --project.",
       inspect: "Report the segment hierarchy, leaf count, and mesh size.",
       timeline: "Sample hierarchy sizes across maturity (--frames, --from, --to).",
@@ -73,6 +74,21 @@ export function catalogue() {
     },
     segmentIds: "trunk, branch-N, branch-N/twig-M, trunk/twig-M",
     export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB." },
+    spec: {
+      fields: {
+        name: "Optional job name used in results.",
+        preset: "Optional preset ID applied first.",
+        project: "Partial or full project; overrides the preset.",
+        outputs: "[{ path, format?: glb|obj, animation?: none|growth|wind, lod?: 0|1|2 }]; paths are relative to the spec file.",
+        budget: "{ maxTriangles }: picks the most detailed LOD that fits, else BUDGET_EXCEEDED.",
+        preview: "{ path, views?, size?, background? }: PNG preview of the generated plant.",
+        variants: "{ count: 1-1000, seed?: sequential|random }: numbered copies with different seeds."
+      },
+      batch: "{ jobs: [spec, ...] } or repeated --spec; batches write manifest.json and exit 3 if any job failed.",
+      example: { preset: "silver-birch", project: { seed: 7, textures: "procedural" },
+        outputs: [{ path: "birch.glb", animation: "wind" }], budget: { maxTriangles: 20000 },
+        preview: { path: "birch.png", views: ["front", "side"] } }
+    },
     render: { views: ["front", "side", "back", "top", "iso"], defaultViews: ["front", "side", "top"],
       size: { min: 64, max: 2048, default: 512, note: "pixels per view; views are placed side by side" },
       background: { default: "#dfe5e1", values: "#RRGGBB or transparent" } },
