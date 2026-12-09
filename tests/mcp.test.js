@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -37,7 +37,7 @@ function client(cwd) {
 const json = result => JSON.parse(result.content.find(item => item.type === "text").text);
 
 test("MCP server initialises, lists tools, and runs each tool", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "plants-mcp-"));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "plants-mcp-")));
   const mcp = client(folder);
   try {
     const init = await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
