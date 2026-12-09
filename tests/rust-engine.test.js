@@ -20,7 +20,11 @@ export const parityInputs = [
     pruned: ["branch-2/twig-1/twig-2"], pinned: { "branch-3/twig-1/twig-1": [0.2, 0.3, 0.1] },
     volumes: [{ kind: "obstacle", min: [0.5, 0, -1], max: [2, 9, 1] }] },
   { lod: 1, twigs: 3, twigDepth: 2, spineNodes: 3, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } },
-  { seed: 2147483647, branches: 40, wall: 0.8, leaves: 16, leafSize: 0.5 }
+  { seed: 2147483647, branches: 40, wall: 0.8, leaves: 16, leafSize: 0.5 },
+  { branches: 8, twigDepth: 2, gravity: 0.7, spineNodes: 3, gnarl: 0.1, bends: { "branch-2": [0.1, 0, 0] } },
+  { branches: 8, gravity: -0.5, phototropism: 0.8, lightAzimuth: 135, lightElevation: 30, wall: 2,
+    pinned: { "branch-1": [1, 0, 0] } },
+  { phototropism: 1, lightElevation: 0, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } }
 ];
 
 function near(actual, expected, path = "$") {

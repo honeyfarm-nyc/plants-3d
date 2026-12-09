@@ -85,6 +85,10 @@ show `ok: false` for that job, and the exit code is 3.
   with `twigs` raised to the power `twigDepth`, so use a `budget`. `spineNodes`
   (2–6) with `gnarl` (0.1–0.3) gives crooked, natural-looking limbs, and
   `--spine ID=X,Y,Z;...` shapes one branch precisely.
+- **Habit**: `gravity` 0.4–0.8 gives weeping forms (willow), and −0.3 to −0.6
+  gives upright, fastigiate forms (poplar, cypress); pass negatives as `--gravity=-0.5`. `phototropism` with
+  `lightAzimuth`/`lightElevation` leans the crown toward a light source, such as
+  a tree at a forest edge or a plant by a window.
 - **Age**: `age` 0.2–0.4 gives a sapling and 1 a mature plant. An `animation: "growth"` GLB animates from sapling to maturity.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip

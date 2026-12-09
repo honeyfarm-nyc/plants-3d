@@ -37,6 +37,9 @@ export function createEngine(backend) {
       warnings,
       close() { worker?.close(); },
       async generate(state, ages, includeMesh = false, summary = false) {
+        if ((state.gravity || state.phototropism) && !warnings.some(w => w.startsWith("CUDA"))) {
+          warnings.push("CUDA backend ignores gravity and phototropism until the Rust GPU backend lands (#31); use the default backend for them.");
+        }
         worker ??= pythonWorker(fileURLToPath(new URL("../../src/python/worker.py", import.meta.url)));
         try {
           return await worker.generate(state, ages, "cuda", includeMesh, summary);
