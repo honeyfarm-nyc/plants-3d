@@ -52,7 +52,8 @@ export function catalogue() {
       project: "Write a normalised project JSON from flags and/or --project.",
       inspect: "Report the segment hierarchy, leaf count, and mesh size.",
       timeline: "Sample hierarchy sizes across maturity (--frames, --from, --to).",
-      export: "Write an OBJ or GLB (--format, --animation, --output)."
+      export: "Write an OBJ or GLB (--format, --animation, --output).",
+      render: "Write a PNG preview without a GPU (--views, --size, --background, --output)."
     },
     globalFlags: {
       "--json": "Write one JSON result envelope to stdout, including on errors.",
@@ -72,6 +73,9 @@ export function catalogue() {
     },
     segmentIds: "trunk, branch-N, branch-N/twig-M, trunk/twig-M",
     export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB." },
+    render: { views: ["front", "side", "back", "top", "iso"], defaultViews: ["front", "side", "top"],
+      size: { min: 64, max: 2048, default: 512, note: "pixels per view; views are placed side by side" },
+      background: { default: "#dfe5e1", values: "#RRGGBB or transparent" } },
     presets: Object.fromEntries(Object.entries(presets).map(([id, preset]) =>
       [id, { label: preset.label, settings: preset.settings }])),
     exitCodes,
