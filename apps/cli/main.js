@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { deflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
 import { connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
 import { obj } from "../../src/tree.js";
@@ -7,9 +8,10 @@ import { exportAges, glb } from "../../src/glb.js";
 import { catalogue, schema } from "../../src/describe.js";
 import { errorEnvelope, exitCodeFor, invalid, PlantsError } from "../../src/errors.js";
 import { plantStats } from "../../src/stats.js";
+import { renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 
-const commands = ["describe", "schema", "project", "inspect", "timeline", "export"];
+const commands = ["describe", "schema", "project", "inspect", "timeline", "export", "render"];
 
 const help = `Plants 3D CLI
 
@@ -20,6 +22,7 @@ const help = `Plants 3D CLI
   node apps/cli/main.js inspect [--project FILE] [options] [--output FILE]
   node apps/cli/main.js timeline [--project FILE] [--frames N] [--from N] [--to N] [--output FILE]
   node apps/cli/main.js export [--project FILE] [options] --output FILE
+  node apps/cli/main.js render [--project FILE] [options] [--views front,side,top] [--size N] --output FILE.png
 
   project writes editable project JSON; inspect writes the hierarchy and mesh counts.
   timeline samples maturity between --from and --to (defaults: 12 frames, 0 to 1).
@@ -33,6 +36,7 @@ const help = `Plants 3D CLI
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
   --textures none|procedural --json
+  --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
   --format obj|glb --animation none|growth|wind --backend js|cpu|auto|cuda
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID
@@ -58,6 +62,9 @@ export function parse(argv) {
       animation: { type: "string" },
       backend: { type: "string" },
       textures: { type: "string" },
+      views: { type: "string" },
+      size: { type: "string" },
+      background: { type: "string" },
       volume: { type: "string", multiple: true },
       "clear-volumes": { type: "boolean" },
       frames: { type: "string" },
@@ -199,6 +206,9 @@ async function run() {
   if (command !== "export" && (values.format || values.animation)) {
     throw usage("--format and --animation are export options");
   }
+  if (command !== "render" && ["views", "size", "background"].some(key => values[key] !== undefined)) {
+    throw usage("--views, --size, and --background are render options");
+  }
   const state = await buildProject(values);
   if (command === "project") return emit(command, values, json(state));
   const engine = createEngine(values.backend);
@@ -234,6 +244,14 @@ async function evaluate(command, state, values, json, engine) {
     const { frames: samples, backend } = await engine.generate(state, ages, false, true);
     return { backend, content: json({ project: state, backend, frames: samples.map((sample, frame) =>
       ({ frame, age: ages[frame], ...sample })) }) };
+  }
+  if (command === "render") {
+    const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
+    const size = values.size === undefined ? 512 : Number(values.size);
+    const preview = renderPreview(state, geometry, { size, background: values.background, deflate: deflateSync,
+      views: values.views === undefined ? undefined : values.views.split(",").map(view => view.trim()) });
+    return { backend, format: "png", stats: { ...plantStats(tree, geometry),
+      image: { width: preview.width, height: preview.height, views: preview.views } }, content: preview.png };
   }
   const format = values.format ?? (values.output?.toLowerCase().endsWith(".glb") ? "glb" : "obj");
   const animation = values.animation ?? "none";

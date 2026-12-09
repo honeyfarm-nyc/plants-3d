@@ -1,0 +1,172 @@
+// Dependency-free software renderer for PNG previews (no browser or GPU needed).
+// Uses the Studio viewport's orthographic camera and shading so previews match the editor.
+import { materialTextures, png } from "./textures.js";
+import { invalid } from "./errors.js";
+
+export const views = {
+  front: { yaw: 0, pitch: 0 },
+  side: { yaw: Math.PI / 2, pitch: 0 },
+  back: { yaw: Math.PI, pitch: 0 },
+  top: { yaw: 0, pitch: Math.PI / 2 - 1e-4 },
+  iso: { yaw: 0.6, pitch: 0.35 }
+};
+
+const light = [0.4, 0.8, 0.44];
+const supersample = 2;
+
+function parseColor(value, field) {
+  if (value === "transparent") return null;
+  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) {
+    throw invalid(field, "Use #RRGGBB or transparent for the background");
+  }
+  return [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16));
+}
+
+function camera({ yaw, pitch }) {
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+  // Returns [screen x right, screen y up, depth toward viewer].
+  return ([x, y, z]) => {
+    const rotated = z * cosY + x * sinY;
+    return [x * cosY - z * sinY, y * cosP - rotated * sinP, rotated * cosP + y * sinP];
+  };
+}
+
+function sample(texture, u, v, wrap) {
+  const fix = value => wrap ? value - Math.floor(value) : Math.min(1, Math.max(0, value));
+  const x = Math.min(texture.width - 1, Math.floor(fix(u) * texture.width));
+  const y = Math.min(texture.height - 1, Math.floor(fix(v) * texture.height));
+  const i = (y * texture.width + x) * 4;
+  return texture.pixels.subarray(i, i + 4);
+}
+
+// Renders one view into an RGBA buffer of size × size.
+function renderView(state, geometry, view, size, background) {
+  const project = camera(view);
+  const points = geometry.vertices.map(project);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const [x, y, z] of points) {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+  }
+  if (!points.length) minX = maxX = minY = maxY = minZ = maxZ = 0;
+  const full = size * supersample;
+  const extent = Math.max(maxX - minX, maxY - minY, 1e-6);
+  const scale = full * 0.9 / extent;
+  const offsetX = full / 2 - (minX + maxX) / 2 * scale;
+  const offsetY = full / 2 + (minY + maxY) / 2 * scale;
+  const toScreen = ([x, y, z]) => [offsetX + x * scale, offsetY - y * scale, z];
+  const screen = points.map(toScreen);
+
+  const color = new Float32Array(full * full * 4);
+  const depth = new Float32Array(full * full).fill(-Infinity);
+  if (background) {
+    for (let i = 0; i < full * full; i++) color.set([...background, 255], i * 4);
+  }
+
+  // Ground grid on y = 0, drawn first and occluded by geometry; omitted on transparent backgrounds.
+  if (background && view.pitch < 1.2) {
+    const radius = Math.max(Math.abs(minX), Math.abs(maxX), 1) * 1.2;
+    const step = Math.pow(10, Math.floor(Math.log10(radius / 2)));
+    const lines = [];
+    for (let t = -Math.ceil(radius / step) * step; t <= radius; t += step) {
+      lines.push([[t, 0, -radius], [t, 0, radius]], [[-radius, 0, t], [radius, 0, t]]);
+    }
+    for (const [a, b] of lines) {
+      const [ax, ay] = toScreen(project(a)), [bx, by] = toScreen(project(b));
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));
+      for (let s = 0; s <= steps; s++) {
+        const x = Math.round(ax + (bx - ax) * s / steps), y = Math.round(ay + (by - ay) * s / steps);
+        if (x < 0 || y < 0 || x >= full || y >= full) continue;
+        const i = (y * full + x) * 4;
+        color.set([background[0] * 0.8, background[1] * 0.8, background[2] * 0.8, 255], i);
+      }
+    }
+  }
+
+  const textured = state.textures === "procedural";
+  const { bark, leaf } = materialTextures();
+  const tints = [state.barkColor, state.leafColor].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  [geometry.wood, geometry.foliage].forEach((faces, group) => {
+    const texture = group ? leaf : bark;
+    for (const face of faces) {
+      for (let k = 1; k + 1 < face.length; k++) {
+        const ids = [face[0] - 1, face[k] - 1, face[k + 1] - 1];
+        const [p0, p1, p2] = ids.map(i => screen[i]);
+        const area = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+        if (Math.abs(area) < 1e-9) continue;
+        const x0 = Math.max(0, Math.floor(Math.min(p0[0], p1[0], p2[0])));
+        const x1 = Math.min(full - 1, Math.ceil(Math.max(p0[0], p1[0], p2[0])));
+        const y0 = Math.max(0, Math.floor(Math.min(p0[1], p1[1], p2[1])));
+        const y1 = Math.min(full - 1, Math.ceil(Math.max(p0[1], p1[1], p2[1])));
+        const normals = ids.map(i => geometry.normals[i]);
+        const uvs = ids.map(i => geometry.uv[i]);
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            const px = x + 0.5, py = y + 0.5;
+            const w0 = ((p1[0] - px) * (p2[1] - py) - (p1[1] - py) * (p2[0] - px)) / area;
+            const w1 = ((p2[0] - px) * (p0[1] - py) - (p2[1] - py) * (p0[0] - px)) / area;
+            const w2 = 1 - w0 - w1;
+            if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+            const z = w0 * p0[2] + w1 * p1[2] + w2 * p2[2];
+            const index = y * full + x;
+            if (z <= depth[index]) continue;
+            let texel = null;
+            if (textured) {
+              const u = w0 * uvs[0][0] + w1 * uvs[1][0] + w2 * uvs[2][0];
+              const v = w0 * uvs[0][1] + w1 * uvs[1][1] + w2 * uvs[2][1];
+              texel = sample(texture, u, v, group === 0);
+              if (group === 1 && texel[3] < 128) continue;
+            }
+            const nx = w0 * normals[0][0] + w1 * normals[1][0] + w2 * normals[2][0];
+            const ny = w0 * normals[0][1] + w1 * normals[1][1] + w2 * normals[2][1];
+            const nz = w0 * normals[0][2] + w1 * normals[1][2] + w2 * normals[2][2];
+            const length = Math.hypot(nx, ny, nz) || 1;
+            const shade = 0.68 + 0.32 * Math.abs((nx * light[0] + ny * light[1] + nz * light[2]) / length);
+            depth[index] = z;
+            const tint = tints[group];
+            color.set([0, 1, 2].map(c => tint[c] * shade * (texel ? texel[c] / 255 : 1)).concat(255), index * 4);
+          }
+        }
+      }
+    }
+  });
+
+  // Box-filter down to the requested size.
+  const pixels = new Uint8Array(size * size * 4);
+  const n = supersample * supersample;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const sum = [0, 0, 0, 0];
+      for (let dy = 0; dy < supersample; dy++) {
+        for (let dx = 0; dx < supersample; dx++) {
+          const i = ((y * supersample + dy) * full + x * supersample + dx) * 4;
+          for (let c = 0; c < 4; c++) sum[c] += color[i + c];
+        }
+      }
+      const alpha = sum[3] / n;
+      const o = (y * size + x) * 4;
+      for (let c = 0; c < 3; c++) pixels[o + c] = Math.round(alpha ? sum[c] / n * 255 / alpha : 0);
+      pixels[o + 3] = Math.round(alpha);
+    }
+  }
+  return pixels;
+}
+
+// Renders the given views side by side and returns { png, width, height, views }.
+export function renderPreview(state, geometry, { views: names = ["front", "side", "top"], size = 512, background = "#dfe5e1", deflate } = {}) {
+  if (!Array.isArray(names) || !names.length || names.length > 5 || names.some(name => !Object.hasOwn(views, name))) {
+    throw invalid("views", "Choose 1 to 5 views", Object.keys(views));
+  }
+  if (!Number.isInteger(size) || size < 64 || size > 2048) throw invalid("size", "Size must be an integer between 64 and 2048");
+  const fill = parseColor(background, "background");
+  const width = size * names.length, height = size;
+  const pixels = new Uint8Array(width * height * 4);
+  names.forEach((name, column) => {
+    const tile = renderView(state, geometry, views[name], size, fill);
+    for (let y = 0; y < size; y++) {
+      pixels.set(tile.subarray(y * size * 4, (y + 1) * size * 4), (y * width + column * size) * 4);
+    }
+  });
+  return { png: png({ width, height, pixels }, { deflate }), width, height, views: names };
+}
