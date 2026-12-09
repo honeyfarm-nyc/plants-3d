@@ -13,12 +13,13 @@ import { createEngine } from "./engine.js";
 import { loadJobs, runJob } from "./spec.js";
 import { dirname, resolve } from "node:path";
 
-const commands = ["describe", "schema", "generate", "project", "inspect", "timeline", "export", "render"];
+const commands = ["describe", "schema", "generate", "mcp", "project", "inspect", "timeline", "export", "render"];
 
 const help = `Plants 3D CLI
 
   node apps/cli/main.js describe            machine-readable parameters, presets, and codes
   node apps/cli/main.js schema              JSON Schema for .plants.json projects
+  node apps/cli/main.js mcp [--backend B]   Model Context Protocol server on stdio for AI agents
   node apps/cli/main.js generate --spec FILE|- [--spec FILE ...] [--manifest FILE] [--backend B] [--json]
                                             one-call assets from JSON specs (outputs, budget, preview, variants)
 
@@ -207,6 +208,7 @@ async function run() {
   if (command === "describe") return emit(command, values, json(catalogue()));
   if (command === "schema") return emit(command, values, json(schema()));
   if (command === "generate") return generate(values);
+  if (command === "mcp") return (await import("./mcp.js")).serve({ backend: values.backend });
   if (values.spec || values.manifest) throw usage("--spec and --manifest are generate options");
   if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
     throw usage("--frames, --from, and --to are timeline options");

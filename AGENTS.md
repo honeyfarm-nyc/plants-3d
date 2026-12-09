@@ -21,9 +21,11 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/stats.js` | Triangle counts, bounds, and other result statistics |
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |
 | `apps/cli/spec.js` | `generate` command: JSON specs, batches, variants, triangle budgets, previews, and manifests |
+| `apps/cli/mcp.js` | `mcp` command: stdio Model Context Protocol server with describe, generate, render, and inspect tools |
 | `apps/cli/engine.js` | CLI generation backends: Python worker (CPU/CUDA) with a JavaScript fallback |
 | `apps/desktop/` | Electron shell, sandboxed IPC, and shared Python worker client |
 | `android/`, `ios/` | Capacitor app wrappers for the same Studio build |
+| `llms.txt`, `docs/agents-guide.md`, `examples/specs/` | Docs and runnable example specs for AI agents that call the CLI or MCP server; tests run every example |
 | `scripts/`, `tests/` | Build tools, optional platform checks, and local tests |
 
 ## Engine and compatibility
@@ -34,7 +36,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 - Use `project()` to validate and normalize project data at the boundary. Saved `.plants.json` projects currently use schema version 1. Default optional fields so older projects still load. Plan a migration and test it before introducing an incompatible format change.
 - Preserve deterministic output for the same seed and settings. Keep segment IDs and parent relationships stable so pins, bends, pruning, and animation still refer to the intended segments after regeneration.
 - Keep internal geometry and OBJ/GLB export Y-up in meters. Convert centimetre-scale display and authoring inputs at the boundary.
-- The CLI is primarily called by AI agents. Keep `describe`, `schema`, the `--json` envelope, error codes, and exit codes backward compatible; add fields rather than renaming them, and give every validation error a `field`.
+- The CLI is primarily called by AI agents. Keep `describe`, `schema`, the `--json` envelope, error codes, and exit codes backward compatible; add fields rather than renaming them, and give every validation error a `field`. When you add a command, flag, or error code, update `describe`, `docs/agents-guide.md`, and `llms.txt`.
 - Make new modeling controls available in both Studio and the CLI where applicable. Use the same validators and exporters so preview, saved projects, and exports agree.
 - Keep public project documentation focused on Plants 3D and its own features. Record planned work in the roadmap and use the README to explain features users can try.
 
@@ -43,7 +45,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/python-worker.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/python-worker.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

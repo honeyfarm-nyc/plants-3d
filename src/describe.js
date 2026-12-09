@@ -49,6 +49,7 @@ export function catalogue() {
     commands: {
       describe: "Print this catalogue.",
       schema: "Print the JSON Schema for .plants.json project files.",
+      mcp: "Run a Model Context Protocol server on stdio (tools: describe_parameters, generate_plant, render_preview, inspect_plant).",
       generate: "Create assets from JSON specs in one call (--spec FILE or -, repeatable; --manifest FILE).",
       project: "Write a normalised project JSON from flags and/or --project.",
       inspect: "Report the segment hierarchy, leaf count, and mesh size.",
