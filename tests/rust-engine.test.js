@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { presets, project } from "../src/project.js";
 import { grow, mesh } from "../src/tree.js";
-import { loadWasmEngine } from "../src/engine-wasm.js";
 import { rustEnginePath, rustWorker } from "../apps/desktop/engine-worker.cjs";
 
 // Projects that exercise every engine feature; shared with tests/python-worker.test.js in spirit.
@@ -63,14 +62,16 @@ async function checkParity(generate) {
   await assert.rejects(generate(project(), [2], "rust"), /maturity values/);
 }
 
-test("the native Rust worker matches the JavaScript engine", { skip: !rustEnginePath() && "Rust worker not built (npm run build:engine)" }, async t => {
+// grow() and mesh() are the WebAssembly build, so this checks native against WebAssembly (same Rust source,
+// different targets and math libraries).
+test("the native Rust worker matches the WebAssembly engine", { skip: !rustEnginePath() && "Rust worker not built (npm run build:engine)" }, async t => {
   const worker = rustWorker();
   t.after(() => worker.close());
   await checkParity((...args) => worker.generate(...args));
 });
 
-test("the WebAssembly engine matches the JavaScript engine", async t => {
-  const engine = await loadWasmEngine();
-  if (!engine) return t.skip("WebAssembly engine not built (npm run build:engine:wasm)");
-  await checkParity(async (...args) => engine.generate(...args));
+test("the committed WebAssembly engine loads and generates", () => {
+  const tree = grow(project({ branches: 3 }));
+  assert.equal(tree.segments.length, 13);
+  assert.ok(mesh(project({ branches: 3 })).vertices.length > 0);
 });

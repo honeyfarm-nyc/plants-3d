@@ -1,11 +1,11 @@
 const { app, BrowserWindow, ipcMain, net, protocol } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { javascriptWorker, pythonWorker, rustEnginePath, rustWorker } = require("./engine-worker.cjs");
+const { rustEnginePath, rustWorker, wasmWorker } = require("./engine-worker.cjs");
 
 const studioURL = "plants://studio/index.html";
 
-const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/errors.js", "/core/presets.js", "/core/season.js", "/core/engine-wasm.js", "/core/plants-engine.wasm", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
+const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/errors.js", "/core/presets.js", "/core/season.js", "/core/engine-wasm.js", "/core/engine.js", "/core/plants-engine.wasm", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
 protocol.registerSchemesAsPrivileged([
   { scheme: "plants", privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ]);
@@ -26,18 +26,13 @@ function registerStudio() {
     }
     const { project } = await validator;
     const validated = project(input);
+    // The Rust engine: native worker when built, otherwise WebAssembly on a worker thread. GPU arrives with #31 phase 2.
     const native = process.env.PLANTS3D_ENGINE !== "none" && rustEnginePath();
-    const cpu = native ? "rust" : "js";
+    const kind = native ? "rust" : "wasm";
     const { cudaFallbackWarning } = await generation;
-    const warning = backend === "cuda" ? cudaFallbackWarning(validated, cpu) : undefined;
-    const kind = backend === "cuda" && !warning ? "cuda" : cpu;
+    const warning = backend === "cuda" ? cudaFallbackWarning(validated, kind === "rust" ? "rust" : "rust-wasm") : undefined;
     if (!workers[kind] || workers[kind].failed) {
-      const start = {
-        rust: () => rustWorker(native),
-        js: () => javascriptWorker(coreDirectory),
-        cuda: () => pythonWorker(path.join(__dirname, "../../src/python/worker.py"))
-      };
-      workers[kind] = start[kind]();
+      workers[kind] = kind === "rust" ? rustWorker(native) : wasmWorker(coreDirectory);
     }
     const result = await workers[kind].generate(validated, ages, kind, includeMesh === true);
     return warning ? { ...result, warning } : result;

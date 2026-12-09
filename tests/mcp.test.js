@@ -81,16 +81,15 @@ test("MCP server initialises, lists tools, and runs each tool", async () => {
   }
 });
 
-test("MCP previews report both warnings when CUDA falls back to JavaScript", async () => {
+test("MCP previews report the CUDA fallback warning", async () => {
   const mcp = client(tmpdir(), "cuda");
   try {
     await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
     const { result } = await mcp.request("tools/call", { name: "render_preview", arguments: {
       project: { branches: 5, gravity: 0.5 }, views: ["front"], size: 96 } });
     const preview = json(result);
-    assert.equal(preview.backend, "js");
-    assert.ok(preview.warnings.some(warning => /CUDA.*gravity/.test(warning)));
-    assert.ok(preview.warnings.some(warning => /Rust engine not built/.test(warning)));
+    assert.ok(["rust", "rust-wasm"].includes(preview.backend));
+    assert.ok(preview.warnings.some(warning => /CUDA generation is not available yet/.test(warning)));
   } finally {
     await mcp.close();
   }

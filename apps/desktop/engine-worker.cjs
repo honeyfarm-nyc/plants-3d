@@ -1,4 +1,4 @@
-// Client for plant engine worker processes (Rust binary or the CuPy Python worker).
+// Client for plant engine workers: the native Rust binary or a WebAssembly worker thread.
 // Both speak newline-delimited JSON: {id, project, ages, backend, includeMesh, summary} → {id, result|error}.
 const { existsSync } = require("node:fs");
 const path = require("node:path");
@@ -21,11 +21,6 @@ function rustWorker(binary = rustEnginePath()) {
   return spawnWorker(binary, [], "Rust");
 }
 
-function pythonWorker(script) {
-  const executable = process.env.PLANTS3D_PYTHON || (process.platform === "win32" ? "python" : "python3");
-  return spawnWorker(executable, ["-B", "-u", script], "Python");
-}
-
 function failedWorker(error) {
   return { failed: true, generate: () => Promise.reject(error), close() {} };
 }
@@ -35,11 +30,11 @@ function spawnWorker(executable, args, label) {
   return connectWorker(child, label, () => child.kill());
 }
 
-function javascriptWorker(coreDirectory) {
-  const worker = new Worker(path.join(__dirname, "javascript-worker.cjs"), {
+function wasmWorker(coreDirectory) {
+  const worker = new Worker(path.join(__dirname, "wasm-worker.cjs"), {
     stdin: true, stdout: true, stderr: true, workerData: { coreDirectory }
   });
-  return connectWorker(worker, "JavaScript", () => worker.terminate());
+  return connectWorker(worker, "WebAssembly", () => worker.terminate());
 }
 
 function connectWorker(child, label, stop) {
@@ -61,7 +56,7 @@ function connectWorker(child, label, stop) {
   }
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-2000); });
-  child.on("error", error => fail(new Error("Could not start the Plants 3D " + label + " worker. " + (label === "Python" ? "Set PLANTS3D_PYTHON to a Python executable. " : "") + error.message)));
+  child.on("error", error => fail(new Error("Could not start the Plants 3D " + label + " worker. " + error.message)));
   child.stdin.on("error", error => fail(error));
   child.on("exit", code => fail(new Error("Plants 3D " + label + " worker exited (" + code + "). " + stderr.trim())));
   reader.on("line", line => {
@@ -104,4 +99,4 @@ function connectWorker(child, label, stop) {
   };
 }
 
-module.exports = { javascriptWorker, pythonWorker, rustWorker, rustEnginePath };
+module.exports = { rustWorker, rustEnginePath, wasmWorker };

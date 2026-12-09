@@ -12,11 +12,9 @@ const stage = await mkdtemp(join(tmpdir(), "plants-3d-package-"));
 try {
   await cp(join(root, "dist"), join(stage, "dist"), { recursive: true });
   await cp(join(root, "apps/desktop"), join(stage, "apps/desktop"), { recursive: true });
-  await cp(join(root, "src/python"), join(stage, "src/python"), { recursive: true,
-    filter: source => !source.includes("__pycache__") });
   const engine = join(root, "engine/target/release", process.platform === "win32" ? "plants-engine.exe" : "plants-engine");
   if (existsSync(engine)) await cp(engine, join(stage, "engine/bin", basename(engine)));
-  else console.warn("Rust engine not built; the package will use the JavaScript worker for CPU generation. Run npm run build:engine first.");
+  else console.warn("Native Rust engine not built; the package will use the WebAssembly engine. Run npm run build:engine first.");
   await writeFile(join(stage, "package.json"), JSON.stringify({
     name: manifest.name, productName: "Plants 3D Studio", version: manifest.version, main: manifest.main, type: manifest.type
   }));

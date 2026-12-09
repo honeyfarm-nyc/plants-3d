@@ -13,18 +13,21 @@ Plants 3D Studio is entirely AI-written, with guidance and direction from projec
 
 ## Windows, Linux, and macOS
 
-Install Node.js 22 or later and [Rust](https://rustup.rs). From the repository root:
+Install Node.js 22 or later. [Rust](https://rustup.rs) is optional (it builds the faster native engine). From the repository root:
 
 ```sh
 npm ci
 npm run build:engine        # native Rust engine for the CLI and desktop app
-npm run build:engine:wasm   # optional: WebAssembly engine for the browser and mobile Studio
+npm run build:engine:wasm   # optional: rebuild the WebAssembly engine (a built copy is committed)
 npm run build
 npm run desktop
 ```
 
-Without a Rust build, everything still runs on the slower JavaScript engine and
-the CLI adds a warning. Python is only needed for NVIDIA CUDA generation.
+All plant generation runs one Rust engine (`engine/`). The CLI and desktop app use
+the native build when it exists. Otherwise they use the WebAssembly build committed
+as `src/plants-engine.wasm`, so a fresh clone works with only Node.js. The browser
+and mobile Studio always use WebAssembly. CI rebuilds the committed file whenever
+the engine changes.
 
 Drag in the viewport to orbit. Use the wheel or the viewport buttons to zoom.
 Select a node to edit its parameters. Click a branch or choose it in the branch
@@ -170,9 +173,10 @@ start with [llms.txt](llms.txt), the [agent guide](docs/agents-guide.md), and th
   and `inspect_plant` tools. For example, in Claude Code:
   `claude mcp add plants-3d -- node /path/to/plants-3d/apps/cli/main.js mcp`.
   Other MCP clients use `{ "command": "node", "args": ["/path/to/plants-3d/apps/cli/main.js", "mcp"] }`.
-- The default backend is the native Rust engine, then the Rust WebAssembly
-  module, then the JavaScript engine with a warning. `--backend rust` requires
-  Rust, `--backend js` forces JavaScript, and `--backend cuda` uses the CuPy worker.
+- The default backend is the native Rust engine, falling back to the committed
+  WebAssembly module with a warning. `--backend js` runs WebAssembly in process.
+  `--backend cuda` currently runs on the CPU with a warning, until the Rust GPU
+  backend lands (#31 phase 2).
 
 All modeling parameters, presets, scene volumes, branch edits, project files, and exports are
 available through the CLI. The CLI and desktop editor send normalized projects
@@ -197,30 +201,13 @@ node apps/cli/main.js export --project tree.plants.json --animation wind --outpu
 The original dependency-free Python prototype is still available as
 `python generate_tree.py tree.obj`.
 
-## NVIDIA CUDA generation
+## GPU generation
 
-The desktop **Generation processor** selector and the CLI `--backend` flag support
-`cpu`, `auto`, and `cuda`. CPU and automatic mode prefer the native Rust engine.
-The CLI can fall back to Rust WebAssembly, and both can use JavaScript when the
-native engine is unavailable. Select CUDA explicitly to use an NVIDIA GPU.
-Projects with gravity, phototropism, or a season selected fall back to CPU and show a warning.
-For compatible projects, explicit CUDA mode reports an error if CUDA cannot run.
-
-CUDA still runs through the Python worker and CuPy; moving it to Rust (CubeCL, with
-WebGPU on other vendors) is tracked in #31. CUDA runs the batched leaf-card position calculations using CuPy. Growth of
-the branch hierarchy, branch meshing, and export serialization run on the CPU.
-Use the [CuPy installation guide](https://docs.cupy.dev/en/stable/install.html)
-to choose the package matching your NVIDIA driver and runtime. For example, on
-a system with a compatible CUDA 13 driver:
-
-```sh
-python -m pip install 'cupy-cuda13x[ctk]'
-node apps/cli/main.js inspect --preset silver-birch --backend cuda
-```
-
-The `inspect` and `timeline` results report the backend used. Run the optional
-hardware parity test by setting `PLANTS3D_TEST_CUDA=1` and running
-`node --test tests/python-worker.test.js` with the CuPy-enabled Python executable.
+GPU generation is being rebuilt in Rust with CubeCL (native CUDA on NVIDIA, and
+WebGPU, Vulkan, or Metal elsewhere); this is tracked in #31 phase 2. Until then,
+`--backend cuda` and the desktop **Generation processor** selector run the Rust
+engine on the CPU and report that in a warning. The previous CuPy worker only
+accelerated leaf-card placement and lacked newer features, so it was removed.
 
 ## Roadmap
 
@@ -238,11 +225,10 @@ editing and reproducible command-line generation.
 
 ## Structure and tests
 
-- `src/python/` contains the desktop and CLI plant algorithms and worker. Start
-  with `growth.py` for the hierarchy, `geometry.py` for meshes, and `foliage.py` for
-  CPU and CUDA leaf geometry.
-- `src/` also contains shared project validation, export serialization, and
-  the JavaScript engine used by the current mobile editor.
+- `engine/` contains the Rust plant engine (growth and meshing), built natively
+  and as WebAssembly (`src/plants-engine.wasm`, loaded by `src/engine.js`).
+- `src/` also contains shared project validation, presets, seasons, export
+  serialization, the preview renderer, and agent tooling.
 - `apps/cli` contains the headless authoring and export commands.
 - `apps/studio` contains the shared editor, with an Electron shell in `apps/desktop`.
 - `android` and `ios` contain the Capacitor native projects.

@@ -75,7 +75,7 @@ test("--json wraps results and file outputs in an envelope", () => {
     const envelope = parsed(result);
     assert.equal(envelope.ok, true);
     assert.equal(envelope.command, "export");
-    assert.equal(envelope.backend, "js");
+    assert.equal(envelope.backend, "rust-wasm", "--backend js runs WebAssembly in process");
     assert.deepEqual(envelope.outputs, [{ path: output, format: "glb", bytes: readFileSync(output).length }]);
     assert.ok(envelope.stats.triangles > 0 && envelope.stats.vertices > 0);
     assert.ok(envelope.stats.bounds.max[1] > 0);
@@ -115,22 +115,17 @@ test("errors carry codes, fields, allowed values, and exit codes", () => {
   assert.match(human.stderr, /^plants-3d: Height/);
 });
 
-test("the Rust engine is the default and a missing build falls back to JavaScript with a warning", () => {
+test("the native Rust engine is the default and WebAssembly covers a missing build", () => {
   const built = parsed(run(["inspect", "--branches", "3", "--json"]));
-  assert.ok(["rust", "rust-wasm", "js"].includes(built.backend));
-  const env = { PLANTS3D_ENGINE: "none" };
-  const result = run(["inspect", "--branches", "3", "--json"], env);
+  assert.ok(["rust", "rust-wasm"].includes(built.backend));
+  const result = run(["inspect", "--branches", "3", "--json"], { PLANTS3D_ENGINE: "none" });
   assert.equal(result.status, 0, result.stderr);
   const envelope = parsed(result);
-  assert.equal(envelope.backend, "js");
-  assert.match(envelope.warnings[0], /Rust engine not built/);
-  const reference = parsed(run(["inspect", "--branches", "3", "--backend", "js", "--json"]));
-  assert.deepEqual(envelope.stats, reference.stats);
-  assert.deepEqual(built.stats, reference.stats, "Rust and JavaScript agree");
-  const forced = run(["inspect", "--backend", "rust", "--json"], env);
-  assert.equal(forced.status, 3);
-  assert.equal(parsed(forced).error.code, "GENERATION_FAILED");
-  const cuda = run(["inspect", "--backend", "cuda", "--json"], { PLANTS3D_PYTHON: "/nonexistent/python" });
-  assert.equal(cuda.status, 3);
-  assert.equal(parsed(cuda).error.code, "GENERATION_FAILED");
+  assert.equal(envelope.backend, "rust-wasm");
+  assert.match(envelope.warnings[0], /Native Rust engine not built/);
+  assert.deepEqual(envelope.stats, built.stats, "native and WebAssembly agree");
+  const cuda = parsed(run(["inspect", "--branches", "3", "--backend", "cuda", "--json"]));
+  assert.equal(cuda.ok, true);
+  assert.ok(cuda.warnings.some(warning => /CUDA generation is not available yet/.test(warning)));
+  assert.deepEqual(cuda.stats, built.stats);
 });

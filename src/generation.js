@@ -1,23 +1,12 @@
-import { grow, mesh } from "./tree.js";
+// Shared backend helpers for the CLI and desktop app.
+// All CPU generation runs the Rust engine (native worker or WebAssembly); GPU generation arrives with #31 phase 2.
+import { generate } from "./engine.js";
 
-export function cudaUnsupportedFields(project) {
-  return ["gravity", "phototropism", "season"].filter(field => project[field]);
+export function cudaFallbackWarning(_project, backend) {
+  return "CUDA generation is not available yet (Rust GPU backend, #31 phase 2). Used " + backend.toUpperCase() + " on CPU.";
 }
 
-export function cudaFallbackWarning(project, backend) {
-  const unsupported = cudaUnsupportedFields(project);
-  return unsupported.length
-    ? "CUDA does not support " + unsupported.join(" or ") + ". Used " + backend.toUpperCase() + " on CPU."
-    : undefined;
-}
-
-export function javascriptGenerate(state, ages, includeMesh, summary) {
-  const trees = ages.map(age => grow({ ...state, age }));
-  if (summary) {
-    return { backend: "js", frames: trees.map(tree => ({
-      trunkHeight: tree.segments[0]?.end[1] ?? 0, segments: tree.segments.length, leaves: tree.leaves.length })) };
-  }
-  const result = { backend: "js", trees };
-  if (includeMesh) result.meshes = trees.map((tree, i) => mesh({ ...state, age: ages[i] }, tree));
-  return result;
+// In-process WebAssembly generation with the same result shape as the native worker.
+export function wasmGenerate(state, ages, includeMesh = false, summary = false) {
+  return { ...generate(state, ages, includeMesh, summary), backend: "rust-wasm" };
 }

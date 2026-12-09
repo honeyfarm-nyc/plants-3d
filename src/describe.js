@@ -73,7 +73,7 @@ export function catalogue() {
       "--json": "Write one JSON result envelope to stdout, including on errors.",
       "--project FILE": "Start from a saved project.",
       "--preset ID": "Apply a species preset before other flags.",
-      "--backend rust|js|cpu|auto|cuda": "Generation backend. Default (and rust/cpu/auto): native Rust worker, then Rust WebAssembly, then JavaScript with a warning. js forces JavaScript. cuda uses the CuPy Python worker on NVIDIA GPUs."
+      "--backend rust|js|cpu|auto|cuda": "Generation backend; all run the Rust engine. Default (and rust/cpu/auto): native worker, else the committed WebAssembly module with a warning. js: WebAssembly in process. cuda: runs on CPU with a warning until the Rust GPU backend lands (#31 phase 2)."
     },
     parameters,
     graph: { connections: Object.fromEntries(Object.entries(connections).map(([node, sources]) =>
