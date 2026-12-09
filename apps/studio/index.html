@@ -23,6 +23,12 @@
       <div class="view-tools"><button id="orbit-left" aria-label="Orbit left">←</button><button id="orbit-right" aria-label="Orbit right">→</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="reset-view">Frame</button></div>
       <span class="orientation">Y ↑</span>
     </section>
+    <section class="timeline" aria-label="Growth timeline">
+      <button id="growth-play" type="button">Play growth</button>
+      <label for="growth-age">Maturity</label>
+      <input id="growth-age" type="range" min="0" max="100" step="1" value="100">
+      <output id="growth-value" for="growth-age">100%</output>
+    </section>
     <section class="graph" aria-label="Plant node workspace">
       <h2>Plant graph</h2><div id="nodes"></div>
     </section>

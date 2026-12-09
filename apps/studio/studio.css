@@ -12,11 +12,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 button:disabled { opacity: .45; cursor: default; }
 button.accent { background: #aee28f; border-color: #aee28f; color: #152217; font-weight: 650; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 310px); min-height: 0; }
-.workspace { display: grid; grid-template-rows: minmax(350px, 1fr) auto; min-width: 0; }
+.workspace { display: grid; grid-template-rows: minmax(350px, 1fr) auto auto; min-width: 0; }
 .viewport { min-height: 350px; position: relative; overflow: hidden; background: radial-gradient(ellipse at center, #273c33, #14211b 70%); }
 canvas { position: absolute; width: 100%; height: 100%; touch-action: none; }
 .view-tools { position: absolute; bottom: 15px; left: 15px; }
 .orientation { position: absolute; top: 14px; right: 16px; color: #aee28f; }
+.timeline { display: grid; grid-template-columns: auto auto minmax(0, 1fr) 4ch; align-items: center; gap: 10px; padding: 9px 16px; border-top: 1px solid #37473e; background: #1b2722; }
+.timeline input { width: 100%; min-width: 0; padding: 0; accent-color: #abe68e; }
+.timeline output { text-align: right; font-variant-numeric: tabular-nums; }
+#growth-play { min-width: 100px; }
 .graph { padding: 16px; border-top: 1px solid #37473e; background: #18241f; }
 #nodes { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 #nodes button { min-width: 92px; text-align: left; }
@@ -37,7 +41,7 @@ footer { background: #1b2722; color: #c4d3c8; border-top: 1px solid #37473e; pad
 @media (max-width: 700px) {
   header { align-items: flex-start; flex-direction: column; }
   main { display: block; }
-  .workspace { grid-template-rows: minmax(320px, 52dvh) auto; }
+  .workspace { grid-template-rows: minmax(320px, 52dvh) auto auto; }
   .viewport { min-height: 0; }
   aside { border-left: 0; border-top: 1px solid #37473e; }
   #nodes button { min-width: auto; }

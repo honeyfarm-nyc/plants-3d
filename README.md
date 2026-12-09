@@ -34,9 +34,23 @@ terminal shoots, the trunk, branches, or twigs. To bypass a generator, set its
 input to **Disconnected**. Existing projects default to branches from the trunk,
 twigs from branches, and leaves on terminal shoots.
 
-Maturity controls branch emergence and scale. The wall is a vertical
+Use **Play growth** to preview branch emergence and scale, or scrub the maturity
+slider to set the plant age precisely. Saving the project or exporting geometry
+uses the current maturity. The wall is a vertical
 plane on the positive X side of the trunk. Shade is a directional growth
 parameter. This release uses straight, intersecting wood sections and leaf cards.
+
+### Studio walkthrough
+
+Select a node in the **Plant graph** to edit its inputs. Select a branch in the
+viewport or in the **Branch inspector** to pin its endpoint or prune it.
+
+![Windows studio showing a mature tree, the plant graph, and the branch inspector](docs/images/studio-overview.png)
+
+Drag the **Maturity** slider to inspect a growth stage. The viewport keeps the
+same scale so you can compare the sapling and the mature tree directly.
+
+![Windows studio showing the same tree at 48 percent maturity](docs/images/growth-timeline.png)
 
 ## Android and iOS
 
@@ -60,6 +74,7 @@ available through the CLI. It requires Node.js and uses no installed packages.
 node apps/cli/main.js --help
 node apps/cli/main.js project --height 9 --age 0.8 --wall 1.4 --shade 0.5 --pin branch-1=1,1,0 --prune branch-3 --output tree.plants.json
 node apps/cli/main.js inspect --project tree.plants.json --twigs-from trunk --leaves-from twigs
+node apps/cli/main.js timeline --project tree.plants.json --frames 12 --from 0 --to 1
 node apps/cli/main.js export --project tree.plants.json --lod 2 --output tree.obj
 ```
 
@@ -72,7 +87,7 @@ The original dependency-free Python prototype is still available as
 | --- | --- | --- |
 | Procedural authoring | Parameterized trunk, branches, twigs, and leaf cards with editable input connections | Reusable node groups, curved and merged branch junctions, roots, flowers, fruit, and species presets |
 | Viewport editing | Orbit, zoom, branch selection, pruning, and persistent endpoint pins | Transform handles, freehand branch placement and shaping, undo and redo, and reusable presets |
-| Growth | Maturity, a directional shade control, and one planar obstacle | Growth timeline and animation, multiple scene obstacles, spatial light and shade, and competition with neighboring plants |
+| Growth | Maturity timeline with playback, CLI frame sampling, directional shade, and one planar obstacle | Exportable growth animation, multiple scene obstacles, spatial light and shade, and competition with neighboring plants |
 | Runtime assets | Three mesh detail levels with geometry and foliage reduction | Impostors, transition controls, branch pivots and wind weights, animated foliage, and engine-ready asset export |
 | Materials and export | OBJ geometry split into wood and foliage groups | Bark and leaf materials, UV editing, GLB/glTF, and richer Blender and game-engine workflows |
 | Platforms and automation | Windows/Linux/macOS desktop source, Android/iOS native projects, and CLI generation tests | Packaged desktop and mobile releases, platform and device testing, and batch preset generation |

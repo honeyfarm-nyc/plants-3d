@@ -1,6 +1,18 @@
 const assert = require("node:assert/strict");
+const { mkdir, writeFile } = require("node:fs/promises");
+const path = require("node:path");
 const { app } = require("electron");
 const { openStudio, registerStudio } = require("../apps/desktop/window.cjs");
+
+const screenshots = process.argv.find(arg => arg.startsWith("--screenshots="))?.slice(14);
+
+async function capture(window, name) {
+  if (!screenshots) return;
+  await mkdir(screenshots, { recursive: true });
+  const image = await window.webContents.capturePage();
+  assert.ok(image.getSize().width > 0);
+  await writeFile(path.join(screenshots, name), image.toPNG());
+}
 
 app.whenReady().then(async () => {
   const timeout = setTimeout(() => app.exit(1), 15000);
@@ -11,6 +23,7 @@ app.whenReady().then(async () => {
       window.webContents.once("did-finish-load", resolve);
       window.webContents.once("did-fail-load", (_event, _code, detail) => reject(new Error(detail)));
     });
+    await capture(window, "studio-overview.png");
     const actual = await window.webContents.executeJavaScript(`(() => {
       const select = document.querySelector("#branch");
       const status = document.querySelector("#status");
@@ -32,11 +45,31 @@ app.whenReady().then(async () => {
       input.value = "trunk";
       input.dispatchEvent(new Event("change"));
       const rewired = [...select.options].some(option => option.value === "trunk/twig-1");
+      const slider = document.querySelector("#growth-age");
+      const play = document.querySelector("#growth-play");
+      slider.value = "25";
+      slider.dispatchEvent(new Event("input"));
+      const scrubbed = document.querySelector("#growth-value").value;
+      const reduced = select.options.length;
+      const raf = window.requestAnimationFrame;
+      const cancel = window.cancelAnimationFrame;
+      let tick;
+      window.requestAnimationFrame = callback => { tick = callback; return 1; };
+      window.cancelAnimationFrame = () => {};
+      play.click();
+      const pausedLabel = play.textContent;
+      tick(0);
+      tick(1000);
+      const played = slider.value;
+      play.click();
+      const idleLabel = play.textContent;
+      window.requestAnimationFrame = raf;
+      window.cancelAnimationFrame = cancel;
       document.querySelector("#nodes button:last-child").click();
       const lod = document.querySelector("#parameters input");
       lod.value = "2";
       lod.dispatchEvent(new Event("input"));
-      return { before, after, restored, pinned, rewired, status: status.textContent,
+      return { before, after, restored, pinned, rewired, scrubbed, reduced, pausedLabel, played, idleLabel, status: status.textContent,
         canvas: document.querySelector("canvas").width };
     })()`);
     assert.equal(actual.before, 89);
@@ -44,9 +77,33 @@ app.whenReady().then(async () => {
     assert.equal(actual.restored, 89);
     assert.equal(actual.pinned, true);
     assert.equal(actual.rewired, true);
+    assert.equal(actual.scrubbed, "25%");
+    assert.ok(actual.reduced < actual.restored);
+    assert.equal(actual.pausedLabel, "Pause");
+    assert.equal(actual.played, "45");
+    assert.equal(actual.idleLabel, "Play growth");
     assert.match(actual.status, /LOD 2$/);
     assert.ok(actual.canvas > 0);
-    console.log("Desktop smoke passed: viewport, branch selection, pin, prune, restore, graph input routing, LOD.");
+    if (screenshots) {
+      await window.webContents.executeJavaScript(`(() => {
+        document.querySelector("#nodes button").click();
+        const lod = document.querySelector("#nodes button:last-child");
+        lod.click();
+        const detail = document.querySelector("#parameters input");
+        detail.value = "0";
+        detail.dispatchEvent(new Event("input"));
+        document.querySelectorAll("#nodes button")[2].click();
+        const source = document.querySelector("#node-input");
+        source.value = "branches";
+        source.dispatchEvent(new Event("change"));
+        document.querySelector("#nodes button").click();
+        const age = document.querySelector("#growth-age");
+        age.value = "48";
+        age.dispatchEvent(new Event("input"));
+      })()`);
+      await capture(window, "growth-timeline.png");
+    }
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, and growth playback.");
     app.exit(0);
   } catch (error) {
     console.error(error);

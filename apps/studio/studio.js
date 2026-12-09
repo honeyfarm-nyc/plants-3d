@@ -23,6 +23,11 @@ let pitch = 0.18;
 let zoom = 1;
 let pickSegments = [];
 let down;
+let playbackFrame = null;
+let listedSegments = [];
+const growthSlider = element("growth-age");
+const growthButton = element("growth-play");
+const growthDuration = 5000;
 
 function status(message) {
   element("status").textContent = message;
@@ -31,13 +36,21 @@ function status(message) {
 function refresh() {
   tree = grow(state);
   if (!tree.segments.some(item => item.id === selection)) selection = "trunk";
-  element("branch").replaceChildren(...tree.segments.map(item => new Option(item.id, item.id)));
+  const ids = tree.segments.map(item => item.id);
+  if (ids.length !== listedSegments.length || ids.some((id, i) => id !== listedSegments[i])) {
+    element("branch").replaceChildren(...ids.map(id => new Option(id, id)));
+    listedSegments = ids;
+  }
   element("branch").value = selection;
   syncSelection();
   for (const [node, sources] of Object.entries(connections)) {
     element("source-" + node).textContent = sources[state.graph[node]];
   }
-  status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · LOD " + state.lod);
+  const maturity = Math.round(state.age * 100);
+  growthSlider.value = maturity;
+  growthSlider.setAttribute("aria-valuetext", maturity + "% mature");
+  element("growth-value").value = maturity + "%";
+  if (!playing()) status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · LOD " + state.lod);
 }
 
 function syncSelection() {
@@ -73,6 +86,7 @@ function showStage(index) {
     label.textContent = key === "twigs" ? "Twigs per input" : key === "leaves" ? "Leaves per input" : spec.label;
     const input = document.createElement("input");
     input.type = "number";
+    if (key === "age") input.id = "maturity-parameter";
     input.min = spec.min;
     input.max = spec.max;
     input.step = spec.step;
@@ -81,6 +95,7 @@ function showStage(index) {
     input.addEventListener("input", () => {
       if (input.value === "" && key !== "wall") return;
       try {
+        if (key === "age") stopGrowth();
         setProject({ ...state, [key]: input.value === "" ? null : input.valueAsNumber });
         input.setCustomValidity("");
       } catch (error) {
@@ -110,6 +125,51 @@ function showStage(index) {
   element("parameters").replaceChildren(...controls);
 }
 
+function playing() {
+  return playbackFrame !== null;
+}
+
+function stopGrowth() {
+  if (!playing()) return;
+  cancelAnimationFrame(playbackFrame);
+  playbackFrame = null;
+  growthButton.textContent = "Play growth";
+  refresh();
+}
+
+function setAge(age) {
+  setProject({ ...state, age });
+  const input = element("maturity-parameter");
+  if (input) input.value = age;
+}
+
+growthSlider.oninput = () => {
+  const age = growthSlider.valueAsNumber / 100;
+  stopGrowth();
+  setAge(age);
+};
+growthButton.onclick = () => {
+  if (playing()) {
+    stopGrowth();
+    return;
+  }
+  const initial = state.age >= 1 ? 0 : state.age;
+  let started;
+  const tick = now => {
+    started ??= now;
+    const elapsed = (now - started) / growthDuration;
+    const age = Math.min(1, Math.max(initial, Math.floor((initial + elapsed) * 100) / 100));
+    if (age !== state.age) setAge(age);
+    if (age === 1) stopGrowth();
+    else playbackFrame = requestAnimationFrame(tick);
+  };
+  growthButton.textContent = "Pause";
+  playbackFrame = requestAnimationFrame(tick);
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopGrowth();
+});
+
 function draw() {
   if (!tree) return;
   const width = canvas.clientWidth;
@@ -118,7 +178,7 @@ function draw() {
   canvas.width = Math.round(width * pixelRatio);
   canvas.height = Math.round(height * pixelRatio);
   graphics.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  const trunkHeight = tree.segments[0].end[1];
+  const trunkHeight = state.height;
   const pixels = Math.min(width, height) / (trunkHeight * 1.35) * zoom;
   const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
   const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
@@ -257,6 +317,7 @@ element("file").onchange = async event => {
   const file = event.target.files[0];
   if (!file) return;
   try {
+    stopGrowth();
     setProject(JSON.parse(await file.text()));
     showStage(stage);
   } catch (error) {

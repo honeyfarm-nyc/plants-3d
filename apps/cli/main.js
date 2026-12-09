@@ -7,9 +7,11 @@ const help = `Plants 3D CLI
 
   node apps/cli/main.js project [--project FILE] [options] [--output FILE]
   node apps/cli/main.js inspect [--project FILE] [options] [--output FILE]
+  node apps/cli/main.js timeline [--project FILE] [--frames N] [--from N] [--to N] [--output FILE]
   node apps/cli/main.js export [--project FILE] [options] --output FILE
 
   project writes editable project JSON; inspect writes the hierarchy and mesh counts.
+  timeline samples maturity between --from and --to (defaults: 12 frames, 0 to 1).
   export writes a Y-up Wavefront OBJ. Omit --output to write to stdout.
 
   --seed N --height N --age N --branches N --spread N --twigs N
@@ -26,7 +28,7 @@ async function run() {
     return;
   }
   const command = argv.shift();
-  if (!["project", "inspect", "export"].includes(command)) throw new Error("Unknown command " + command);
+  if (!["project", "inspect", "timeline", "export"].includes(command)) throw new Error("Unknown command " + command);
   const flags = Object.fromEntries(Object.keys(fields).map(key => [
     key === "leafSize" ? "leaf-size" : key, { type: "string" }
   ]));
@@ -35,12 +37,18 @@ async function run() {
     ...flags,
     project: { type: "string" },
     output: { type: "string" },
+    frames: { type: "string" },
+    from: { type: "string" },
+    to: { type: "string" },
     prune: { type: "string", multiple: true },
     restore: { type: "string", multiple: true },
     "restore-all": { type: "boolean" },
     pin: { type: "string", multiple: true },
     unpin: { type: "string", multiple: true }
   } });
+  if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
+    throw new Error("--frames, --from, and --to are timeline options");
+  }
   const data = project(values.project ? JSON.parse(await readFile(values.project, "utf8")) : {});
   for (const key of Object.keys(fields)) {
     const flag = key === "leafSize" ? "leaf-size" : key;
@@ -74,6 +82,24 @@ async function run() {
     const geometry = mesh(state);
     result = json({ project: state, segments: tree.segments, leaves: tree.leaves.length,
       mesh: { vertices: geometry.vertices.length, faces: geometry.wood.length + geometry.foliage.length } });
+  } else if (command === "timeline") {
+    const frames = Number(values.frames ?? 12);
+    const from = Number(values.from ?? 0);
+    const to = Number(values.to ?? 1);
+    if (!Number.isInteger(frames) || frames < 2 || frames > 120) {
+      throw new Error("--frames must be an integer between 2 and 120");
+    }
+    if (values.from?.trim() === "" || values.to?.trim() === "" ||
+        !(0 <= from && from <= to && to <= 1)) {
+      throw new Error("Timeline maturity must satisfy 0 <= from <= to <= 1");
+    }
+    const samples = Array.from({ length: frames }, (_, frame) => {
+      const age = frame === frames - 1 ? to : from + (to - from) * frame / (frames - 1);
+      const tree = grow({ ...state, age });
+      return { frame, age, trunkHeight: tree.segments[0].end[1],
+        segments: tree.segments.length, leaves: tree.leaves.length };
+    });
+    result = json({ project: state, frames: samples });
   } else {
     result = command === "export" ? obj(state) : json(state);
   }

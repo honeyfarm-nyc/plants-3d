@@ -59,3 +59,20 @@ test("CLI rewires graph inputs and validates connection types", () => {
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /Invalid graph connection for twigs/);
 });
+
+test("CLI samples the same growth model from sapling to maturity", () => {
+  const result = run("timeline", "--frames", "3", "--from", "0", "--to", "1", "--height", "8",
+    "--branches", "4", "--twigs-from", "none", "--prune", "branch-1");
+  assert.equal(result.status, 0, result.stderr);
+  const { frames } = JSON.parse(result.stdout);
+  assert.deepEqual(frames.map(({ age, trunkHeight, segments }) => [age, trunkHeight, segments]),
+    [[0, 2, 1], [0.5, 5, 2], [1, 8, 4]]);
+  for (const frame of frames) {
+    const inspected = run("inspect", "--age", String(frame.age), "--height", "8", "--branches", "4",
+      "--twigs-from", "none", "--prune", "branch-1");
+    assert.equal(inspected.status, 0, inspected.stderr);
+    assert.equal(JSON.parse(inspected.stdout).leaves, frame.leaves);
+  }
+  for (const args of [["timeline", "--frames", "1"], ["timeline", "--from", "0.8", "--to", "0.2"],
+    ["timeline", "--to", ""], ["inspect", "--frames", "3"]]) assert.equal(run(...args).status, 1);
+});
