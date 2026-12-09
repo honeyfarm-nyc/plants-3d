@@ -1,0 +1,59 @@
+export const fields = {
+  seed: { label: "Seed", min: -2147483648, max: 2147483647, value: 42, step: 1 },
+  height: { label: "Height (m)", min: 0.05, max: 150, value: 8, step: 0.05 },
+  age: { label: "Maturity", min: 0, max: 1, value: 1, step: 0.01 },
+  branches: { label: "Branch count", min: 0, max: 200, value: 22, step: 1 },
+  spread: { label: "Crown spread", min: 0.1, max: 3, value: 1, step: 0.1 },
+  twigs: { label: "Twigs per branch", min: 0, max: 3, value: 3, step: 1 },
+  leaves: { label: "Leaves per tip", min: 0, max: 16, value: 9, step: 1 },
+  leafSize: { label: "Leaf length (m)", min: 0.01, max: 2, value: 0.24, step: 0.01 },
+  wall: { label: "Wall at +X (m)", min: 0, max: 150, value: null, step: 0.05 },
+  shade: { label: "Shade on +X", min: 0, max: 1, value: 0, step: 0.05 },
+  lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 }
+};
+
+export const stages = [
+  { name: "Trunk", fields: ["seed", "height", "age"] },
+  { name: "Branches", fields: ["branches", "spread", "wall", "shade"] },
+  { name: "Twigs", fields: ["twigs"] },
+  { name: "Leaves", fields: ["leaves", "leafSize"] },
+  { name: "Output", fields: ["lod"] }
+];
+
+export const segmentId = /^(?:branch-[1-9][0-9]{0,2})(?:\/twig-[1-3])?$/;
+
+export function project(data = {}) {
+  if (!record(data)) throw new Error("Expected a Plants 3D project object");
+  if (Object.hasOwn(data, "version") && data.version !== 1) throw new Error("Unsupported project version");
+  const result = { version: 1 };
+  for (const [key, spec] of Object.entries(fields)) {
+    const value = Object.hasOwn(data, key) ? data[key] : spec.value;
+    if (key === "wall" && value === null) {
+      result[key] = null;
+      continue;
+    }
+    if (!Number.isFinite(value) || value < spec.min || value > spec.max ||
+        (spec.step === 1 && !Number.isInteger(value))) {
+      throw new Error(spec.label + " must be between " + spec.min + " and " + spec.max);
+    }
+    result[key] = value;
+  }
+  const pruned = data.pruned ?? [];
+  if (!Array.isArray(pruned) || !pruned.every(id => typeof id === "string" && segmentId.test(id))) {
+    throw new Error("Invalid pruned branch IDs");
+  }
+  result.pruned = [...new Set(pruned)];
+  const pinned = data.pinned ?? {};
+  if (!record(pinned)) throw new Error("Invalid pinned branches");
+  result.pinned = Object.fromEntries(Object.entries(pinned).map(([id, vector]) => {
+    if (!segmentId.test(id) || !Array.isArray(vector) || vector.length !== 3 ||
+        !vector.every(n => Number.isFinite(n) && Math.abs(n) <= 300) ||
+        Math.hypot(...vector) < 0.000001) throw new Error("Invalid pin for " + id);
+    return [id, [...vector]];
+  }));
+  return result;
+}
+
+function record(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}

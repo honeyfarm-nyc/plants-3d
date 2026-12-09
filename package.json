@@ -1,0 +1,24 @@
+{
+  "name": "plants-3d",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "apps/desktop/main.cjs",
+  "scripts": {
+    "test": "node --test",
+    "plants": "node apps/cli/main.js",
+    "desktop": "electron .",
+    "build": "node scripts/build.js"
+  },
+  "devDependencies": {
+    "electron": "^42.0.0",
+    "@capacitor/cli": "^8.0.0",
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/ios": "^8.0.0"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/share": "^8.0.0"
+  }
+}
