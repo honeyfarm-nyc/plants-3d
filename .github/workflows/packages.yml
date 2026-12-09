@@ -28,6 +28,7 @@ jobs:
       - if: runner.os == 'Linux'
         name: Configure Electron sandbox helpers for tests
         run: |
+          node -p "require('electron')"
           source_helper=node_modules/electron/dist/chrome-sandbox
           package_helper='release/Plants 3D Studio-linux-x64/chrome-sandbox'
           sudo chown root:root "$source_helper" "$package_helper"
