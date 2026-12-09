@@ -9,8 +9,10 @@ import { test } from "node:test";
 
 const cli = fileURLToPath(new URL("../apps/cli/main.js", import.meta.url));
 
-function client(cwd) {
-  const child = spawn(process.execPath, [cli, "mcp", "--backend", "js"], { cwd, stdio: ["pipe", "pipe", "inherit"] });
+function client(cwd, backend = "js") {
+  const child = spawn(process.execPath, [cli, "mcp", "--backend", backend], {
+    cwd, env: { ...process.env, PLANTS3D_ENGINE: "none" }, stdio: ["pipe", "pipe", "inherit"]
+  });
   const waiting = new Map();
   createInterface({ input: child.stdout }).on("line", line => {
     const message = JSON.parse(line);
@@ -76,6 +78,21 @@ test("MCP server initialises, lists tools, and runs each tool", async () => {
   } finally {
     await mcp.close();
     rmSync(folder, { recursive: true });
+  }
+});
+
+test("MCP previews report both warnings when CUDA falls back to JavaScript", async () => {
+  const mcp = client(tmpdir(), "cuda");
+  try {
+    await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    const { result } = await mcp.request("tools/call", { name: "render_preview", arguments: {
+      project: { branches: 5, gravity: 0.5 }, views: ["front"], size: 96 } });
+    const preview = json(result);
+    assert.equal(preview.backend, "js");
+    assert.ok(preview.warnings.some(warning => /CUDA.*gravity/.test(warning)));
+    assert.ok(preview.warnings.some(warning => /Rust engine not built/.test(warning)));
+  } finally {
+    await mcp.close();
   }
 });
 

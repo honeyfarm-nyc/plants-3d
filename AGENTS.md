@@ -35,6 +35,8 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 ## Engine and compatibility
 
 - Put plant algorithms in `engine/` (Rust). Until #31 phase 3 removes it, mirror every change in `src/tree.js` and keep `tests/rust-engine.test.js` parity passing; `src/python/` only needs changes that CUDA generation depends on. Keep the engine independent of UI APIs; the CLI and desktop use its newline-delimited JSON protocol.
+- For new generation settings, either implement and test them in the CuPy worker or update `cudaUnsupportedFields` in `src/generation.js` and its fallback tests. The CLI and desktop use this check to keep unsupported projects on CPU.
+- Regenerate preset thumbnails with `npm run thumbnails` when engine changes alter their rendered appearance.
 - Build with `npm run build:engine` (native) and `npm run build:engine:wasm` (needs `rustup target add wasm32-unknown-unknown`). Run `cargo test --manifest-path engine/Cargo.toml` for engine changes.
 - Keep rendering and input handling in Studio. Keep Python process lifecycle, host configuration, and IPC outside the renderer.
 - Use `project()` to validate and normalize project data at the boundary. Saved `.plants.json` projects currently use schema version 1. Default optional fields so older projects still load. Plan a migration and test it before introducing an incompatible format change.

@@ -30,8 +30,9 @@ export function createEngine(backend) {
         if (cudaUnsupportedFields(state).length) {
           cpu ??= createEngine("cpu");
           const result = await cpu.generate(state, ages, includeMesh, summary);
-          const warning = cudaFallbackWarning(state, result.backend);
-          if (!warnings.includes(warning)) warnings.push(warning);
+          for (const warning of [cudaFallbackWarning(state, result.backend), ...cpu.warnings]) {
+            if (!warnings.includes(warning)) warnings.push(warning);
+          }
           return result;
         }
         worker ??= pythonWorker(fileURLToPath(new URL("../../src/python/worker.py", import.meta.url)));
