@@ -24,6 +24,9 @@ export const parityInputs = [
   { branches: 8, twigDepth: 2, gravity: 0.7, spineNodes: 3, gnarl: 0.1, bends: { "branch-2": [0.1, 0, 0] } },
   { branches: 8, gravity: -0.5, phototropism: 0.8, lightAzimuth: 135, lightElevation: 30, wall: 2,
     pinned: { "branch-1": [1, 0, 0] } },
+  { branches: 6, twigs: 2, leaves: 8, season: "autumn" },
+  { branches: 6, twigs: 2, leaves: 8, season: "spring", lod: 1 },
+  { branches: 6, leaves: 8, season: "winter" },
   { phototropism: 1, lightElevation: 0, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } }
 ];
 

@@ -321,6 +321,7 @@ pub fn grow(p: &Project) -> Tree {
         }
     }
 
+    let season = p.season.as_ref().and_then(|name| p.seasons.get(name));
     let parents: HashSet<String> = g.segments.iter().filter_map(|s| s.parent.clone()).collect();
     let obstacles = g.obstacles.clone();
     let mut leaves = Vec::new();
@@ -330,9 +331,18 @@ pub fn grow(p: &Project) -> Tree {
         if p.graph.leaves != source && !(p.graph.leaves == "tips" && is_tip) {
             continue;
         }
-        let length = p.leaf_size.min(hypot(subtract(item.end, item.start)) * 0.65);
+        let mut length = p.leaf_size.min(hypot(subtract(item.end, item.start)) * 0.65);
+        if let Some(profile) = season {
+            length *= profile.leaf_scale;
+        }
         let mut i = 0u32;
         while i < p.leaves {
+            if let Some(profile) = season {
+                if profile.coverage < 1.0 && random(p.seed, &format!("{}/leaf-{}", item.id, i), "season") >= profile.coverage {
+                    i += 1 << p.lod;
+                    continue;
+                }
+            }
             let center = centerline(item, (i + 1) as f64 / (p.leaves + 1) as f64);
             let angle = i as f64 * GOLDEN_ANGLE + random(p.seed, &item.id, "leaf") * 2.0 * PI;
             let (x, z) = (angle.cos() * length, angle.sin() * length);

@@ -1,6 +1,7 @@
 import { project } from "./project.js";
 import { mesh } from "./tree.js";
 import { materialTextures, png } from "./textures.js";
+import { foliageColor, foliageTints } from "./season.js";
 
 const align = size => Math.ceil(size / 4) * 4;
 const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -53,6 +54,11 @@ export function glb(input, { animation = "none", meshAtAge } = {}) {
     NORMAL: accessor(normals.flat(), 3, 5126, { target: 34962 }),
     TEXCOORD_0: accessor(uv.flat(), 2, 5126, { target: 34962 })
   };
+  // Seasonal palettes (e.g. autumn) colour each leaf through COLOR_0; wood vertices stay white.
+  const tints = foliageTints(state, geometry);
+  if (tints) {
+    attributes.COLOR_0 = accessor(Array.from(tints, linear), 3, 5126, { target: 34962 });
+  }
   const pivots = [];
   const weights = [];
   for (const part of parts) {
@@ -64,7 +70,7 @@ export function glb(input, { animation = "none", meshAtAge } = {}) {
   attributes._BRANCH_PIVOT = accessor(pivots, 3, 5126, { target: 34962 });
   attributes._WIND_WEIGHT = accessor(weights, 1, 5126, { target: 34962 });
 
-  const materials = [state.barkColor, state.leafColor].map((color, index) => ({
+  const materials = [state.barkColor, tints ? "#ffffff" : foliageColor(state)].map((color, index) => ({
     name: index ? "Foliage" : "Bark",
     doubleSided: Boolean(index),
     pbrMetallicRoughness: { baseColorFactor: rgb(color), metallicFactor: 0, roughnessFactor: index ? 0.72 : 0.92 }

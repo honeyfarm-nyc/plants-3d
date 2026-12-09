@@ -2,14 +2,14 @@
 // It uses the same orthographic camera as the CPU overlay in studio.js, so picking and handles line up.
 import { materialTextures } from "./core/textures.js";
 
-const stride = 8; // position (3), normal (3), uv (2)
+const stride = 11; // position (3), normal (3), uv (2), colour (3)
 
-function pack(geometry) {
+function pack(geometry, tints) {
   const { vertices, normals, uv } = geometry;
   const data = new Float32Array(vertices.length * stride);
   let radius = 0, low = Infinity, high = -Infinity;
   vertices.forEach(([x, y, z], i) => {
-    data.set([x, y, z, ...normals[i], ...uv[i]], i * stride);
+    data.set([x, y, z, ...normals[i], ...uv[i], ...(tints ? tints.subarray(i * 3, i * 3 + 3) : [1, 1, 1])], i * stride);
     radius = Math.max(radius, Math.hypot(x, z));
     low = Math.min(low, y);
     high = Math.max(high, y);
@@ -51,9 +51,9 @@ struct Uniforms { view: vec4f, frame: vec4f, material: vec4f, color: vec4f };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var surfaceSampler: sampler;
 @group(0) @binding(2) var surface: texture_2d<f32>;
-struct Varyings { @builtin(position) position: vec4f, @location(0) normal: vec3f, @location(1) uv: vec2f };
+struct Varyings { @builtin(position) position: vec4f, @location(0) normal: vec3f, @location(1) uv: vec2f, @location(2) tint: vec3f };
 
-@vertex fn vertexMain(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f) -> Varyings {
+@vertex fn vertexMain(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) tint: vec3f) -> Varyings {
   let rotated = p.z * u.view.x + p.x * u.view.y;
   let up = p.y - u.frame.x;
   let sx = (p.x * u.view.x - p.z * u.view.y) * u.frame.y;
@@ -63,6 +63,7 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) normal: vec3f
   out.position = vec4f(sx * u.frame.z, sy * u.frame.w, 0.5 - 0.5 * depth * u.material.x, 1.0);
   out.normal = n;
   out.uv = uv;
+  out.tint = tint;
   return out;
 }
 
@@ -70,7 +71,7 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) normal: vec3f
   let texel = textureSample(surface, surfaceSampler, v.uv);
   if (u.material.y > 0.5 && texel.a < u.material.z) { discard; }
   let shade = 0.68 + 0.32 * abs(dot(normalize(v.normal), vec3f(0.4, 0.8, 0.44)));
-  var rgb = u.color.rgb * shade;
+  var rgb = u.color.rgb * v.tint * shade;
   if (u.material.y > 0.5) { rgb = rgb * texel.rgb; }
   return vec4f(rgb, 1.0);
 }`;
@@ -94,7 +95,8 @@ async function webgpu(canvas, onLost) {
     vertex: { module, entryPoint: "vertexMain", buffers: [{ arrayStride: stride * 4, attributes: [
       { shaderLocation: 0, offset: 0, format: "float32x3" },
       { shaderLocation: 1, offset: 12, format: "float32x3" },
-      { shaderLocation: 2, offset: 24, format: "float32x2" }
+      { shaderLocation: 2, offset: 24, format: "float32x2" },
+      { shaderLocation: 3, offset: 32, format: "float32x3" }
     ] }] },
     fragment: { module, entryPoint: "fragmentMain", targets: [{ format }] },
     primitive: { topology: "triangle-list", cullMode: "none" },
@@ -128,8 +130,8 @@ async function webgpu(canvas, onLost) {
 
   return {
     kind: "WebGPU",
-    setMesh(geometry) {
-      const packed = pack(geometry);
+    setMesh(geometry, tints) {
+      const packed = pack(geometry, tints);
       for (const buffer of [mesh?.vertex, mesh?.wood, mesh?.foliage]) buffer?.destroy();
       mesh = { bounds: packed.bounds, counts: [packed.wood.length, packed.foliage.length],
         vertex: upload(packed.data, GPUBufferUsage.VERTEX),
@@ -174,9 +176,11 @@ const vertexSource = `#version 300 es
 layout(location = 0) in vec3 p;
 layout(location = 1) in vec3 n;
 layout(location = 2) in vec2 uv;
+layout(location = 3) in vec3 tint;
 uniform vec4 view, frame, material, color;
 out vec3 vNormal;
 out vec2 vUv;
+out vec3 vTint;
 void main() {
   float rotated = p.z * view.x + p.x * view.y;
   float up = p.y - frame.x;
@@ -186,6 +190,7 @@ void main() {
   gl_Position = vec4(sx * frame.z, sy * frame.w, -depth * material.x, 1.0);
   vNormal = n;
   vUv = uv;
+  vTint = tint;
 }`;
 
 const fragmentSource = `#version 300 es
@@ -194,12 +199,13 @@ uniform vec4 material, color;
 uniform sampler2D surface;
 in vec3 vNormal;
 in vec2 vUv;
+in vec3 vTint;
 out vec4 outColor;
 void main() {
   vec4 texel = texture(surface, vUv);
   if (material.y > 0.5 && texel.a < material.z) discard;
   float shade = 0.68 + 0.32 * abs(dot(normalize(vNormal), vec3(0.4, 0.8, 0.44)));
-  vec3 rgb = color.rgb * shade;
+  vec3 rgb = color.rgb * vTint * shade;
   if (material.y > 0.5) rgb *= texel.rgb;
   outColor = vec4(rgb, 1.0);
 }`;
@@ -238,7 +244,7 @@ function webgl2(canvas, onLost) {
   const indexBuffers = [gl.createBuffer(), gl.createBuffer()];
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
-  [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([index, components, offset]) => {
+  [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32]].forEach(([index, components, offset]) => {
     gl.enableVertexAttribArray(index);
     gl.vertexAttribPointer(index, components, gl.FLOAT, false, stride * 4, offset);
   });
@@ -247,8 +253,8 @@ function webgl2(canvas, onLost) {
 
   return {
     kind: "WebGL2",
-    setMesh(geometry) {
-      const packed = pack(geometry);
+    setMesh(geometry, tints) {
+      const packed = pack(geometry, tints);
       gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, packed.data, gl.STATIC_DRAW);
       [packed.wood, packed.foliage].forEach((indices, i) => {
