@@ -1,0 +1,11 @@
+{
+  "name": "game-birch",
+  "preset": "silver-birch",
+  "project": { "seed": 21, "textures": "procedural" },
+  "outputs": [
+    { "path": "out/game-birch.glb", "animation": "wind" },
+    { "path": "out/game-birch-far.glb", "lod": 2 }
+  ],
+  "budget": { "maxTriangles": 12000 },
+  "preview": { "path": "out/game-birch.png", "views": ["front", "side", "top"], "size": 256 }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "birch",
+  "preset": "silver-birch",
+  "project": { "seed": 7 },
+  "outputs": [{ "path": "out/birch.glb" }]
+}

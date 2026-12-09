@@ -1,0 +1,5 @@
+{
+  "name": "check-shape",
+  "project": { "height": 6, "branches": 24, "curvature": 0.3, "spread": 1.4 },
+  "preview": { "path": "out/check-shape.png", "views": ["front", "iso"], "size": 384 }
+}

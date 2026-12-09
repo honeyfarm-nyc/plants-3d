@@ -1,0 +1,7 @@
+{
+  "name": "forest-tree",
+  "project": { "height": 9, "branches": 18, "spread": 1.1, "textures": "procedural" },
+  "outputs": [{ "path": "out/forest/tree.glb" }],
+  "budget": { "maxTriangles": 15000 },
+  "variants": { "count": 10, "seed": "random" }
+}

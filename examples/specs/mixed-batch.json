@@ -1,0 +1,20 @@
+{
+  "jobs": [
+    {
+      "name": "shrub",
+      "project": { "height": 1.2, "branches": 14, "spread": 1.6, "twigs": 3, "leaves": 12, "leafSize": 0.06 },
+      "outputs": [{ "path": "out/batch/shrub.obj" }]
+    },
+    {
+      "name": "sapling",
+      "preset": "silver-birch",
+      "project": { "age": 0.3 },
+      "outputs": [{ "path": "out/batch/sapling.glb", "animation": "growth" }]
+    },
+    {
+      "name": "espalier",
+      "project": { "height": 4, "wall": 0.4, "shade": 0.6 },
+      "outputs": [{ "path": "out/batch/espalier.glb" }]
+    }
+  ]
+}

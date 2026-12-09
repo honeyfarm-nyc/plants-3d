@@ -99,7 +99,9 @@ an iOS Simulator app. Store releases and signed device packages are planned.
 
 ## Command line
 
-The CLI is designed to be called by AI agents as well as people:
+The CLI is designed to be called by AI agents as well as people. Agents should
+start with [llms.txt](llms.txt), the [agent guide](docs/agents-guide.md), and the
+[example specs](examples/specs).
 
 - `node apps/cli/main.js describe` prints every parameter with its flag, range,
   default, and units, plus presets, enum values, error codes, and exit codes.
