@@ -44,6 +44,7 @@ node --test tests/core.test.js tests/authoring.test.js tests/export.test.js test
 ## Git and publishing
 
 - Before editing, check the branch, checkout path, and working-tree status. Keep unrelated changes out of the commit. Use an isolated worktree if existing work conflicts with the task.
+- Create new feature branches from the latest `develop`. Use `origin/develop` if the local `develop` contains unpublished work.
 - Name new task branches `<agent-name>/<task-slug>`. Use your own lowercase agent name as the prefix. For example, Codex uses `codex/add-stem-generator`, Claude uses `claude/add-stem-generator`, Grok uses `grok/add-stem-generator`, and Genesys uses `genesys/add-stem-generator`. Follow an explicit branch name from the owner when one is provided.
 - Make small, scoped commits after local verification. Keep the repository's Git author configuration and use its saved Codex approvals when applicable.
 - Keep generated builds, downloaded dependencies, simulator output, and temporary exports out of Git. Commit README screenshots when they are requested documentation assets.
