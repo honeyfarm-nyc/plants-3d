@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { pythonWorker, rustEnginePath, rustWorker } from "../desktop/engine-worker.cjs";
 import { loadWasmEngine } from "../../src/engine-wasm.js";
 import { PlantsError } from "../../src/errors.js";
-import { cudaFallbackWarning, javascriptGenerate } from "../../src/generation.js";
+import { cudaFallbackWarning, cudaUnsupportedFields, javascriptGenerate } from "../../src/generation.js";
 
 export const backends = ["rust", "js", "cpu", "auto", "cuda"];
 
@@ -27,7 +27,7 @@ export function createEngine(backend) {
       warnings,
       close() { worker?.close(); cpu?.close(); },
       async generate(state, ages, includeMesh = false, summary = false) {
-        if (state.gravity || state.phototropism) {
+        if (cudaUnsupportedFields(state).length) {
           cpu ??= createEngine("cpu");
           const result = await cpu.generate(state, ages, includeMesh, summary);
           const warning = cudaFallbackWarning(state, result.backend);

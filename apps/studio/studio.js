@@ -7,6 +7,7 @@ import { sceneControls } from "./scene-controls.js";
 import { textureModes } from "./core/textures.js";
 import { createViewport } from "./viewport.js";
 import { loadWasmEngine } from "./core/engine-wasm.js";
+import { foliageColor, foliageTints, seasonNames } from "./core/season.js";
 
 const element = id => document.getElementById(id);
 const canvas = element("view");
@@ -15,6 +16,7 @@ const backdrop = element("view-back").getContext("2d");
 let gpu = null;
 let wasmEngine = null;
 let uploaded = null;
+let uploadedTints = "";
 let lastBackend = "";
 let lastWarning;
 const preferredRenderer = new URLSearchParams(location.search).get("renderer") ?? undefined;
@@ -195,6 +197,19 @@ function showStage(index) {
     button.setAttribute("aria-pressed", i === index);
   });
   const controls = node.fields.map(key => {
+    if (key === "season") {
+      const label = document.createElement("label");
+      label.className = "field";
+      label.textContent = "Season";
+      const select = document.createElement("select");
+      select.id = "season";
+      select.replaceChildren(new Option("None (plain foliage)", ""),
+        ...seasonNames.map(name => new Option(name[0].toUpperCase() + name.slice(1), name)));
+      select.value = state.season ?? "";
+      select.onchange = () => setProject({ ...state, season: select.value || null });
+      label.append(select);
+      return label;
+    }
     if (key === "textures") {
       const label = document.createElement("label");
       label.className = "field";
@@ -354,12 +369,15 @@ function draw() {
       graphics.stroke();
     }
   }
-  const colors = [state.barkColor, state.leafColor].map(color =>
+  const tints = foliageTints(state, geometry);
+  const colors = [state.barkColor, tints ? "#ffffff" : foliageColor(state)].map(color =>
     [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
   if (gpu) {
-    if (uploaded !== geometry) {
-      gpu.setMesh(geometry);
+    const key = tints ? state.season + ":" + state.seed + ":" + state.seasons[state.season].leafColors.join() : "";
+    if (uploaded !== geometry || uploadedTints !== key) {
+      gpu.setMesh(geometry, tints);
       uploaded = geometry;
+      uploadedTints = key;
     }
     gpu.render({ width, height, cosY, sinY, cosP, sinP, centerUp: trunkHeight * 0.47, pixels,
       colors: colors.map(rgb => rgb.map(value => value / 255)), textured: state.textures !== "none" });
@@ -375,7 +393,8 @@ function draw() {
       const normal = geometry.normals[face[0] - 1];
       const shade = 0.68 + 0.32 * Math.abs(normal[0] * 0.4 + normal[1] * 0.8 + normal[2] * 0.44);
       const depth = points.reduce((sum, point) => sum + point[2], 0) / points.length;
-      faces.push({ points, depth, fill: "rgb(" + colors[group].map(value => Math.round(value * shade)).join(",") + ")" });
+      const tint = tints ? tints.subarray((face[0] - 1) * 3, face[0] * 3) : [1, 1, 1];
+      faces.push({ points, depth, fill: "rgb(" + colors[group].map((value, c) => Math.round(value * shade * tint[c])).join(",") + ")" });
     }
   }
   faces.sort((a, b) => a.depth - b.depth);

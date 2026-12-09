@@ -41,7 +41,16 @@ attached to the same segment ID when the plant regenerates. Use **Clear shape**
 Set **Spine nodes** on the Branches node to give every branch, twig, and the trunk
 several control nodes instead of one curve. **Gnarl** offsets those nodes
 randomly, and in **Shape handles** mode each node has a diamond handle you can
-drag. Set **Gravity** on the Branches node to droop branches and twigs (positive,
+drag. Choose a **Season** on the Leaves node. Deciduous presets show small, fresh
+leaves in spring, full foliage in summer, a mixed autumn palette with about half
+the leaves dropped, and bare branches in winter. Evergreen presets keep their
+foliage and shift colour slightly. Structure, seed, and branch edits never change.
+The project saves the season and its seasonal table (`seasons`, copied from the
+preset), so previews and exports reproduce exactly. Choose **None** to return to the
+plain leaf colour. Autumn palettes export as GLB vertex colours (`COLOR_0`). OBJ
+exports carry no colours. On the CLI, use `--season spring|summer|autumn|winter|none`.
+
+Set **Gravity** on the Branches node to droop branches and twigs (positive,
 weeping) or lift them (negative, upright); deeper twigs respond more. **Light
 seeking** turns branches, and slightly the trunk, toward the light set by **Light
 azimuth** and **Light elevation**. Pins still fix a segment's tip exactly.
@@ -194,7 +203,7 @@ The desktop **Generation processor** selector and the CLI `--backend` flag suppo
 `cpu`, `auto`, and `cuda`. CPU and automatic mode prefer the native Rust engine.
 The CLI can fall back to Rust WebAssembly, and both can use JavaScript when the
 native engine is unavailable. Select CUDA explicitly to use an NVIDIA GPU.
-Projects with gravity or phototropism fall back to CPU and show a warning.
+Projects with gravity, phototropism, or a season selected fall back to CPU and show a warning.
 For compatible projects, explicit CUDA mode reports an error if CUDA cannot run.
 
 CUDA still runs through the Python worker and CuPy; moving it to Rust (CubeCL, with

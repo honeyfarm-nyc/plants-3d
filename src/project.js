@@ -1,6 +1,7 @@
 import { validateVolumes } from "./environment.js";
 import { textureModes } from "./textures.js";
 import { invalid, PlantsError } from "./errors.js";
+import { deciduousSeasons, seasonNames, validateSeasons } from "./season.js";
 
 export const materials = {
   barkColor: { label: "Bark color", value: "#88674b" },
@@ -43,7 +44,7 @@ export const stages = [
   { name: "Trunk", fields: ["seed", "height", "age"] },
   { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
-  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize"] },
+  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "season"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
@@ -95,6 +96,14 @@ export function project(data = {}) {
   result.bends = editVectors(Object.hasOwn(data, "bends") ? data.bends : {}, true);
   result.spines = spineNodes(Object.hasOwn(data, "spines") ? data.spines : {});
   if (data.species !== undefined && data.species !== null) result.species = speciesInfo(data.species);
+  // Season is optional: without one the project keeps its plain leaf colour and full foliage.
+  const season = data.season ?? null;
+  if (season !== null && !seasonNames.includes(season)) throw invalid("season", "Unknown season " + season, seasonNames);
+  if (data.seasons !== undefined && data.seasons !== null) result.seasons = validateSeasons(data.seasons);
+  if (season !== null) {
+    result.season = season;
+    result.seasons ??= deciduousSeasons(result.leafColor);
+  }
   return result;
 }
 

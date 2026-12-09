@@ -1,7 +1,11 @@
 import { grow, mesh } from "./tree.js";
 
+export function cudaUnsupportedFields(project) {
+  return ["gravity", "phototropism", "season"].filter(field => project[field]);
+}
+
 export function cudaFallbackWarning(project, backend) {
-  const unsupported = ["gravity", "phototropism"].filter(field => project[field]);
+  const unsupported = cudaUnsupportedFields(project);
   return unsupported.length
     ? "CUDA does not support " + unsupported.join(" or ") + ". Used " + backend.toUpperCase() + " on CPU."
     : undefined;

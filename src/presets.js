@@ -1,6 +1,8 @@
 // Species library. Each preset is an artistic starting point, not a botanical model.
 // Bump `version` when a preset's settings change so saved projects can tell which version they came from.
 
+import { deciduousSeasons, evergreenSeasons } from "./season.js";
+
 export const categories = {
   tree: "Trees",
   shrub: "Shrubs",
@@ -78,6 +80,21 @@ const species = [
   }
 ];
 
+// Seasonal foliage per preset: conifers and boxwood/rhododendron are evergreen; the rest are deciduous.
+const evergreen = new Set(["norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron"]);
+const autumn = {
+  "silver-birch": ["#e0b93a", "#d4a52c", "#c8962b"],
+  "english-oak": ["#9c6a2c", "#7d5527", "#b0813a"],
+  "sugar-maple": ["#d9432b", "#e8792c", "#f2b134", "#c22f2a"],
+  "weeping-willow": ["#d8c45a", "#c7b04a", "#e3d27a"],
+  "lombardy-poplar": ["#e8c53a", "#d9b23a"],
+  "apple-tree": ["#c99a3a", "#b2722f", "#8f8a3a"]
+};
+for (const preset of species) {
+  preset.seasons = evergreen.has(preset.id) ? evergreenSeasons(preset.settings.leafColor)
+    : deciduousSeasons(preset.settings.leafColor, autumn[preset.id]);
+}
+
 export const presets = Object.fromEntries(species.map(({ id, ...preset }) => [id, preset]));
 
 // Records which preset (and version) a project started from. Kept when the project is edited.
@@ -88,5 +105,5 @@ export function speciesRecord(id) {
 }
 
 export function applyPreset(state, id) {
-  return { ...state, ...presets[id].settings, species: speciesRecord(id) };
+  return { ...state, ...presets[id].settings, seasons: presets[id].seasons, species: speciesRecord(id) };
 }

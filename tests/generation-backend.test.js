@@ -5,11 +5,11 @@ import { createEngine } from "../apps/cli/engine.js";
 import { javascriptWorker } from "../apps/desktop/engine-worker.cjs";
 import { project } from "../src/project.js";
 
-test("CUDA requests with tropism generate on CPU and report the effective backend", async t => {
+test("CUDA requests with tropism or season generate on CPU and report the effective backend", async t => {
   const cuda = createEngine("cuda");
   const cpu = createEngine("cpu");
   t.after(() => { cuda.close(); cpu.close(); });
-  for (const controls of [{ gravity: 0.7 }, { gravity: -0.5 }, { phototropism: 0.8 }]) {
+  for (const controls of [{ gravity: 0.7 }, { gravity: -0.5 }, { phototropism: 0.8 }, { season: "winter" }]) {
     const state = project({ branches: 3, ...controls, lightElevation: 0 });
     const ages = [0.4, 1];
     const result = await cuda.generate(state, ages, true);

@@ -20,6 +20,19 @@ pub struct Graph {
     pub leaves: String,
 }
 
+/// Seasonal foliage profile; colours are applied by the exporters and renderers, not the engine.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Season {
+    pub coverage: f64,
+    #[serde(default = "full")]
+    pub leaf_scale: f64,
+}
+
+fn full() -> f64 {
+    1.0
+}
+
 fn overhead() -> f64 {
     90.0
 }
@@ -68,4 +81,8 @@ pub struct Project {
     pub bends: HashMap<String, Vec3>,
     #[serde(default)]
     pub spines: HashMap<String, Vec<Vec3>>,
+    #[serde(default)]
+    pub season: Option<String>,
+    #[serde(default)]
+    pub seasons: HashMap<String, Season>,
 }

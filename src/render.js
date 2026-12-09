@@ -2,6 +2,7 @@
 // Uses the Studio viewport's orthographic camera and shading so previews match the editor.
 import { materialTextures, png } from "./textures.js";
 import { invalid } from "./errors.js";
+import { foliageColor, foliageTints } from "./season.js";
 
 export const views = {
   front: { yaw: 0, pitch: 0 },
@@ -86,7 +87,8 @@ function renderView(state, geometry, view, size, background) {
 
   const textured = state.textures === "procedural";
   const { bark, leaf } = materialTextures();
-  const tints = [state.barkColor, state.leafColor].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  const palette = foliageTints(state, geometry);
+  const tints = [state.barkColor, palette ? "#ffffff" : foliageColor(state)].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
   [geometry.wood, geometry.foliage].forEach((faces, group) => {
     const texture = group ? leaf : bark;
     for (const face of faces) {
@@ -125,7 +127,8 @@ function renderView(state, geometry, view, size, background) {
             const shade = 0.68 + 0.32 * Math.abs((nx * light[0] + ny * light[1] + nz * light[2]) / length);
             depth[index] = z;
             const tint = tints[group];
-            color.set([0, 1, 2].map(c => tint[c] * shade * (texel ? texel[c] / 255 : 1)).concat(255), index * 4);
+            const vertex = palette ? ids[0] * 3 : -1;
+            color.set([0, 1, 2].map(c => tint[c] * shade * (texel ? texel[c] / 255 : 1) * (vertex >= 0 ? palette[vertex + c] : 1)).concat(255), index * 4);
           }
         }
       }

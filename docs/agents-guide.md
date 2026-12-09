@@ -91,6 +91,10 @@ show `ok: false` for that job, and the exit code is 3.
   gives upright, fastigiate forms (poplar, cypress); pass negatives as `--gravity=-0.5`. `phototropism` with
   `lightAzimuth`/`lightElevation` leans the crown toward a light source, such as
   a tree at a forest edge or a plant by a window.
+- **Season**: `"season": "autumn"` (or `--season autumn`) gives autumn colour and
+  leaf drop on deciduous presets, `"winter"` bare branches, and `"spring"` small fresh
+  leaves. Evergreens keep their foliage. Structure and seed are unchanged, so a
+  four-season set is four specs that differ only in `season`.
 - **Age**: `age` 0.2–0.4 gives a sapling and 1 a mature plant. An `animation: "growth"` GLB animates from sapling to maturity.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip
@@ -113,5 +117,5 @@ claude mcp add plants-3d -- node /path/to/plants-3d/apps/cli/main.js mcp
 The default backend is the native Rust engine (`backend: "rust"` in results),
 then the Rust WebAssembly module (`"rust-wasm"`), then JavaScript (`"js"`, with a
 warning). `--backend js` forces JavaScript and `--backend cuda` needs an NVIDIA
-GPU with CuPy for compatible projects. When gravity or phototropism is enabled,
+GPU with CuPy for compatible projects. When gravity, phototropism, or a season is enabled,
 a CUDA request uses a CPU backend and reports the actual backend and a warning.
