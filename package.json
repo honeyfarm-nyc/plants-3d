@@ -8,6 +8,7 @@
     "test": "node --test",
     "plants": "node apps/cli/main.js",
     "desktop": "electron .",
+    "verify:desktop": "node scripts/verify-desktop.js",
     "package:desktop": "npm run build && node scripts/package-desktop.js",
     "build": "node scripts/build.js"
   },

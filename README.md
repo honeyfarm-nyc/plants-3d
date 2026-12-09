@@ -79,9 +79,9 @@ npx cap sync
 
 ## Application packages
 
-Run `npm run package:desktop` from a desktop session to build and verify an
-unsigned bundle for the current operating system and architecture. The output
-is in `release/`. The [Application packages workflow](.github/workflows/packages.yml)
+Run `npm run package:desktop` to build an unsigned bundle for the current
+operating system and architecture in `release/`. Run `npm run verify:desktop`
+from a desktop session to check that the packaged editor starts. The [Application packages workflow](.github/workflows/packages.yml)
 builds desktop bundles for Windows, Linux, and macOS, an Android debug APK, and
 an iOS Simulator app. Store releases and signed device packages are planned.
 

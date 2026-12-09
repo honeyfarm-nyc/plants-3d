@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,19 +19,7 @@ try {
     appBundleId: "com.plants3d.studio", appCategoryType: "public.app-category.graphics-design",
     overwrite: true, prune: false
   });
-  for (const directory of paths) {
-    console.log("Packaged " + directory);
-    const name = "Plants 3D Studio";
-    const executable = process.platform === "darwin"
-      ? join(directory, name + ".app", "Contents", "MacOS", name)
-      : join(directory, process.platform === "win32" ? name + ".exe" : name);
-    await new Promise((resolve, reject) => {
-      const child = spawn(executable, ["--verify-startup"], { stdio: "inherit", windowsHide: true });
-      child.once("error", reject);
-      child.once("exit", code => code === 0 ? resolve() : reject(new Error("Packaged app failed its startup check")));
-    });
-    console.log("Verified packaged app startup");
-  }
+  for (const directory of paths) console.log("Packaged " + directory);
 } finally {
   await rm(stage, { recursive: true, force: true });
 }

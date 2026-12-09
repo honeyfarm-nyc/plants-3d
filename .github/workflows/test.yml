@@ -5,6 +5,7 @@ on: [push, pull_request]
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -17,6 +18,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - if: runner.os == 'Linux'
+        name: Configure Electron's sandbox helper
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
       - if: runner.os == 'Linux'
         run: xvfb-run -a npx electron scripts/smoke-desktop.cjs
       - if: runner.os != 'Linux'
