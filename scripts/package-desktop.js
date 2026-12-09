@@ -16,6 +16,7 @@ try {
   }));
   const paths = await packager({
     dir: stage, out: join(root, "release"), electronVersion: electron.version,
+    ...(process.platform === "linux" ? { name: "plants-3d", executableName: "plants-3d" } : {}),
     appBundleId: "com.plants3d.studio", appCategoryType: "public.app-category.graphics-design",
     overwrite: true, prune: false
   });

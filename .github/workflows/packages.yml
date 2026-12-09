@@ -30,7 +30,7 @@ jobs:
         run: |
           node -p "require('electron')"
           source_helper=node_modules/electron/dist/chrome-sandbox
-          package_helper='release/Plants 3D Studio-linux-x64/chrome-sandbox'
+          package_helper='release/plants-3d-linux-x64/chrome-sandbox'
           sudo chown root:root "$source_helper" "$package_helper"
           sudo chmod 4755 "$source_helper" "$package_helper"
       - if: runner.os == 'Linux'
