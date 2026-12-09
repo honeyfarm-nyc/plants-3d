@@ -8,6 +8,7 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+. Build the f
 
 - `describe`: JSON catalogue of parameters (flag, range, default, units), presets, the spec format, render options, and error and exit codes. Call this first.
 - `schema`: JSON Schema for `.plants.json` project files.
+- `presets [--category tree|shrub|flower|small-plant] --json`: the species library (oak, maple, willow, poplar, spruce, pine, apple, birch, boxwood, …). Use a preset ID in specs as `"preset"`.
 - `generate --spec FILE|- [--manifest FILE] --json`: one-call assets from a spec (outputs, triangle budget, preview, variants, batches).
 - `render [project flags] --views front,side,top --output preview.png`: PNG preview without a GPU.
 - `export [project flags] --output tree.glb [--animation wind|growth]`: a single export.

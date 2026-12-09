@@ -4,7 +4,7 @@ import { dirname, extname, isAbsolute, resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 import { exportAges, glb } from "../../src/glb.js";
 import { PlantsError } from "../../src/errors.js";
-import { presets, project } from "../../src/project.js";
+import { applyPreset, presets, project } from "../../src/project.js";
 import { renderPreview } from "../../src/render.js";
 import { plantStats, triangleCount } from "../../src/stats.js";
 import { obj } from "../../src/tree.js";
@@ -96,7 +96,7 @@ function expand(spec, base, prefix) {
       variants.count < 1 || variants.count > 1000 || !["sequential", "random", undefined].includes(variants.seed))) {
     throw specError(at("variants"), "variants needs count 1-1000 and seed sequential or random");
   }
-  const settings = { ...(spec.preset ? presets[spec.preset].settings : {}), ...(spec.project ?? {}) };
+  const settings = { ...(spec.preset ? applyPreset({}, spec.preset) : {}), ...(spec.project ?? {}) };
   let state;
   try {
     state = project(settings);

@@ -7,13 +7,7 @@ export const materials = {
   leafColor: { label: "Leaf color", value: "#81aa52" }
 };
 
-export const presets = {
-  "silver-birch": {
-    label: "Silver birch",
-    settings: { height: 13, branches: 30, spread: 0.86, curvature: 0.21, twigs: 3,
-      leaves: 12, leafSize: 0.11, barkColor: "#cdc6b3", leafColor: "#91af56" }
-  }
-};
+export { applyPreset, categories, presets, speciesRecord } from "./presets.js";
 
 export const fields = {
   seed: { label: "Seed", min: -2147483648, max: 2147483647, value: 42, step: 1 },
@@ -100,6 +94,7 @@ export function project(data = {}) {
   result.pinned = editVectors(data.pinned ?? {}, false);
   result.bends = editVectors(Object.hasOwn(data, "bends") ? data.bends : {}, true);
   result.spines = spineNodes(Object.hasOwn(data, "spines") ? data.spines : {});
+  if (data.species !== undefined && data.species !== null) result.species = speciesInfo(data.species);
   return result;
 }
 
@@ -125,6 +120,19 @@ function spineNodes(values) {
     }
     return [id, nodes.map(vector => [...vector])];
   }));
+}
+
+// Provenance: which library preset (and version) the project started from. Free-form beyond `preset`.
+function speciesInfo(value) {
+  const text = key => value[key] === undefined || (typeof value[key] === "string" && value[key].length <= 200);
+  if (!record(value) || typeof value.preset !== "string" || !/^[a-z0-9-]{1,64}$/.test(value.preset) ||
+      !["name", "scientificName", "category"].every(text) ||
+      !(value.presetVersion === undefined || Number.isInteger(value.presetVersion))) {
+    throw invalid("species", "species must be { preset, presetVersion?, name?, scientificName?, category? }");
+  }
+  const result = { preset: value.preset };
+  for (const key of ["presetVersion", "name", "scientificName", "category"]) if (value[key] !== undefined) result[key] = value[key];
+  return result;
 }
 
 function record(value) {

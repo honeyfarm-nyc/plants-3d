@@ -6,7 +6,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 import { catalogue, cliVersion, schema } from "../../src/describe.js";
 import { errorEnvelope, PlantsError } from "../../src/errors.js";
-import { presets, project } from "../../src/project.js";
+import { applyPreset, presets, project } from "../../src/project.js";
 import { renderPreview, views } from "../../src/render.js";
 import { plantStats } from "../../src/stats.js";
 import { createEngine } from "./engine.js";
@@ -64,7 +64,7 @@ function buildState({ preset, project: settings } = {}) {
   if (preset !== undefined && !Object.hasOwn(presets, preset)) {
     throw new PlantsError("UNKNOWN_PRESET", "Unknown preset " + preset, { field: "preset", allowed: Object.keys(presets) });
   }
-  return project({ ...(preset ? presets[preset].settings : {}), ...(settings ?? {}) });
+  return project({ ...(preset ? applyPreset({}, preset) : {}), ...(settings ?? {}) });
 }
 
 const text = value => ({ type: "text", text: JSON.stringify(value, null, 2) });

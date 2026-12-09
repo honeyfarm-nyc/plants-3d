@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { deflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
-import { connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
+import { applyPreset, categories, connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
 import { obj } from "../../src/tree.js";
 
 import { exportAges, glb } from "../../src/glb.js";
@@ -13,12 +13,14 @@ import { createEngine } from "./engine.js";
 import { loadJobs, runJob } from "./spec.js";
 import { dirname, resolve } from "node:path";
 
-const commands = ["describe", "schema", "generate", "mcp", "project", "inspect", "timeline", "export", "render"];
+const commands = ["describe", "schema", "presets", "generate", "mcp", "project", "inspect", "timeline", "export", "render"];
 
 const help = `Plants 3D CLI
 
   node apps/cli/main.js describe            machine-readable parameters, presets, and codes
   node apps/cli/main.js schema              JSON Schema for .plants.json projects
+  node apps/cli/main.js presets [--category tree|shrub|flower|small-plant] [--json]
+                                            species library: IDs, names, categories, descriptions
   node apps/cli/main.js mcp [--backend B]   Model Context Protocol server on stdio for AI agents
   node apps/cli/main.js generate --spec FILE|- [--spec FILE ...] [--manifest FILE] [--backend B] [--json]
                                             one-call assets from JSON specs (outputs, budget, preview, variants)
@@ -62,6 +64,7 @@ export function parse(argv) {
     return parseArgs({ args: argv, options: {
       ...flags,
       json: { type: "boolean" },
+      category: { type: "string" },
       spec: { type: "string", multiple: true },
       manifest: { type: "string" },
       project: { type: "string" },
@@ -116,7 +119,7 @@ export async function buildProject(values) {
       throw new PlantsError("UNKNOWN_PRESET", "Unknown preset " + values.preset,
         { field: "preset", allowed: Object.keys(presets) });
     }
-    Object.assign(data, presets[values.preset].settings);
+    Object.assign(data, applyPreset(data, values.preset));
   }
   for (const key of Object.keys(materials)) {
     const flag = key === "barkColor" ? "bark-color" : "leaf-color";
@@ -224,6 +227,8 @@ async function run() {
   const json = value => JSON.stringify(value, null, 2) + "\n";
   if (command === "describe") return emit(command, values, json(catalogue()));
   if (command === "schema") return emit(command, values, json(schema()));
+  if (command === "presets") return listPresets(values);
+  if (values.category !== undefined) throw usage("--category is a presets option");
   if (command === "generate") return generate(values);
   if (command === "mcp") return (await import("./mcp.js")).serve({ backend: values.backend });
   if (values.spec || values.manifest) throw usage("--spec and --manifest are generate options");
@@ -246,6 +251,25 @@ async function run() {
     await emit(command, values, result.content, { format: result.format, envelope });
   } finally {
     engine.close();
+  }
+}
+
+function listPresets(values) {
+  if (values.category !== undefined && !Object.hasOwn(categories, values.category)) {
+    throw invalid("category", "Unknown category " + values.category, Object.keys(categories));
+  }
+  const list = Object.entries(presets).filter(([, preset]) => !values.category || preset.category === values.category)
+    .map(([id, preset]) => ({ id, category: preset.category, name: preset.label, scientificName: preset.scientificName,
+      description: preset.description, version: preset.version }));
+  if (values.json) {
+    process.stdout.write(JSON.stringify({ ok: true, command: "presets", categories, presets: list }, null, 2) + "\n");
+    return;
+  }
+  for (const [category, title] of Object.entries(categories)) {
+    const entries = list.filter(preset => preset.category === category);
+    if (values.category && !entries.length) continue;
+    console.log(title + (entries.length ? "" : " (none yet)"));
+    for (const preset of entries) console.log("  " + preset.id.padEnd(18) + preset.name + " (" + preset.scientificName + ") – " + preset.description);
   }
 }
 

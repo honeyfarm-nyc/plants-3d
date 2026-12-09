@@ -10,7 +10,9 @@ Call it from the command line or as an MCP server.
    range, default, units), the presets, the spec format, render options, error
    codes, and exit codes. `node apps/cli/main.js schema` prints the JSON Schema
    for project files.
-2. **Write a spec**: start from a preset and override only what you need. See
+2. **Write a spec**: pick a species with `node apps/cli/main.js presets --json`
+   (filter with `--category tree` or `--category shrub`), then override only what you need.
+   The result's `project.species` records which preset and version you started from. See
    [examples/specs](../examples/specs).
 3. **Generate**: `node apps/cli/main.js generate --spec plant.json --json`.
 4. **Check**: open the `preview` PNG from the spec, or run
