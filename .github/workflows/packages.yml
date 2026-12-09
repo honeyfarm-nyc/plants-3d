@@ -1,0 +1,101 @@
+name: Application packages
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run package:desktop
+      - if: runner.os != 'Linux'
+        run: npm run package:desktop
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npx electron scripts/smoke-desktop.cjs
+      - if: runner.os != 'Linux'
+        run: npx electron scripts/smoke-desktop.cjs
+      - name: Archive desktop bundle
+        run: tar -cf Plants-3D-desktop.tar -C release .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Plants-3D-${{ runner.os }}-${{ runner.arch }}
+          path: Plants-3D-desktop.tar
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: npm ci
+      - run: npm run build && npx cap sync android
+      - run: ./gradlew assembleDebug testDebugUnitTest
+        working-directory: android
+      - name: Enable KVM access for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", MODE="0666", GROUP="kvm", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run editor startup test on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          script: cd android && ./gradlew connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Plants-3D-Android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build && npx cap sync ios
+      - name: Build iOS Simulator app
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Launch the app in the simulator
+        run: |
+          device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for group in devices.values() for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$device" com.plants3d.studio
+      - name: Archive simulator app
+        run: ditto -c -k --keepParent ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app Plants-3D-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Plants-3D-iOS-Simulator
+          path: Plants-3D-iOS-Simulator.zip
+          if-no-files-found: error

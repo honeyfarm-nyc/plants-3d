@@ -1,10 +1,9 @@
 # Plants 3D Studio
 
-Plants 3D Studio is an independent procedural vegetation authoring tool inspired
-by Bentley PlantFactory. It is intended for artists and technical users who
-need editable plants for environments, games, animation, or architectural
-visualization. Generate a tree, adjust its trunk, branches, twigs, and leaves,
-then save the editable project or export a Y-up Wavefront OBJ in meters.
+Plants 3D Studio is a procedural vegetation authoring tool for artists and
+technical users who need editable plants for environments, games, animation,
+or architectural visualization. Generate a tree, adjust its trunk, branches,
+twigs, and leaves, then save the editable project or export a Y-up OBJ or GLB in meters.
 Generators, scene inputs, and individual branch edits share one project format
 across desktop, mobile, and automated production workflows.
 
@@ -36,9 +35,22 @@ twigs from branches, and leaves on terminal shoots.
 
 Use **Play growth** to preview branch emergence and scale, or scrub the maturity
 slider to set the plant age precisely. Saving the project or exporting geometry
-uses the current maturity. The wall is a vertical
-plane on the positive X side of the trunk. Shade is a directional growth
-parameter. This release uses straight, intersecting wood sections and leaf cards.
+uses the current maturity. For GLB growth animation, the exporter samples the
+plant from sapling to maturity and interpolates those samples over five seconds.
+
+- Choose **Apply preset → Silver birch** for a starting form with slender growth,
+  pale bark, and smaller leaves. The preset is an artistic starting point.
+- Use **Curvature** on the **Branches** node to adjust the centerline bend.
+  Twigs and foliage follow their parent curves. The wood is built from tapered,
+  intersecting sections with separate junction surfaces.
+- In **Scene volumes**, add obstacle or shade boxes and edit their bounds in
+  meters. Obstacles clip branches and twigs and suppress overlapping leaf cards.
+  Shade boxes reduce growth along affected directions. The existing **Wall** and
+  directional **Shade** controls remain available.
+- In the **Output** node, set bark and foliage colors and choose a level of detail.
+  **Export GLB** includes UVs, material slots, branch pivots, and wind weights.
+  The export menu adds sampled **Growth** or looping **Wind** animation.
+  **Export OBJ** writes static geometry, UVs, and normals.
 
 ### Studio walkthrough
 
@@ -65,17 +77,27 @@ npx cap sync
 - **iOS:** On macOS, run `npx cap open ios` and build with Xcode. Set a signing
   team in the App target to install it on a physical device.
 
+## Application packages
+
+Run `npm run package:desktop` from a desktop session to build and verify an
+unsigned bundle for the current operating system and architecture. The output
+is in `release/`. The [Application packages workflow](.github/workflows/packages.yml)
+builds desktop bundles for Windows, Linux, and macOS, an Android debug APK, and
+an iOS Simulator app. Store releases and signed device packages are planned.
+
 ## Command line
 
-All modeling parameters, branch edits, project files, and OBJ exports are
+All modeling parameters, presets, scene volumes, branch edits, project files, and exports are
 available through the CLI. It requires Node.js and uses no installed packages.
 
 ```sh
 node apps/cli/main.js --help
-node apps/cli/main.js project --height 9 --age 0.8 --wall 1.4 --shade 0.5 --pin branch-1=1,1,0 --prune branch-3 --output tree.plants.json
+node apps/cli/main.js project --preset silver-birch --age 0.8 --volume obstacle:1,0,-1,2,12,1 --volume shade:-2,0,-1,-1,12,1,0.6 --output tree.plants.json
 node apps/cli/main.js inspect --project tree.plants.json --twigs-from trunk --leaves-from twigs
 node apps/cli/main.js timeline --project tree.plants.json --frames 12 --from 0 --to 1
 node apps/cli/main.js export --project tree.plants.json --lod 2 --output tree.obj
+node apps/cli/main.js export --project tree.plants.json --animation growth --output tree.glb
+node apps/cli/main.js export --project tree.plants.json --animation wind --output tree-wind.glb
 ```
 
 The original dependency-free Python prototype is still available as
@@ -85,12 +107,12 @@ The original dependency-free Python prototype is still available as
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Parameterized trunk, branches, twigs, and leaf cards with editable input connections | Reusable node groups, curved and merged branch junctions, roots, flowers, fruit, and species presets |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, and a silver birch preset | Reusable node groups, merged branch junctions, roots, flowers, fruit, and a larger species library |
 | Viewport editing | Orbit, zoom, branch selection, pruning, and persistent endpoint pins | Transform handles, freehand branch placement and shaping, undo and redo, and reusable presets |
-| Growth | Maturity timeline with playback, CLI frame sampling, directional shade, and one planar obstacle | Exportable growth animation, multiple scene obstacles, spatial light and shade, and competition with neighboring plants |
-| Runtime assets | Three mesh detail levels with geometry and foliage reduction | Impostors, transition controls, branch pivots and wind weights, animated foliage, and engine-ready asset export |
-| Materials and export | OBJ geometry split into wood and foliage groups | Bark and leaf materials, UV editing, GLB/glTF, and richer Blender and game-engine workflows |
-| Platforms and automation | Windows/Linux/macOS desktop source, Android/iOS native projects, and CLI generation tests | Packaged desktop and mobile releases, platform and device testing, and batch preset generation |
+| Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
+| Runtime assets | Three detail levels, branch pivots, wind weights, and animated wind GLB | Impostors, detail transitions, leaf flutter, and engine integrations |
+| Materials and export | Bark and foliage color controls, UVs, OBJ, and GLB validated in Blender | Bark and foliage texture maps, UV editing, and richer Blender and game-engine workflows |
+| Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 
 The same project format and engine will remain the basis for both interactive
 editing and reproducible command-line generation.
@@ -104,4 +126,7 @@ editing and reproducible command-line generation.
 
 Run `npm test` for the engine and CLI tests. After `npm run build`, run
 `npx electron scripts/smoke-desktop.cjs` on a desktop session to test that the
-editor opens and responds to graph and branch edits.
+editor opens and responds to modeling controls. Use
+`--screenshots=docs/images` with the smoke test to refresh the walkthrough images.
+Import static, growth, and wind GLBs into Blender to inspect the mesh, materials,
+UVs, and animation.

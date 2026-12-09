@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
-const { mkdir, writeFile } = require("node:fs/promises");
+const { mkdir, mkdtemp, readFile, rm, writeFile } = require("node:fs/promises");
+const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { app } = require("electron");
 const { openStudio, registerStudio } = require("../apps/desktop/window.cjs");
@@ -9,9 +10,31 @@ const screenshots = process.argv.find(arg => arg.startsWith("--screenshots="))?.
 async function capture(window, name) {
   if (!screenshots) return;
   await mkdir(screenshots, { recursive: true });
+  await window.webContents.executeJavaScript("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))");
   const image = await window.webContents.capturePage();
   assert.ok(image.getSize().width > 0);
   await writeFile(path.join(screenshots, name), image.toPNG());
+}
+
+async function verifyDownload(window) {
+  const folder = await mkdtemp(path.join(tmpdir(), "plants-smoke-"));
+  const output = path.join(folder, "tree.glb");
+  try {
+    const downloaded = new Promise((resolve, reject) => {
+      window.webContents.session.once("will-download", (_event, item) => {
+        item.setSavePath(output);
+        item.once("done", (_event, state) => {
+          if (state === "completed") resolve();
+          else reject(new Error("GLB download " + state));
+        });
+      });
+    });
+    await window.webContents.executeJavaScript('document.querySelector("#export-glb").click()', true);
+    await downloaded;
+    assert.equal((await readFile(output)).subarray(0, 4).toString(), "glTF");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 }
 
 app.whenReady().then(async () => {
@@ -103,7 +126,22 @@ app.whenReady().then(async () => {
       })()`);
       await capture(window, "growth-timeline.png");
     }
-    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, and growth playback.");
+    const authoring = await window.webContents.executeJavaScript(`(() => {
+      const preset = document.querySelector("#preset");
+      preset.value = "silver-birch";
+      preset.dispatchEvent(new Event("change"));
+      document.querySelector("#nodes button").click();
+      const height = document.querySelector("#parameters label:nth-child(2) input").value;
+      document.querySelector("#add-obstacle").click();
+      document.querySelector("#add-shade").click();
+      const volumes = document.querySelectorAll(".scene-volume").length;
+      document.querySelector("#nodes button:last-child").click();
+      const bark = document.querySelector("#parameters input[type=color]").value;
+      return { height, volumes, bark };
+    })()`);
+    assert.deepEqual(authoring, { height: "13", volumes: 2, bark: "#cdc6b3" });
+    await verifyDownload(window);
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, and GLB download.");
     app.exit(0);
   } catch (error) {
     console.error(error);

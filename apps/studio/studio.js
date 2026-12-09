@@ -1,5 +1,8 @@
-import { connections, fields, project, stages } from "./core/project.js";
-import { grow, obj, subtract, visibleSegments } from "./core/tree.js";
+import { connections, fields, materials, presets, project, stages } from "./core/project.js";
+import { centerline, grow, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
+
+import { glb } from "./core/glb.js";
+import { sceneControls } from "./scene-controls.js";
 
 const element = id => document.getElementById(id);
 const canvas = element("view");
@@ -16,6 +19,7 @@ const offsets = ["X", "Y", "Z"].map(axis => {
 });
 let state = project();
 let tree;
+let geometry;
 let selection = "trunk";
 let stage = 0;
 let yaw = 0.6;
@@ -35,6 +39,7 @@ function status(message) {
 
 function refresh() {
   tree = grow(state);
+  geometry = mesh(state, tree);
   if (!tree.segments.some(item => item.id === selection)) selection = "trunk";
   const ids = tree.segments.map(item => item.id);
   if (ids.length !== listedSegments.length || ids.some((id, i) => id !== listedSegments[i])) {
@@ -80,12 +85,12 @@ function showStage(index) {
     button.setAttribute("aria-pressed", i === index);
   });
   const controls = node.fields.map(key => {
-    const spec = fields[key];
+    const spec = fields[key] ?? materials[key];
     const label = document.createElement("label");
     label.className = "field";
     label.textContent = key === "twigs" ? "Twigs per input" : key === "leaves" ? "Leaves per input" : spec.label;
     const input = document.createElement("input");
-    input.type = "number";
+    input.type = key in materials ? "color" : "number";
     if (key === "age") input.id = "maturity-parameter";
     input.min = spec.min;
     input.max = spec.max;
@@ -96,7 +101,7 @@ function showStage(index) {
       if (input.value === "" && key !== "wall") return;
       try {
         if (key === "age") stopGrowth();
-        setProject({ ...state, [key]: input.value === "" ? null : input.valueAsNumber });
+        setProject({ ...state, [key]: input.type === "color" ? input.value : input.value === "" ? null : input.valueAsNumber });
         input.setCustomValidity("");
       } catch (error) {
         input.setCustomValidity(error.message);
@@ -212,23 +217,47 @@ function draw() {
     graphics.strokeStyle = "#809f92";
     graphics.stroke();
   }
-  pickSegments = visibleSegments(tree.segments, state.lod).map(item => ({
-    item, points: [screen(item.start), screen(item.end)]
-  }));
-  const leaves = tree.leaves.map(leaf => ({ points: leaf.points.map(screen), leaf: true }));
-  [...pickSegments, ...leaves].sort((a, b) => a.points[0][2] - b.points[0][2]).forEach(entry => {
-    if (entry.leaf) {
-      path(entry.points, true);
-      graphics.fillStyle = entry.points[0][2] > 0 ? "#8ac478" : "#568851";
-      graphics.fill();
-      return;
+  for (const volume of state.volumes) {
+    const [x0, y0, z0] = volume.min, [x1, y1, z1] = volume.max;
+    const corners = [[x0,y0,z0], [x1,y0,z0], [x1,y1,z0], [x0,y1,z0],
+      [x0,y0,z1], [x1,y0,z1], [x1,y1,z1], [x0,y1,z1]].map(screen);
+    graphics.strokeStyle = volume.kind === "shade" ? "#a48cc9" : "#c49b76";
+    for (const [a, b] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]) {
+      path([corners[a], corners[b]]);
+      graphics.stroke();
     }
-    path(entry.points);
-    graphics.lineCap = "round";
-    graphics.lineWidth = Math.max(1, entry.item.radius * pixels * 1.65);
-    graphics.strokeStyle = entry.item.id === selection ? "#f3ce88" : "#ac8c66";
+  }
+  const projected = geometry.vertices.map(screen);
+  const colors = [state.barkColor, state.leafColor].map(color =>
+    [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
+  const faces = [];
+  for (const [group, list] of [geometry.wood, geometry.foliage].entries()) {
+    for (const face of list) {
+      const points = face.map(index => projected[index - 1]);
+      const [a, b, c] = points;
+      if (group === 0 && (b[0] - a[0]) * (c[1] - a[1]) >= (b[1] - a[1]) * (c[0] - a[0])) continue;
+      const normal = geometry.normals[face[0] - 1];
+      const shade = 0.68 + 0.32 * Math.abs(normal[0] * 0.4 + normal[1] * 0.8 + normal[2] * 0.44);
+      const depth = points.reduce((sum, point) => sum + point[2], 0) / points.length;
+      faces.push({ points, depth, fill: "rgb(" + colors[group].map(value => Math.round(value * shade)).join(",") + ")" });
+    }
+  }
+  faces.sort((a, b) => a.depth - b.depth);
+  for (const face of faces) {
+    path(face.points, true);
+    graphics.fillStyle = face.fill;
+    graphics.fill();
+  }
+  pickSegments = visibleSegments(tree.segments, state.lod).map(item => ({
+    item, points: Array.from({ length: 7 }, (_, i) => screen(centerline(item, i / 6)))
+  }));
+  const selected = pickSegments.find(entry => entry.item.id === selection);
+  if (selected && selected.item.parent) {
+    path(selected.points);
+    graphics.strokeStyle = "#f3ce88";
+    graphics.lineWidth = 2;
     graphics.stroke();
-  });
+  }
 }
 
 function distanceToSegment(x, y, [a, b]) {
@@ -254,7 +283,8 @@ canvas.addEventListener("pointerup", event => {
   if (Math.hypot(event.clientX - down.x, event.clientY - down.y) < 5) {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
-    const hits = pickSegments.map(entry => ({ id: entry.item.id, distance: distanceToSegment(x, y, entry.points) }));
+    const hits = pickSegments.map(entry => ({ id: entry.item.id, distance: Math.min(...entry.points.slice(1).map((point, i) =>
+      distanceToSegment(x, y, [entry.points[i], point]))) }));
     hits.sort((a, b) => a.distance - b.distance);
     if (hits[0]?.distance < 10) {
       selection = hits[0].id;
@@ -299,7 +329,14 @@ async function save(name, mime, content) {
     if (bridge?.isNativePlatform()) {
       const filesystem = bridge.registerPlugin("Filesystem");
       const share = bridge.registerPlugin("Share");
-      const file = await filesystem.writeFile({ path: name, data: content, directory: "CACHE", encoding: "utf8" });
+      const data = typeof content === "string" ? content : await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(new Blob([content], { type: mime }));
+      });
+      const encoding = typeof content === "string" ? { encoding: "utf8" } : {};
+      const file = await filesystem.writeFile({ path: name, data, directory: "CACHE", ...encoding });
       await share.share({ title: name, files: [file.uri] });
     } else {
       const link = document.createElement("a");
@@ -312,6 +349,8 @@ async function save(name, mime, content) {
     status(error.message);
   }
 }
+const showVolumes = sceneControls(element("volumes"), () => state,
+  volumes => setProject({ ...state, volumes }), status);
 element("open").onclick = () => element("file").click();
 element("file").onchange = async event => {
   const file = event.target.files[0];
@@ -320,6 +359,7 @@ element("file").onchange = async event => {
     stopGrowth();
     setProject(JSON.parse(await file.text()));
     showStage(stage);
+    showVolumes();
   } catch (error) {
     status(error.message);
   } finally {
@@ -328,6 +368,23 @@ element("file").onchange = async event => {
 };
 element("save").onclick = () => save("tree.plants.json", "application/json", JSON.stringify(state, null, 2));
 element("export").onclick = () => save("tree.obj", "text/plain", obj(state));
+element("export-glb").onclick = () => {
+  const animation = element("animation").value;
+  try {
+    save("tree.glb", "model/gltf-binary", glb(state, { animation }));
+  } catch (error) {
+    status(error.message);
+  }
+};
+const preset = element("preset");
+for (const [id, entry] of Object.entries(presets)) preset.add(new Option(entry.label, id));
+preset.onchange = () => {
+  if (!preset.value) return;
+  stopGrowth();
+  setProject({ ...state, ...presets[preset.value].settings });
+  showStage(stage);
+  preset.value = "";
+};
 stages.forEach((node, i) => {
   const button = document.createElement("button");
   const title = document.createElement("strong");
@@ -342,4 +399,5 @@ stages.forEach((node, i) => {
 });
 new ResizeObserver(draw).observe(canvas);
 showStage(0);
+showVolumes();
 refresh();

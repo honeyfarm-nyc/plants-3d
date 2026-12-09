@@ -46,3 +46,10 @@ footer { background: #1b2722; color: #c4d3c8; border-top: 1px solid #37473e; pad
   aside { border-left: 0; border-top: 1px solid #37473e; }
   #nodes button { min-width: auto; }
 }
+
+.scene-panel { margin-top: 16px; border-top: 1px solid #37473e; padding-top: 12px; }
+.scene-panel summary { cursor: pointer; margin-bottom: 10px; font-weight: 650; }
+.scene-volume { min-width: 0; margin: 10px 0; border: 1px solid #43554a; border-radius: 5px; }
+.volume-bounds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+.volume-bounds label { display: grid; gap: 3px; font-size: 12px; }
+.volume-bounds input { min-width: 0; width: 100%; padding: 5px; }

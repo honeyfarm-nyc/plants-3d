@@ -8,13 +8,15 @@
     "test": "node --test",
     "plants": "node apps/cli/main.js",
     "desktop": "electron .",
+    "package:desktop": "npm run build && node scripts/package-desktop.js",
     "build": "node scripts/build.js"
   },
   "devDependencies": {
-    "electron": "^42.0.0",
-    "@capacitor/cli": "^8.0.0",
     "@capacitor/android": "^8.0.0",
-    "@capacitor/ios": "^8.0.0"
+    "@capacitor/cli": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "@electron/packager": "^20.3.1",
+    "electron": "^42.0.0"
   },
   "dependencies": {
     "@capacitor/core": "^8.0.0",
