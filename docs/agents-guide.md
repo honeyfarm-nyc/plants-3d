@@ -91,6 +91,10 @@ show `ok: false` for that job, and the exit code is 3.
   gives upright, fastigiate forms (poplar, cypress); pass negatives as `--gravity=-0.5`. `phototropism` with
   `lightAzimuth`/`lightElevation` leans the crown toward a light source, such as
   a tree at a forest edge or a plant by a window.
+- **Season**: `"season": "autumn"` (or `--season autumn`) gives autumn colour and
+  leaf drop on deciduous presets, `"winter"` bare branches, and `"spring"` small fresh
+  leaves. Evergreens keep their foliage. Structure and seed are unchanged, so a
+  four-season set is four specs that differ only in `season`.
 - **Age**: `age` 0.2–0.4 gives a sapling and 1 a mature plant. An `animation: "growth"` GLB animates from sapling to maturity.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip

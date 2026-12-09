@@ -43,7 +43,7 @@ const help = `Plants 3D CLI
   --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
-  --textures none|procedural --json
+  --textures none|procedural --season none|spring|summer|autumn|winter --json
   --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
   --format obj|glb --animation none|growth|wind --backend js|cpu|auto|cuda
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
@@ -74,6 +74,7 @@ export function parse(argv) {
       animation: { type: "string" },
       backend: { type: "string" },
       textures: { type: "string" },
+      season: { type: "string" },
       views: { type: "string" },
       size: { type: "string" },
       background: { type: "string" },
@@ -126,6 +127,7 @@ export async function buildProject(values) {
     if (values[flag] !== undefined) data[key] = values[flag];
   }
   if (values.textures !== undefined) data.textures = values.textures;
+  if (values.season !== undefined) data.season = values.season === "none" ? null : values.season;
   if (values["clear-volumes"]) data.volumes = [];
   for (const value of values.volume ?? []) {
     const [kind, coordinates, extra] = value.split(":");

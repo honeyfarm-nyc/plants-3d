@@ -2,6 +2,7 @@
 import { categories, connections, defaultGraph, fields, materials, presets } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
+import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.3.0";
 
@@ -47,6 +48,8 @@ export function catalogue() {
     parameters[key] = { flag: "--" + flag(key), type: "color", pattern: "^#[0-9a-fA-F]{6}$",
       default: spec.value, description: descriptions[key] };
   }
+  parameters.season = { flag: "--season", type: "enum", values: [...seasonNames, "none"], default: null, nullable: true,
+    description: "Seasonal foliage: spring emergence, summer, autumn colour and leaf drop, winter dormancy. Uses project.seasons (copied from the preset; deciduous defaults otherwise). Structure, seed, and edits are unchanged." };
   parameters.textures = { flag: "--textures", type: "enum", values: Object.keys(textureModes),
     default: "none", description: descriptions.textures };
   return {
@@ -131,6 +134,16 @@ export function schema() {
     preset: { type: "string", pattern: "^[a-z0-9-]{1,64}$" }, presetVersion: { type: "integer" },
     name: { type: "string", maxLength: 200 }, scientificName: { type: "string", maxLength: 200 }, category: { type: "string", maxLength: 200 } },
     additionalProperties: false, description: "Which library preset the project started from (set automatically)." };
+  const profile = { type: "object", required: ["leafColor", "coverage"], additionalProperties: false, properties: {
+    leafColor: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
+    leafColors: { type: "array", maxItems: 4, items: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
+      description: "Per-leaf palette (e.g. autumn); exported as vertex colours." },
+    coverage: { type: "number", minimum: 0, maximum: 1, description: "Fraction of leaves shown." },
+    leafScale: { type: "number", minimum: 0.2, maximum: 1.5, default: 1 } } };
+  properties.season = { enum: [...seasonNames, null], default: null, description: "Selected season; omit for plain foliage." };
+  properties.seasons = { type: "object", required: seasonNames, additionalProperties: false,
+    properties: Object.fromEntries(seasonNames.map(name => [name, profile])),
+    description: "Seasonal foliage table, copied from the preset when applied." };
   properties.textures = { enum: Object.keys(textureModes), default: "none", description: descriptions.textures };
   properties.volumes = { type: "array", maxItems: 32, items: { oneOf: [
     { type: "object", required: ["kind", "min", "max"], additionalProperties: false,

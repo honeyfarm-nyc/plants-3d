@@ -161,13 +161,17 @@ export function grow(input) {
   }
   if (p.graph.twigs === "trunk" && p.age > 0) growTwigs(trunk);
   const parents = new Set(segments.map(item => item.parent));
+  const season = p.season ? p.seasons[p.season] : null;
   const leaves = [];
   for (const item of segments) {
     const source = item.id === "trunk" ? "trunk" : item.id.includes("/") ? "twigs" : "branches";
     const isTip = item.parent !== null && !parents.has(item.id);
     if (p.graph.leaves !== source && !(p.graph.leaves === "tips" && isTip)) continue;
-    const length = Math.min(p.leafSize, Math.hypot(...subtract(item.end, item.start)) * 0.65);
+    let length = Math.min(p.leafSize, Math.hypot(...subtract(item.end, item.start)) * 0.65);
+    if (season) length *= season.leafScale;
     for (let i = 0; i < p.leaves; i += 2 ** p.lod) {
+      // Seasonal leaf drop: each leaf has a fixed threshold, so lower coverage removes a subset.
+      if (season && season.coverage < 1 && random(p.seed, item.id + "/leaf-" + i, "season") >= season.coverage) continue;
       const center = centerline(item, (i + 1) / (p.leaves + 1));
       const angle = i * goldenAngle + random(p.seed, item.id, "leaf") * 2 * Math.PI;
       const x = Math.cos(angle) * length, z = Math.sin(angle) * length;
