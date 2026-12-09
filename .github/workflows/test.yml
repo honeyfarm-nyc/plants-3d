@@ -19,6 +19,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci
+      - name: Build the Rust engine (native and WebAssembly)
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo test --manifest-path engine/Cargo.toml
+          npm run build:engine
+          npm run build:engine:wasm
       - run: npm test
       - run: npm run build
       - if: runner.os == 'Linux'

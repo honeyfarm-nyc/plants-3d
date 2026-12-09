@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { presets, project } from "../src/project.js";
+import { grow, mesh } from "../src/tree.js";
+import { loadWasmEngine } from "../src/engine-wasm.js";
+import { rustEnginePath, rustWorker } from "../apps/desktop/engine-worker.cjs";
+
+// Projects that exercise every engine feature; shared with tests/python-worker.test.js in spirit.
+export const parityInputs = [
+  {},
+  { branches: 5, leaves: 4, seed: -2147483648, bends: { trunk: [0, 0, 0] } },
+  { ...presets["silver-birch"].settings, branches: 6, lod: 1, wall: 1.4, shade: 0.35,
+    volumes: [
+      { kind: "obstacle", min: [0.8, 0, -1], max: [2, 9, 1] },
+      { kind: "shade", min: [-3, 0, -3], max: [-0.5, 8, 3], strength: 0.7 }
+    ], pruned: ["branch-2"], pinned: { "branch-1": [1, 0.5, -0.3] } },
+  { lod: 2, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } },
+  { branches: 4, twigs: 2, twigDepth: 3, spineNodes: 4, gnarl: 0.3, leaves: 3, curvature: 0.3,
+    spines: { "branch-1": [[0.2, 0.1, 0], [0, -0.2, 0.1]], trunk: [[0.3, 0, 0]] },
+    pruned: ["branch-2/twig-1/twig-2"], pinned: { "branch-3/twig-1/twig-1": [0.2, 0.3, 0.1] },
+    volumes: [{ kind: "obstacle", min: [0.5, 0, -1], max: [2, 9, 1] }] },
+  { lod: 1, twigs: 3, twigDepth: 2, spineNodes: 3, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } },
+  { seed: 2147483647, branches: 40, wall: 0.8, leaves: 16, leafSize: 0.5 }
+];
+
+function near(actual, expected, path = "$") {
+  if (typeof expected === "number") {
+    assert.ok(Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(expected)), `${path}: expected ${expected}, received ${actual}`);
+  } else if (Array.isArray(expected)) {
+    assert.equal(actual.length, expected.length, path + " length");
+    expected.forEach((value, index) => near(actual[index], value, path + "[" + index + "]"));
+  } else if (expected && typeof expected === "object") {
+    assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort(), path + " keys");
+    for (const key of Object.keys(expected)) near(actual[key], expected[key], path + "." + key);
+  } else {
+    assert.equal(actual, expected, path);
+  }
+}
+
+async function checkParity(generate) {
+  for (const input of parityInputs) {
+    const state = project(input);
+    const ages = [0, 0.53, 1];
+    const response = await generate(state, ages, "rust", true);
+    assert.equal(response.backend, "rust");
+    ages.forEach((age, i) => {
+      const frame = { ...state, age };
+      near(response.trees[i], grow(frame), "tree");
+      near(response.meshes[i], mesh(frame), "mesh");
+    });
+  }
+  const summary = await generate(project({ branches: 3 }), [0.2, 1], "rust", false, true);
+  assert.deepEqual(summary.frames.map(frame => frame.segments), [1 + 1 + 3, 1 + 3 + 9]);
+  await assert.rejects(generate(project(), [2], "rust"), /maturity values/);
+}
+
+test("the native Rust worker matches the JavaScript engine", { skip: !rustEnginePath() && "Rust worker not built (npm run build:engine)" }, async t => {
+  const worker = rustWorker();
+  t.after(() => worker.close());
+  await checkParity((...args) => worker.generate(...args));
+});
+
+test("the WebAssembly engine matches the JavaScript engine", async t => {
+  const engine = await loadWasmEngine();
+  if (!engine) return t.skip("WebAssembly engine not built (npm run build:engine:wasm)");
+  await checkParity(async (...args) => engine.generate(...args));
+});

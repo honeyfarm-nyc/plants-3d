@@ -2,7 +2,7 @@
 
 > Procedural tree and plant generator. Produces GLB/OBJ assets (metres, Y-up) and PNG previews from JSON specs. Deterministic: the same spec and seed give identical files. Built to be called by AI agents from the command line or over MCP.
 
-Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+. Python is optional (`--backend js` runs without it).
+Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+. Build the fast Rust engine once with `npm run build:engine`; without it the CLI falls back to JavaScript with a warning.
 
 ## Commands
 

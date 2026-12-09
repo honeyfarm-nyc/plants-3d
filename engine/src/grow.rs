@@ -1,0 +1,317 @@
+//! Seeded plant growth. A line-by-line port of `grow` in src/tree.js; keep the two in step.
+use crate::project::{Project, Vec3, Volume};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::f64::consts::PI;
+
+pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653_3; // PI * (3 - sqrt(5))
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Segment {
+    pub id: String,
+    pub parent: Option<String>,
+    pub start: Vec3,
+    pub end: Vec3,
+    pub bend: Vec3,
+    pub radius: f64,
+    pub tip: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<Vec<Vec3>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Leaf {
+    pub id: String,
+    pub parent: String,
+    pub points: [Vec3; 4],
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Tree {
+    pub segments: Vec<Segment>,
+    pub leaves: Vec<Leaf>,
+}
+
+pub fn add(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+pub fn scale(a: Vec3, f: f64) -> Vec3 {
+    [a[0] * f, a[1] * f, a[2] * f]
+}
+pub fn subtract(a: Vec3, b: Vec3) -> Vec3 {
+    add(a, scale(b, -1.0))
+}
+pub fn between(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    add(a, scale(subtract(b, a), t))
+}
+pub fn hypot(v: Vec3) -> f64 {
+    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+}
+pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+pub fn unit(v: Vec3) -> Vec3 {
+    scale(v, 1.0 / hypot(v))
+}
+
+/// Same hash as `random(seed, id, channel)` in src/tree.js.
+pub fn random(seed: i64, id: &str, channel: &str) -> f64 {
+    let mut hash = (seed as i32 as u32) ^ 0x811c_9dc5;
+    for byte in id.bytes().chain(":".bytes()).chain(channel.bytes()) {
+        hash = (hash ^ byte as u32).wrapping_mul(0x0100_0193);
+    }
+    hash ^= hash >> 16;
+    hash = hash.wrapping_mul(0x7feb_352d);
+    hash ^= hash >> 15;
+    hash = hash.wrapping_mul(0x846c_a68b);
+    (hash ^ (hash >> 16)) as f64 / 4_294_967_296.0
+}
+
+/// Catmull-Rom offset and derivative through spine nodes, zero at both ends.
+pub fn spine_offset(nodes: &[Vec3], fraction: f64) -> (Vec3, Vec3) {
+    let count = nodes.len() as i64 + 1;
+    let point = |k: i64| if k <= 0 || k >= count { [0.0; 3] } else { nodes[(k - 1) as usize] };
+    let s = fraction * count as f64;
+    let i = (s.floor() as i64).min(count - 1);
+    let u = s - i as f64;
+    let (p0, p1, p2, p3) = (point(i - 1), point(i), point(i + 1), point(i + 2));
+    let mut offset = [0.0; 3];
+    let mut slope = [0.0; 3];
+    for c in 0..3 {
+        let a = -p0[c] + p2[c];
+        let b = 2.0 * p0[c] - 5.0 * p1[c] + 4.0 * p2[c] - p3[c];
+        let d = -p0[c] + 3.0 * p1[c] - 3.0 * p2[c] + p3[c];
+        offset[c] = 0.5 * (2.0 * p1[c] + a * u + b * u * u + d * u * u * u);
+        slope[c] = 0.5 * (a + 2.0 * b * u + 3.0 * d * u * u) * count as f64;
+    }
+    (offset, slope)
+}
+
+pub fn centerline(item: &Segment, fraction: f64) -> Vec3 {
+    let base = add(between(item.start, item.end, fraction), scale(item.bend, 4.0 * fraction * (1.0 - fraction)));
+    match &item.nodes {
+        Some(nodes) => add(base, spine_offset(nodes, fraction).0),
+        None => base,
+    }
+}
+
+pub fn direction_at(item: &Segment, fraction: f64) -> Vec3 {
+    let base = add(subtract(item.end, item.start), scale(item.bend, 4.0 * (1.0 - 2.0 * fraction)));
+    unit(match &item.nodes {
+        Some(nodes) => add(base, spine_offset(nodes, fraction).1),
+        None => base,
+    })
+}
+
+/// Same as `entryFraction` in src/environment.js.
+pub fn entry_fraction(start: Vec3, end: Vec3, volume: &Volume, clearance: f64) -> Option<f64> {
+    let (mut enter, mut leave) = (0.0f64, 1.0f64);
+    for axis in 0..3 {
+        let low = volume.min[axis] - clearance;
+        let high = volume.max[axis] + clearance;
+        let delta = end[axis] - start[axis];
+        if delta.abs() < 1e-12 {
+            if start[axis] < low || start[axis] > high {
+                return None;
+            }
+            continue;
+        }
+        let a = (low - start[axis]) / delta;
+        let b = (high - start[axis]) / delta;
+        enter = enter.max(a.min(b));
+        leave = leave.min(a.max(b));
+        if enter > leave {
+            return None;
+        }
+    }
+    Some(enter)
+}
+
+pub fn overlaps_card(points: &[Vec3; 4], volume: &Volume) -> bool {
+    (0..3).all(|axis| {
+        let high = points.iter().map(|p| p[axis]).fold(f64::NEG_INFINITY, f64::max);
+        let low = points.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
+        high >= volume.min[axis] && low <= volume.max[axis]
+    })
+}
+
+struct Grower<'a> {
+    p: &'a Project,
+    obstacles: Vec<&'a Volume>,
+    shades: Vec<&'a Volume>,
+    pruned: HashSet<&'a str>,
+    segments: Vec<Segment>,
+}
+
+impl<'a> Grower<'a> {
+    fn segment(&mut self, id: String, parent: Option<&str>, start: Vec3, delta: Vec3, radius: f64, tip: f64) -> Option<usize> {
+        let p = self.p;
+        if self.pruned.contains(id.as_str()) {
+            return None;
+        }
+        let mut end = add(start, *p.pinned.get(&id).unwrap_or(&delta));
+        if let Some(wall) = p.wall {
+            end[0] = end[0].min(0f64.max(wall - radius.max(tip)));
+        }
+        let clearance = radius.max(tip);
+        if parent.is_some() {
+            let mut fraction = 1.0f64;
+            for volume in &self.obstacles {
+                if let Some(entry) = entry_fraction(start, end, volume, clearance) {
+                    fraction = fraction.min(0f64.max(entry - 0.0001));
+                }
+            }
+            if fraction < 1.0 {
+                end = between(start, end, fraction);
+            }
+        }
+        let length = hypot(subtract(end, start));
+        if length < 0.000001 {
+            return None;
+        }
+        let angle = random(p.seed, &id, "bend") * 2.0 * PI;
+        let amount = length * p.curvature * if parent.is_some() { 0.6 } else { 0.3 };
+        let mut bend = match p.bends.get(&id) {
+            Some(o) => {
+                let size = hypot(*o);
+                scale(*o, (length * 0.23 / if size == 0.0 { 1.0 } else { size }).min(1.0))
+            }
+            None => [angle.cos() * amount, if parent.is_some() { -amount * 0.55 } else { 0.0 }, angle.sin() * amount],
+        };
+        if let Some(wall) = p.wall {
+            bend[0] = bend[0].min(0f64.max(wall - radius - start[0].max(end[0])));
+        }
+        let mut item = Segment { id, parent: parent.map(str::to_string), start, end, bend, radius, tip, nodes: None };
+        if p.spine_nodes > 1 {
+            let edited = p.spines.get(&item.id);
+            item.nodes = Some((0..(p.spine_nodes - 1) as usize).map(|k| {
+                match edited.and_then(|nodes| nodes.get(k)) {
+                    Some(node) => *node,
+                    None => {
+                        let mut node = [0.0; 3];
+                        for (c, axis) in ["x", "y", "z"].iter().enumerate() {
+                            let vertical = if c == 1 { 0.5 } else { 1.0 };
+                            let damping = if parent.is_some() { 1.0 } else { 0.35 };
+                            node[c] = (random(p.seed, &item.id, &format!("node-{}{}", k + 1, axis)) - 0.5) * 2.0 * p.gnarl * length
+                                * vertical * damping;
+                        }
+                        node
+                    }
+                }
+            }).collect());
+        }
+        if parent.is_some() && self.obstacles.iter().any(|v| entry_fraction(start, end, v, clearance + hypot(bend)).is_some()) {
+            item.bend = [0.0; 3];
+            if let Some(nodes) = &mut item.nodes {
+                nodes.iter_mut().for_each(|n| *n = [0.0; 3]);
+            }
+        }
+        self.segments.push(item);
+        Some(self.segments.len() - 1)
+    }
+
+    fn spatial_light(&self, start: Vec3, delta: Vec3) -> f64 {
+        let end = add(start, delta);
+        self.shades.iter().fold(1.0, |light, v| {
+            if entry_fraction(start, end, v, 0.0).is_none() { light } else { light * (1.0 - v.strength.unwrap_or(0.5) * 0.9) }
+        })
+    }
+
+    fn grow_twigs(&mut self, parent_index: usize) {
+        let p = self.p;
+        let parent = self.segments[parent_index].clone();
+        let axis = subtract(parent.end, parent.start);
+        let from_trunk = parent.parent.is_none();
+        let heading = axis[2].atan2(axis[0]);
+        for n in 0..p.twigs as usize {
+            let position = [0.38, 0.61, 0.8][n];
+            let id = format!("{}/twig-{}", parent.id, n + 1);
+            let jitter = random(p.seed, &id, "angle");
+            let turn = if from_trunk {
+                n as f64 * GOLDEN_ANGLE + jitter * 0.6
+            } else {
+                let sign = if n % 2 == 1 { -1.0 } else { 1.0 };
+                heading + sign * (0.55 + jitter * 0.5)
+            };
+            let start = centerline(&parent, position);
+            let mut length = hypot(axis) * (1.0 - position) * if from_trunk { 0.24 * p.age } else { 0.72 };
+            length *= self.spatial_light(start, [turn.cos() * length, length * 0.55, turn.sin() * length]);
+            let rise = length * 0.55;
+            let depth = id.matches('/').count() as u32;
+            let twig = self.segment(id, Some(&parent.id), start, [turn.cos() * length, rise, turn.sin() * length],
+                parent.radius * (1.0 - position) * 0.6, parent.radius * 0.045);
+            if let Some(index) = twig {
+                if depth < p.twig_depth {
+                    self.grow_twigs(index);
+                }
+            }
+        }
+    }
+}
+
+pub fn grow(p: &Project) -> Tree {
+    let height = p.height * (0.25 + 0.75 * p.age);
+    let mut g = Grower {
+        p,
+        obstacles: p.volumes.iter().filter(|v| v.kind == "obstacle").collect(),
+        shades: p.volumes.iter().filter(|v| v.kind == "shade").collect(),
+        pruned: p.pruned.iter().map(String::as_str).collect(),
+        segments: Vec::new(),
+    };
+    let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, height, 0.0], height * 0.028, height * 0.002);
+    let branch_count = if p.graph.branches == "trunk" { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
+    for i in 0..branch_count {
+        let id = format!("branch-{}", i + 1);
+        let fraction = i as f64 / 1f64.max(p.branches as f64 - 1.0);
+        let angle = i as f64 * GOLDEN_ANGLE + (random(p.seed, &id, "angle") - 0.5) * 0.6;
+        let maturity = 1f64.min(p.branches as f64 * p.age - i as f64);
+        let light = 1.0 - p.shade * 0.8 * 0f64.max(angle.cos());
+        let mut reach = height * p.spread * (0.3 - 0.23 * fraction) * (0.8 + random(p.seed, &id, "reach") * 0.4) * light * maturity;
+        // The trunk is never pruned or clipped, so it always exists here.
+        let start = centerline(&g.segments[trunk.expect("trunk")], 0.34 + 0.59 * fraction);
+        reach *= g.spatial_light(start, [angle.cos() * reach, reach * 0.5, angle.sin() * reach]);
+        let radius = reach * 0.05;
+        let rise = reach * (0.35 + random(p.seed, &id, "rise") * 0.4);
+        let branch = g.segment(id, Some("trunk"), start, [angle.cos() * reach, rise, angle.sin() * reach], radius, radius * 0.12);
+        if let Some(index) = branch {
+            if p.graph.twigs == "branches" {
+                g.grow_twigs(index);
+            }
+        }
+    }
+    if p.graph.twigs == "trunk" && p.age > 0.0 {
+        if let Some(index) = trunk {
+            g.grow_twigs(index);
+        }
+    }
+
+    let parents: HashSet<String> = g.segments.iter().filter_map(|s| s.parent.clone()).collect();
+    let obstacles = g.obstacles.clone();
+    let mut leaves = Vec::new();
+    for item in &g.segments {
+        let source = if item.id == "trunk" { "trunk" } else if item.id.contains('/') { "twigs" } else { "branches" };
+        let is_tip = item.parent.is_some() && !parents.contains(&item.id);
+        if p.graph.leaves != source && !(p.graph.leaves == "tips" && is_tip) {
+            continue;
+        }
+        let length = p.leaf_size.min(hypot(subtract(item.end, item.start)) * 0.65);
+        let mut i = 0u32;
+        while i < p.leaves {
+            let center = centerline(item, (i + 1) as f64 / (p.leaves + 1) as f64);
+            let angle = i as f64 * GOLDEN_ANGLE + random(p.seed, &item.id, "leaf") * 2.0 * PI;
+            let (x, z) = (angle.cos() * length, angle.sin() * length);
+            let points = [
+                center,
+                add(center, [x * 0.5 - z * 0.24, length * 0.18, z * 0.5 + x * 0.24]),
+                add(center, [x, length * 0.34, z]),
+                add(center, [x * 0.5 + z * 0.24, length * 0.15, z * 0.5 - x * 0.24]),
+            ];
+            let inside_wall = p.wall.map_or(true, |wall| points.iter().all(|pt| pt[0] <= wall));
+            if inside_wall && !obstacles.iter().any(|v| overlaps_card(&points, v)) {
+                leaves.push(Leaf { id: format!("{}/leaf-{}", item.id, i), parent: item.id.clone(), points });
+            }
+            i += 1 << p.lod;
+        }
+    }
+    Tree { segments: g.segments, leaves }
+}

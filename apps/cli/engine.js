@@ -1,10 +1,13 @@
-// Generation engines for the CLI: the Python worker (CPU or CUDA) or the built-in JavaScript engine.
+// Generation engines for the CLI, MCP server, and spec runner.
+// Default order: native Rust worker → Rust WebAssembly → JavaScript (with a warning).
+// `cuda` uses the CuPy Python worker until the Rust GPU backend lands (issue #31, phase 2).
 import { fileURLToPath } from "node:url";
-import { pythonWorker } from "../desktop/python-worker.cjs";
+import { pythonWorker, rustEnginePath, rustWorker } from "../desktop/engine-worker.cjs";
+import { loadWasmEngine } from "../../src/engine-wasm.js";
 import { PlantsError } from "../../src/errors.js";
 import { grow, mesh } from "../../src/tree.js";
 
-export const backends = ["js", "cpu", "auto", "cuda"];
+export const backends = ["rust", "js", "cpu", "auto", "cuda"];
 
 function javascriptGenerate(state, ages, includeMesh, summary) {
   const trees = ages.map(age => grow({ ...state, age }));
@@ -17,34 +20,61 @@ function javascriptGenerate(state, ages, includeMesh, summary) {
   return result;
 }
 
+const rustDisabled = () => process.env.PLANTS3D_ENGINE === "none";
+const failed = error => new PlantsError("GENERATION_FAILED", error.message, { cause: error });
+
 // Returns { generate(state, ages, includeMesh, summary), warnings, close() }.
-// Without an explicit Python backend, a missing Python falls back to JavaScript with a warning.
 export function createEngine(backend) {
   if (backend !== undefined && !backends.includes(backend)) {
     throw new PlantsError("INVALID_PARAMETER", "Invalid generation backend", { field: "backend", allowed: backends });
   }
   const warnings = [];
-  if (backend === "js") {
-    return { warnings, close() {}, generate: async (...args) => javascriptGenerate(...args) };
+  if (backend === "js") return { warnings, close() {}, generate: async (...args) => javascriptGenerate(...args) };
+
+  if (backend === "cuda") {
+    let worker;
+    return {
+      warnings,
+      close() { worker?.close(); },
+      async generate(state, ages, includeMesh = false, summary = false) {
+        worker ??= pythonWorker(fileURLToPath(new URL("../../src/python/worker.py", import.meta.url)));
+        try {
+          return await worker.generate(state, ages, "cuda", includeMesh, summary);
+        } catch (error) {
+          throw failed(error);
+        }
+      }
+    };
   }
-  let worker;
-  let fallback = false;
+
+  // rust, cpu, auto, or default.
+  let chosen;
+  async function choose() {
+    if (!rustDisabled() && rustEnginePath()) {
+      const worker = rustWorker();
+      return { close: () => worker.close(), generate: (...args) => worker.generate(...args) };
+    }
+    const wasm = rustDisabled() ? null : await loadWasmEngine();
+    if (wasm) {
+      return { close() {}, generate: async (...args) => ({ ...wasm.generate(...args), backend: "rust-wasm" }) };
+    }
+    if (backend === "rust") {
+      throw new PlantsError("GENERATION_FAILED", "The Rust engine is not built. Run npm run build:engine (native) or npm run build:engine:wasm.");
+    }
+    warnings.push("Rust engine not built; used the JavaScript engine. Run npm run build:engine for the native engine.");
+    return { close() {}, generate: async (state, ages, _backend, includeMesh, summary) =>
+      javascriptGenerate(state, ages, includeMesh, summary) };
+  }
   return {
     warnings,
-    close() { worker?.close(); },
+    close() { chosen?.then(engine => engine.close(), () => {}); },
     async generate(state, ages, includeMesh = false, summary = false) {
-      if (fallback) return javascriptGenerate(state, ages, includeMesh, summary);
-      worker ??= pythonWorker(fileURLToPath(new URL("../../src/python/worker.py", import.meta.url)));
+      chosen ??= choose();
+      const engine = await chosen;
       try {
-        return await worker.generate(state, ages, backend, includeMesh, summary);
+        return await engine.generate(state, ages, "rust", includeMesh, summary);
       } catch (error) {
-        const unavailable = /Could not start|worker exited/.test(error.message);
-        if (unavailable && backend !== "cuda") {
-          fallback = true;
-          warnings.push("Python worker unavailable; used the JavaScript engine. " + error.message.split(". ")[0] + ".");
-          return javascriptGenerate(state, ages, includeMesh, summary);
-        }
-        throw new PlantsError("GENERATION_FAILED", error.message, { cause: error });
+        throw error instanceof PlantsError ? error : failed(error);
       }
     }
   };

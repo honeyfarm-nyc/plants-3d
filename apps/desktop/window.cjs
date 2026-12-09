@@ -1,18 +1,18 @@
 const { app, BrowserWindow, ipcMain, net, protocol } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { pythonWorker } = require("./python-worker.cjs");
+const { pythonWorker, rustEnginePath, rustWorker } = require("./engine-worker.cjs");
 
 const studioURL = "plants://studio/index.html";
 
-const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/errors.js", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
+const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/errors.js", "/core/engine-wasm.js", "/core/plants-engine.wasm", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
 protocol.registerSchemesAsPrivileged([
   { scheme: "plants", privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ]);
 
 function registerStudio() {
   const validator = import(pathToFileURL(path.join(__dirname, "../../dist/core/project.js")).href);
-  let worker;
+  const workers = {};
   ipcMain.handle("plants:growth", async (event, input, ages, backend, includeMesh) => {
     if (event.senderFrame?.url !== studioURL) throw new Error("Plants 3D editor required");
     if (!Array.isArray(ages) || ages.length < 1 || ages.length > 120 ||
@@ -24,12 +24,14 @@ function registerStudio() {
     }
     const { project } = await validator;
     const validated = project(input);
-    if (!worker || worker.failed) {
-      worker = pythonWorker(path.join(__dirname, "../../src/python/worker.py"));
+    // Rust for CPU work; the CuPy Python worker only for CUDA (or when the Rust worker is missing).
+    const kind = backend === "cuda" || !rustEnginePath() ? "python" : "rust";
+    if (!workers[kind] || workers[kind].failed) {
+      workers[kind] = kind === "rust" ? rustWorker() : pythonWorker(path.join(__dirname, "../../src/python/worker.py"));
     }
-    return worker.generate(validated, ages, backend, includeMesh === true);
+    return workers[kind].generate(validated, ages, kind === "rust" ? "rust" : backend, includeMesh === true);
   });
-  app.once("before-quit", () => worker?.close());
+  app.once("before-quit", () => Object.values(workers).forEach(worker => worker.close()));
   protocol.handle("plants", request => {
     const url = new URL(request.url);
     if (url.hostname !== "studio" || !files.has(url.pathname)) {

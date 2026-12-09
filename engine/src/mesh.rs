@@ -1,0 +1,95 @@
+//! Tapered tube and leaf-card meshing. A port of `mesh` in src/tree.js; keep the two in step.
+use crate::grow::{add, centerline, cross, direction_at, hypot, scale, subtract, unit, Tree};
+use crate::project::{Project, Vec3};
+use serde::Serialize;
+use std::f64::consts::PI;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Part {
+    pub id: String,
+    pub parent: Option<String>,
+    pub first: usize,
+    pub count: usize,
+    pub pivot: Vec3,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Mesh {
+    pub vertices: Vec<Vec3>,
+    pub uv: Vec<[f64; 2]>,
+    pub normals: Vec<Vec3>,
+    /// 1-based vertex indices, as in OBJ and src/tree.js.
+    pub wood: Vec<Vec<usize>>,
+    pub foliage: Vec<Vec<usize>>,
+    pub parts: Vec<Part>,
+}
+
+impl Mesh {
+    fn vertex(&mut self, mut point: Vec3, texture: [f64; 2], normal: Vec3, wall: Option<f64>) -> usize {
+        if let Some(wall) = wall {
+            point[0] = point[0].min(wall);
+        }
+        self.vertices.push(point);
+        self.uv.push(texture);
+        self.normals.push(normal);
+        self.vertices.len()
+    }
+}
+
+pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
+    let lod = p.lod.min(2) as usize;
+    let sides_by_level = [[12usize, 8, 5], [8, 5, 3], [5, 3, 0]][lod];
+    let base_rings = [6usize, 4, 2][lod];
+    let mut m = Mesh::default();
+    for item in tree.segments.iter().filter(|s| lod != 2 || !s.id.contains('/')) {
+        let sides = sides_by_level[if item.parent.is_none() { 0 } else if item.id.contains('/') { 2 } else { 1 }];
+        let axis = direction_at(item, 0.5);
+        let reference = if axis[1].abs() > 0.95 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+        let first = m.vertices.len() + 1;
+        let stride = sides + 1;
+        let length = hypot(subtract(item.end, item.start));
+        let rings = base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1);
+        for ring in 0..=rings {
+            let fraction = ring as f64 / rings as f64;
+            let center = centerline(item, fraction);
+            let tangent = direction_at(item, fraction);
+            let transverse = cross(reference, tangent);
+            let u = unit(if hypot(transverse) > 1e-8 { transverse } else { cross([0.0, 0.0, 1.0], tangent) });
+            let v = cross(tangent, u);
+            let radius = item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
+            for side in 0..=sides {
+                let angle = 2.0 * PI * (side % sides) as f64 / sides as f64;
+                let normal = add(scale(u, angle.cos()), scale(v, angle.sin()));
+                m.vertex(add(center, scale(normal, radius)), [side as f64 / sides as f64, fraction * length], normal, p.wall);
+                if side < sides && ring < rings {
+                    let index = first + ring * stride + side;
+                    m.wood.push(vec![index, index + 1, index + stride + 1, index + stride]);
+                }
+            }
+        }
+        for end in [0usize, 1] {
+            let normal = scale(direction_at(item, end as f64), if end == 1 { 1.0 } else { -1.0 });
+            let mut cap: Vec<usize> = (0..sides).map(|i| {
+                let angle = 2.0 * PI * i as f64 / sides as f64;
+                let point = m.vertices[first + end * rings * stride + i - 1];
+                m.vertex(point, [0.5 + 0.5 * angle.cos(), 0.5 + 0.5 * angle.sin()], normal, p.wall)
+            }).collect();
+            if end == 0 {
+                cap.reverse();
+            }
+            m.wood.push(cap);
+        }
+        m.parts.push(Part { id: item.id.clone(), parent: item.parent.clone(), first: first - 1,
+            count: m.vertices.len() - first + 1, pivot: item.start });
+    }
+    const TEXTURES: [[f64; 2]; 4] = [[0.5, 0.0], [0.0, 0.5], [0.5, 1.0], [1.0, 0.5]];
+    for leaf in &tree.leaves {
+        let first = m.vertices.len();
+        let pts = leaf.points;
+        let normal = unit(cross(subtract(pts[1], pts[0]), subtract(pts[2], pts[0])));
+        let face: Vec<usize> = (0..4).map(|i| m.vertex(pts[i], TEXTURES[i], normal, p.wall)).collect();
+        m.foliage.push(face);
+        m.parts.push(Part { id: leaf.id.clone(), parent: Some(leaf.parent.clone()), first, count: 4, pivot: pts[0] });
+    }
+    m
+}

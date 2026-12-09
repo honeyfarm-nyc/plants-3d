@@ -5,3 +5,6 @@ __pycache__/
 release/
 examples/specs/out/
 examples/specs/manifest.json
+engine/target/
+engine/bin/
+src/plants-engine.wasm
