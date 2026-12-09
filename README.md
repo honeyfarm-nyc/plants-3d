@@ -55,9 +55,14 @@ plant from sapling to maturity and interpolates those samples over five seconds.
   Shade boxes reduce growth along affected directions. The existing **Wall** and
   directional **Shade** controls remain available.
 - In the **Output** node, set bark and foliage colors and choose a level of detail.
+  Set **Materials** to **Procedural textures** for furrowed bark and leaf-shaped
+  cutout foliage. The viewport and GLB export use the same textures.
   **Export GLB** includes UVs, material slots, branch pivots, and wind weights.
   The export menu adds sampled **Growth** or looping **Wind** animation.
   **Export OBJ** writes static geometry, UVs, and normals.
+- The viewport renders on the GPU with WebGPU, falls back to WebGL2, and uses a
+  Canvas 2D painter when neither is available. The status bar names the renderer.
+  Add `?renderer=webgl2` or `?renderer=canvas` to the Studio URL to force a path.
 
 ### Studio walkthrough
 
@@ -149,7 +154,7 @@ hardware parity test by setting `PLANTS3D_TEST_CUDA=1` and running
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, branch pivots, wind weights, and animated wind GLB | Impostors, detail transitions, leaf flutter, and engine integrations |
-| Materials and export | Bark and foliage color controls, UVs, OBJ, and GLB validated in Blender | Bark and foliage texture maps, UV editing, and richer Blender and game-engine workflows |
+| Materials and export | Bark and foliage colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ, and GLB validated in Blender | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
 | Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 
 The same project format and engine will remain the basis for both interactive

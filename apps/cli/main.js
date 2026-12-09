@@ -25,6 +25,7 @@ const help = `Plants 3D CLI
   --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
+  --textures none|procedural
   --format obj|glb --animation none|growth|wind --backend cpu|auto|cuda
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID
@@ -51,6 +52,7 @@ async function run() {
     format: { type: "string" },
     animation: { type: "string" },
     backend: { type: "string" },
+    textures: { type: "string" },
     volume: { type: "string", multiple: true },
     "clear-volumes": { type: "boolean" },
     frames: { type: "string" },
@@ -79,6 +81,7 @@ async function run() {
     const flag = key === "barkColor" ? "bark-color" : "leaf-color";
     if (values[flag] !== undefined) data[key] = values[flag];
   }
+  if (values.textures !== undefined) data.textures = values.textures;
   if (values["clear-volumes"]) data.volumes = [];
   for (const value of values.volume ?? []) {
     const [kind, coordinates, extra] = value.split(":");

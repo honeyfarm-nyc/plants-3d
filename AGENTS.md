@@ -12,7 +12,9 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/environment.js` | Scene volume validation and mobile obstacle/shade intersection tests |
 | `src/glb.js` | GLB geometry, materials, wind attributes, and animation |
 | `src/authoring.js` | Shape edits, viewport drag math, and undo/redo history |
-| `apps/studio/` | Shared editor, viewport, node controls, and project import/export |
+| `src/textures.js` | Procedural bark and leaf textures and the dependency-free PNG encoder |
+| `apps/studio/` | Shared editor, node controls, and project import/export |
+| `apps/studio/viewport.js` | GPU mesh renderer: WebGPU, then WebGL2; Studio falls back to Canvas 2D |
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export |
 | `apps/desktop/` | Electron shell, sandboxed IPC, and shared Python worker client |
 | `android/`, `ios/` | Capacitor app wrappers for the same Studio build |
@@ -34,7 +36,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/python-worker.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/python-worker.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

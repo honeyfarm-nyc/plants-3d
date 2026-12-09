@@ -4,10 +4,31 @@ import { centerline, grow, mesh, obj, subtract, visibleSegments } from "./core/t
 import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
 import { exportAges, glb } from "./core/glb.js";
 import { sceneControls } from "./scene-controls.js";
+import { textureModes } from "./core/textures.js";
+import { createViewport } from "./viewport.js";
 
 const element = id => document.getElementById(id);
 const canvas = element("view");
-const graphics = canvas.getContext("2d");
+const overlay = canvas.getContext("2d");
+const backdrop = element("view-back").getContext("2d");
+let gpu = null;
+let uploaded = null;
+let lastBackend = "";
+const preferredRenderer = new URLSearchParams(location.search).get("renderer") ?? undefined;
+function startRenderer() {
+  createViewport(element("view-gpu"), { prefer: preferredRenderer, onLost: reason => {
+    gpu = null;
+    uploaded = null;
+    status("GPU renderer lost (" + reason + "); using Canvas");
+    draw();
+  } }).then(renderer => {
+    gpu = renderer;
+    document.body.dataset.renderer = gpu?.kind ?? "Canvas";
+    uploaded = null;
+    if (tree && !playing()) showTreeStatus();
+    draw();
+  });
+}
 const offsets = ["X", "Y", "Z"].map(axis => {
   const label = document.createElement("label");
   label.textContent = "Δ" + axis + " (m)";
@@ -62,8 +83,13 @@ function presentTree(snapshot, result, backend, surface = mesh(snapshot, result)
   element("branch").value = selection;
   document.body.dataset.preview = "ready";
   syncSelection();
-  if (!playing()) status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · " +
-    backend + " · LOD " + snapshot.lod);
+  lastBackend = backend;
+  if (!playing()) showTreeStatus();
+}
+
+function showTreeStatus() {
+  status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · " +
+    lastBackend + " · " + (gpu?.kind ?? "Canvas") + " · LOD " + renderedState.lod);
 }
 
 async function pumpPreview() {
@@ -154,6 +180,18 @@ function showStage(index) {
     button.setAttribute("aria-pressed", i === index);
   });
   const controls = node.fields.map(key => {
+    if (key === "textures") {
+      const label = document.createElement("label");
+      label.className = "field";
+      label.textContent = "Materials";
+      const select = document.createElement("select");
+      select.id = "textures";
+      select.replaceChildren(...Object.entries(textureModes).map(([value, name]) => new Option(name, value)));
+      select.value = state.textures;
+      select.onchange = () => setProject({ ...state, textures: select.value });
+      label.append(select);
+      return label;
+    }
     const spec = fields[key] ?? materials[key];
     const label = document.createElement("label");
     label.className = "field";
@@ -250,9 +288,11 @@ function draw() {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   const pixelRatio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(width * pixelRatio);
-  canvas.height = Math.round(height * pixelRatio);
-  graphics.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  for (const [layer, context] of [[canvas, overlay], [backdrop.canvas, backdrop]]) {
+    layer.width = Math.round(width * pixelRatio);
+    layer.height = Math.round(height * pixelRatio);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  }
   const trunkHeight = state.height;
   const pixels = Math.min(width, height) / (trunkHeight * 1.35) * zoom;
   viewScale = pixels;
@@ -264,6 +304,7 @@ function draw() {
     return [width / 2 + (x * cosY - z * sinY) * pixels,
       height / 2 - (up * cosP - rotated * sinP) * pixels, rotated * cosP + up * sinP];
   }
+  let graphics = backdrop;
   function path(points, close = false) {
     graphics.beginPath();
     graphics.moveTo(...points[0].slice(0, 2));
@@ -298,9 +339,18 @@ function draw() {
       graphics.stroke();
     }
   }
-  const projected = geometry.vertices.map(screen);
   const colors = [state.barkColor, state.leafColor].map(color =>
     [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
+  if (gpu) {
+    if (uploaded !== geometry) {
+      gpu.setMesh(geometry);
+      uploaded = geometry;
+    }
+    gpu.render({ width, height, cosY, sinY, cosP, sinP, centerUp: trunkHeight * 0.47, pixels,
+      colors: colors.map(rgb => rgb.map(value => value / 255)), textured: state.textures !== "none" });
+  } else paintFaces();
+  function paintFaces() {
+  const projected = geometry.vertices.map(screen);
   const faces = [];
   for (const [group, list] of [geometry.wood, geometry.foliage].entries()) {
     for (const face of list) {
@@ -319,6 +369,8 @@ function draw() {
     graphics.fillStyle = face.fill;
     graphics.fill();
   }
+  }
+  graphics = overlay;
   pickSegments = visibleSegments(tree.segments, state.lod).map(item => ({
     item, points: Array.from({ length: 7 }, (_, i) => screen(centerline(item, i / 6)))
   }));
@@ -545,6 +597,7 @@ stages.forEach((node, i) => {
   element("nodes").append(button);
 });
 new ResizeObserver(draw).observe(canvas);
+startRenderer();
 showStage(0);
 showVolumes();
 refresh();
