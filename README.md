@@ -13,7 +13,7 @@ Plants 3D Studio is entirely AI-written, with guidance and direction from projec
 
 ## Windows, Linux, and macOS
 
-Install Node.js 22 or later. From the repository root:
+Install Node.js 22 or later and Python 3.12 or later. From the repository root:
 
 ```sh
 npm ci
@@ -95,7 +95,15 @@ an iOS Simulator app. Store releases and signed device packages are planned.
 ## Command line
 
 All modeling parameters, presets, scene volumes, branch edits, project files, and exports are
-available through the CLI. It requires Node.js and uses no installed packages.
+available through the CLI. CPU generation requires Node.js and Python but no
+additional Python packages. The CLI and desktop editor send normalized projects
+to a persistent Python worker. The worker returns the hierarchy and meshed
+geometry so remodeling runs outside the UI thread.
+
+The worker expects `python` on Windows and `python3` on Linux and macOS. Set
+`PLANTS3D_PYTHON` to an absolute Python executable path to use a virtual environment.
+Packaged desktop builds include the worker source and use that installed Python.
+The current Android and iOS editor uses the existing JavaScript engine.
 
 ```sh
 node apps/cli/main.js --help
@@ -110,6 +118,28 @@ node apps/cli/main.js export --project tree.plants.json --animation wind --outpu
 
 The original dependency-free Python prototype is still available as
 `python generate_tree.py tree.obj`.
+
+## NVIDIA CUDA generation
+
+The desktop **Generation processor** selector and the CLI `--backend` flag support
+`cpu`, `auto`, and `cuda`. CPU is the default. Automatic mode tries CUDA and
+falls back to CPU if unavailable. Explicit CUDA mode reports an error if it
+cannot run. Set `PLANTS3D_BACKEND` to change the default.
+
+CUDA runs the batched leaf-card position calculations using CuPy. Growth of
+the branch hierarchy, branch meshing, and export serialization run on the CPU.
+Use the [CuPy installation guide](https://docs.cupy.dev/en/stable/install.html)
+to choose the package matching your NVIDIA driver and runtime. For example, on
+a system with a compatible CUDA 13 driver:
+
+```sh
+python -m pip install 'cupy-cuda13x[ctk]'
+node apps/cli/main.js inspect --preset silver-birch --backend cuda
+```
+
+The `inspect` and `timeline` results report the backend used. Run the optional
+hardware parity test by setting `PLANTS3D_TEST_CUDA=1` and running
+`node --test tests/python-worker.test.js` with the CuPy-enabled Python executable.
 
 ## Roadmap
 
@@ -127,7 +157,11 @@ editing and reproducible command-line generation.
 
 ## Structure and tests
 
-- `src/` contains the shared plant engine. Start with `src/tree.js` for growth, branch geometry, and meshing, and `src/environment.js` for obstacle and shade calculations.
+- `src/python/` contains the desktop and CLI plant algorithms and worker. Start
+  with `growth.py` for the hierarchy, `geometry.py` for meshes, and `foliage.py` for
+  CPU and CUDA leaf geometry.
+- `src/` also contains shared project validation, export serialization, and
+  the JavaScript engine used by the current mobile editor.
 - `apps/cli` contains the headless authoring and export commands.
 - `apps/studio` contains the shared editor, with an Electron shell in `apps/desktop`.
 - `android` and `ios` contain the Capacitor native projects.

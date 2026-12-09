@@ -10,7 +10,17 @@ app.whenReady().then(() => {
     window.webContents.once("did-finish-load", async () => {
       try {
         const ready = await window.webContents.executeJavaScript(
-          'Boolean(document.querySelector("#view")?.width && document.querySelector("#status")?.textContent)'
+          `new Promise(resolve => {
+            const observer = new MutationObserver(check);
+            function check() {
+              const state = document.body.dataset.preview;
+              if (state !== "ready" && state !== "error") return;
+              observer.disconnect();
+              resolve(state === "ready");
+            }
+            observer.observe(document.body, { attributes: true, attributeFilter: ["data-preview"] });
+            check();
+          })`
         );
         app.exit(ready ? 0 : 1);
       } catch {

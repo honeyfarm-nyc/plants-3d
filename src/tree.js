@@ -203,8 +203,8 @@ export function mesh(input, tree = grow(input)) {
   return { vertices, uv, normals, wood, foliage, parts };
 }
 
-export function obj(input) {
-  const { vertices, uv, normals, wood, foliage } = mesh(input);
+export function obj(input, geometry = mesh(input)) {
+  const { vertices, uv, normals, wood, foliage } = geometry;
   const rows = ["# Plants 3D | Y up | meters", "o Tree"];
   for (const vertex of vertices) rows.push("v " + vertex.map(n => Number(n.toPrecision(9))).join(" "));
   for (const point of uv) rows.push("vt " + point.map(n => Number(n.toPrecision(9))).join(" "));

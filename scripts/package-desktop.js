@@ -11,8 +11,10 @@ const stage = await mkdtemp(join(tmpdir(), "plants-3d-package-"));
 try {
   await cp(join(root, "dist"), join(stage, "dist"), { recursive: true });
   await cp(join(root, "apps/desktop"), join(stage, "apps/desktop"), { recursive: true });
+  await cp(join(root, "src/python"), join(stage, "src/python"), { recursive: true,
+    filter: source => !source.includes("__pycache__") });
   await writeFile(join(stage, "package.json"), JSON.stringify({
-    name: manifest.name, productName: "Plants 3D Studio", version: manifest.version, main: manifest.main
+    name: manifest.name, productName: "Plants 3D Studio", version: manifest.version, main: manifest.main, type: manifest.type
   }));
   const paths = await packager({
     dir: stage, out: join(root, "release"), electronVersion: electron.version,

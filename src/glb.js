@@ -5,10 +5,19 @@ const align = size => Math.ceil(size / 4) * 4;
 const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 const rgb = hex => [...[1, 3, 5].map(i => linear(parseInt(hex.slice(i, i + 2), 16) / 255)), 1];
 
-export function glb(input, { animation = "none" } = {}) {
+const growthSteps = 8;
+
+export function exportAges(age, animation) {
+  return animation === "growth"
+    ? [1, ...Array.from({ length: growthSteps }, (_, i) => i / growthSteps)]
+    : [age];
+}
+
+export function glb(input, { animation = "none", meshAtAge } = {}) {
   if (!["none", "growth", "wind"].includes(animation)) throw new Error("Invalid GLB animation");
   const state = project(input);
-  const geometry = mesh(animation === "growth" ? { ...state, age: 1 } : state);
+  const age = animation === "growth" ? 1 : state.age;
+  const geometry = meshAtAge?.(age) ?? mesh({ ...state, age });
   const { vertices, normals, uv, wood, foliage, parts } = geometry;
   const views = [];
   const accessors = [];
@@ -93,9 +102,9 @@ export function glb(input, { animation = "none" } = {}) {
   }
 
   if (animation === "growth") {
-    const steps = 8;
+    const steps = growthSteps;
     const times = Array.from({ length: steps + 1 }, (_, i) => i * 5 / steps);
-    const frames = times.slice(0, -1).map((_, i) => growthOffsets(geometry, mesh({ ...state, age: i / steps })));
+    const frames = times.slice(0, -1).map((_, i) => growthOffsets(geometry, meshAtAge?.(i / steps) ?? mesh({ ...state, age: i / steps })));
     const keyWeights = times.flatMap((_, i) => frames.map((_, j) => Number(i === j)));
     animate("Growth", times, frames, keyWeights);
   } else if (animation === "wind") {

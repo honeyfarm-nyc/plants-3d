@@ -11,6 +11,10 @@
 <header>
   <strong class="brand"><span aria-hidden="true">✳</span> Plants 3D Studio</strong>
   <div class="tools">
+    <select id="compute-backend" hidden aria-label="Generation processor">
+      <option value="">Default processor</option><option value="auto">Automatic</option>
+      <option value="cpu">CPU</option><option value="cuda">NVIDIA CUDA</option>
+    </select>
     <select id="preset" aria-label="Species preset"><option value="">Apply preset</option></select>
     <button id="undo" title="Ctrl or Command+Z" disabled>Undo</button>
     <button id="redo" title="Ctrl or Command+Shift+Z" disabled>Redo</button>

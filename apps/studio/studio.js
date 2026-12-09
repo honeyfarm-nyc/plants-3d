@@ -2,7 +2,7 @@ import { connections, fields, materials, presets, project, stages } from "./core
 import { centerline, grow, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 
 import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
-import { glb } from "./core/glb.js";
+import { exportAges, glb } from "./core/glb.js";
 import { sceneControls } from "./scene-controls.js";
 
 const element = id => document.getElementById(id);
@@ -21,6 +21,13 @@ const offsets = ["X", "Y", "Z"].map(axis => {
 let state = project();
 let tree;
 let geometry;
+let renderedState;
+let newestPreview;
+let previewRunning = false;
+const engine = window.plantsEngine;
+const backendPicker = element("compute-backend");
+backendPicker.hidden = !engine;
+backendPicker.onchange = refresh;
 let selection = "trunk";
 let stage = 0;
 let yaw = 0.6;
@@ -42,9 +49,10 @@ function status(message) {
   element("status").textContent = message;
 }
 
-function refresh() {
-  tree = grow(state);
-  geometry = mesh(state, tree);
+function presentTree(snapshot, result, backend, surface = mesh(snapshot, result)) {
+  renderedState = snapshot;
+  tree = result;
+  geometry = surface;
   if (!tree.segments.some(item => item.id === selection)) selection = "trunk";
   const ids = tree.segments.map(item => item.id);
   if (ids.length !== listedSegments.length || ids.some((id, i) => id !== listedSegments[i])) {
@@ -52,7 +60,31 @@ function refresh() {
     listedSegments = ids;
   }
   element("branch").value = selection;
+  document.body.dataset.preview = "ready";
   syncSelection();
+  if (!playing()) status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · " +
+    backend + " · LOD " + snapshot.lod);
+}
+
+async function pumpPreview() {
+  const request = newestPreview;
+  previewRunning = true;
+  try {
+    const { trees: [result], meshes: [surface], backend } = await engine.generate(
+      request.snapshot, [request.snapshot.age], request.backend, true);
+    if (request === newestPreview) presentTree(request.snapshot, result, backend.toUpperCase(), surface);
+  } catch (error) {
+    if (request === newestPreview) {
+      document.body.dataset.preview = "error";
+      status(error.message);
+    }
+  } finally {
+    previewRunning = false;
+    if (request !== newestPreview) void pumpPreview();
+  }
+}
+
+function refresh() {
   for (const [node, sources] of Object.entries(connections)) {
     element("source-" + node).textContent = sources[state.graph[node]];
   }
@@ -60,7 +92,15 @@ function refresh() {
   growthSlider.value = maturity;
   growthSlider.setAttribute("aria-valuetext", maturity + "% mature");
   element("growth-value").value = maturity + "%";
-  if (!playing()) status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · LOD " + state.lod);
+  if (!engine) {
+    presentTree(state, grow(state), "Web engine");
+    return;
+  }
+  newestPreview = { snapshot: state, backend: backendPicker.value || undefined };
+  document.body.dataset.preview = "pending";
+  handles = [];
+  if (!tree) status("Starting Python generation…");
+  if (!previewRunning) void pumpPreview();
 }
 
 function syncSelection() {
@@ -206,6 +246,7 @@ document.addEventListener("visibilitychange", () => {
 
 function draw() {
   if (!tree) return;
+  const state = renderedState;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   const pixelRatio = window.devicePixelRatio || 1;
@@ -288,7 +329,7 @@ function draw() {
     graphics.strokeStyle = "#f3ce88";
     graphics.lineWidth = 2;
     graphics.stroke();
-    if (editShape) {
+    if (editShape && (!engine || document.body.dataset.preview === "ready")) {
       const { item, points } = selected;
       handles.push({ kind: "bend", point: points[3], value: item.bend, id: item.id });
       if (item.parent) handles.push({
@@ -464,15 +505,24 @@ element("file").onchange = async event => {
   }
 };
 element("save").onclick = () => save("tree.plants.json", "application/json", JSON.stringify(state, null, 2));
-element("export").onclick = () => save("tree.obj", "text/plain", obj(state));
-element("export-glb").onclick = () => {
-  const animation = element("animation").value;
+async function exportTree(format) {
+  const snapshot = state;
+  const animation = format === "glb" ? element("animation").value : "none";
   try {
-    save("tree.glb", "model/gltf-binary", glb(state, { animation }));
+    const ages = exportAges(snapshot.age, animation);
+    const generated = engine ? await engine.generate(snapshot, ages, backendPicker.value || undefined, true) : null;
+    const byAge = generated && new Map(ages.map((age, i) => [age, generated.meshes[i]]));
+    if (format === "obj") {
+      await save("tree.obj", "text/plain", obj(snapshot, byAge?.get(snapshot.age)));
+    } else {
+      await save("tree.glb", "model/gltf-binary", glb(snapshot, { animation, meshAtAge: age => byAge?.get(age) }));
+    }
   } catch (error) {
     status(error.message);
   }
-};
+}
+element("export").onclick = () => exportTree("obj");
+element("export-glb").onclick = () => exportTree("glb");
 const preset = element("preset");
 for (const [id, entry] of Object.entries(presets)) preset.add(new Option(entry.label, id));
 preset.onchange = () => {

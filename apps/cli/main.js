@@ -1,9 +1,11 @@
 import { parseArgs } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
 import { connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
-import { grow, mesh, obj } from "../../src/tree.js";
+import { obj } from "../../src/tree.js";
 
-import { glb } from "../../src/glb.js";
+import { exportAges, glb } from "../../src/glb.js";
+import { fileURLToPath } from "node:url";
+import { pythonWorker } from "../desktop/python-worker.cjs";
 
 const help = `Plants 3D CLI
 
@@ -23,7 +25,7 @@ const help = `Plants 3D CLI
   --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
-  --format obj|glb --animation none|growth|wind
+  --format obj|glb --animation none|growth|wind --backend cpu|auto|cuda
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID
   Prune, restore, pin, unpin, bend, and unbend flags may be repeated.`;
@@ -48,6 +50,7 @@ async function run() {
     preset: { type: "string" },
     format: { type: "string" },
     animation: { type: "string" },
+    backend: { type: "string" },
     volume: { type: "string", multiple: true },
     "clear-volumes": { type: "boolean" },
     frames: { type: "string" },
@@ -122,43 +125,54 @@ async function run() {
   }
   const state = project(data);
   const json = value => JSON.stringify(value, null, 2) + "\n";
-  let result;
-  if (command === "inspect") {
-    const tree = grow(state);
-    const geometry = mesh(state);
-    result = json({ project: state, segments: tree.segments, leaves: tree.leaves.length,
-      mesh: { vertices: geometry.vertices.length, faces: geometry.wood.length + geometry.foliage.length } });
-  } else if (command === "timeline") {
-    const frames = Number(values.frames ?? 12);
-    const from = Number(values.from ?? 0);
-    const to = Number(values.to ?? 1);
-    if (!Number.isInteger(frames) || frames < 2 || frames > 120) {
-      throw new Error("--frames must be an integer between 2 and 120");
-    }
-    if (values.from?.trim() === "" || values.to?.trim() === "" ||
-        !(0 <= from && from <= to && to <= 1)) {
-      throw new Error("Timeline maturity must satisfy 0 <= from <= to <= 1");
-    }
-    const samples = Array.from({ length: frames }, (_, frame) => {
-      const age = frame === frames - 1 ? to : from + (to - from) * frame / (frames - 1);
-      const tree = grow({ ...state, age });
-      return { frame, age, trunkHeight: tree.segments[0].end[1],
-        segments: tree.segments.length, leaves: tree.leaves.length };
-    });
-    result = json({ project: state, frames: samples });
-  } else {
-    if (command === "project") result = json(state);
-    else {
-      const format = values.format ?? (values.output?.toLowerCase().endsWith(".glb") ? "glb" : "obj");
-      if (!["glb", "obj"].includes(format)) throw new Error("Unknown export format " + format);
-      if (format === "obj" && values.animation && values.animation !== "none") {
-        throw new Error("Animation export requires GLB");
-      }
-      result = format === "glb" ? glb(state, { animation: values.animation }) : obj(state);
-    }
-  }
+  const result = command === "project" ? json(state) : await evaluate(command, state, values, json);
   if (values.output) await writeFile(values.output, result, "utf8");
   else process.stdout.write(result);
+}
+
+async function evaluate(command, state, values, json) {
+  const backend = values.backend;
+  if (backend !== undefined && !["cpu", "auto", "cuda"].includes(backend)) {
+    throw new Error("Invalid generation backend");
+  }
+  const worker = pythonWorker(fileURLToPath(new URL("../../src/python/worker.py", import.meta.url)));
+  try {
+    if (command === "inspect") {
+      const { trees: [tree], meshes: [geometry], backend: used } =
+        await worker.generate(state, [state.age], backend, true);
+      return json({ project: state, backend: used, segments: tree.segments, leaves: tree.leaves.length,
+        mesh: { vertices: geometry.vertices.length, faces: geometry.wood.length + geometry.foliage.length } });
+    }
+    if (command === "timeline") {
+      const frames = Number(values.frames ?? 12);
+      const from = Number(values.from ?? 0);
+      const to = Number(values.to ?? 1);
+      if (!Number.isInteger(frames) || frames < 2 || frames > 120) {
+        throw new Error("--frames must be an integer between 2 and 120");
+      }
+      if (values.from?.trim() === "" || values.to?.trim() === "" ||
+          !(0 <= from && from <= to && to <= 1)) {
+        throw new Error("Timeline maturity must satisfy 0 <= from <= to <= 1");
+      }
+      const ages = Array.from({ length: frames }, (_, frame) =>
+        frame === frames - 1 ? to : from + (to - from) * frame / (frames - 1));
+      const { frames: samples, backend: used } = await worker.generate(state, ages, backend, false, true);
+      return json({ project: state, backend: used, frames: samples.map((sample, frame) =>
+        ({ frame, age: ages[frame], ...sample })) });
+    }
+    const format = values.format ?? (values.output?.toLowerCase().endsWith(".glb") ? "glb" : "obj");
+    const animation = values.animation ?? "none";
+    if (!["glb", "obj"].includes(format)) throw new Error("Unknown export format " + format);
+    if (!["none", "growth", "wind"].includes(animation)) throw new Error("Invalid GLB animation");
+    if (format === "obj" && animation !== "none") throw new Error("Animation export requires GLB");
+    const ages = exportAges(state.age, animation);
+    const { meshes } = await worker.generate(state, ages, backend, true);
+    if (format === "obj") return obj(state, meshes[0]);
+    const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
+    return glb(state, { animation, meshAtAge: age => byAge.get(age) });
+  } finally {
+    worker.close();
+  }
 }
 
 run().catch(error => {

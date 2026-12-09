@@ -7,6 +7,19 @@ const { openStudio, registerStudio } = require("../apps/desktop/window.cjs");
 
 const screenshots = process.argv.find(arg => arg.startsWith("--screenshots="))?.slice(14);
 
+const waitForPreview = `() => new Promise((resolve, reject) => {
+  const observer = new MutationObserver(check);
+  function check() {
+    const state = document.body.dataset.preview;
+    if (state !== "ready" && state !== "error") return;
+    observer.disconnect();
+    if (state === "ready") resolve();
+    else reject(new Error(document.querySelector("#status").textContent));
+  }
+  observer.observe(document.body, { attributes: true, attributeFilter: ["data-preview"] });
+  check();
+})`;
+
 async function capture(window, name) {
   if (!screenshots) return;
   await mkdir(screenshots, { recursive: true });
@@ -46,8 +59,10 @@ app.whenReady().then(async () => {
       window.webContents.once("did-finish-load", resolve);
       window.webContents.once("did-fail-load", (_event, _code, detail) => reject(new Error(detail)));
     });
+    await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
     await capture(window, "studio-overview.png");
-    const actual = await window.webContents.executeJavaScript(`(() => {
+    const actual = await window.webContents.executeJavaScript(`(async () => {
+      const waitForPreview = ${waitForPreview};
       const select = document.querySelector("#branch");
       const status = document.querySelector("#status");
       const before = select.options.length;
@@ -58,21 +73,26 @@ app.whenReady().then(async () => {
       offsets[1].value = "1";
       offsets[2].value = "1";
       document.querySelector("#pin").click();
+      await waitForPreview();
       const pinned = !document.querySelector("#unpin").disabled;
       document.querySelector("#prune").click();
+      await waitForPreview();
       const after = select.options.length;
       document.querySelector("#restore").click();
+      await waitForPreview();
       const restored = select.options.length;
       document.querySelectorAll("#nodes button")[2].click();
       const input = document.querySelector("#node-input");
       input.value = "trunk";
       input.dispatchEvent(new Event("change"));
+      await waitForPreview();
       const rewired = [...select.options].some(option => option.value === "trunk/twig-1");
       const slider = document.querySelector("#growth-age");
       const play = document.querySelector("#growth-play");
       slider.value = "25";
       slider.dispatchEvent(new Event("input"));
       const scrubbed = document.querySelector("#growth-value").value;
+      await waitForPreview();
       const reduced = select.options.length;
       const raf = window.requestAnimationFrame;
       const cancel = window.cancelAnimationFrame;
@@ -92,6 +112,7 @@ app.whenReady().then(async () => {
       const lod = document.querySelector("#parameters input");
       lod.value = "2";
       lod.dispatchEvent(new Event("input"));
+      await waitForPreview();
       return { before, after, restored, pinned, rewired, scrubbed, reduced, pausedLabel, played, idleLabel, status: status.textContent,
         canvas: document.querySelector("canvas").width };
     })()`);
@@ -124,6 +145,7 @@ app.whenReady().then(async () => {
         age.value = "48";
         age.dispatchEvent(new Event("input"));
       })()`);
+      await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
       await capture(window, "growth-timeline.png");
     }
     const authoring = await window.webContents.executeJavaScript(`(() => {
