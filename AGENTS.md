@@ -7,8 +7,10 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | Path | Responsibility |
 | --- | --- |
 | `src/project.js` | Project defaults, validation, presets, material settings, and graph connections |
-| `src/python/` | Desktop and CLI plant growth, mesh generation, and optional CuPy foliage computation |
-| `src/tree.js` | Mobile JavaScript generation, centerline helpers, and OBJ serialization |
+| `engine/` | Rust plant engine (`grow`, `mesh`): native worker binary for the CLI and desktop, WebAssembly module for Studio and mobile |
+| `src/engine-wasm.js` | Loads the WebAssembly engine in Node and browsers |
+| `src/tree.js` | JavaScript mirror of the engine (fallback when Rust is not built), centerline helpers, and OBJ serialization |
+| `src/python/` | CuPy worker used only for `--backend cuda` until the Rust GPU backend lands (#31) |
 | `src/environment.js` | Scene volume validation and mobile obstacle/shade intersection tests |
 | `src/glb.js` | GLB geometry, materials, wind attributes, and animation |
 | `src/authoring.js` | Shape edits, viewport drag math, and undo/redo history |
@@ -30,8 +32,8 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 
 ## Engine and compatibility
 
-- Put plant algorithms in `src/python/`. Keep the worker independent of UI APIs. The desktop Studio and CLI use its newline-delimited JSON protocol, and the current mobile Studio still uses the JavaScript implementation.
-- Keep CPU generation usable without third-party Python packages. Add GPU work behind the optional CuPy backend and check CPU/CUDA parity when NVIDIA hardware is available.
+- Put plant algorithms in `engine/` (Rust). Until #31 phase 3 removes it, mirror every change in `src/tree.js` and keep `tests/rust-engine.test.js` parity passing; `src/python/` only needs changes that CUDA generation depends on. Keep the engine independent of UI APIs; the CLI and desktop use its newline-delimited JSON protocol.
+- Build with `npm run build:engine` (native) and `npm run build:engine:wasm` (needs `rustup target add wasm32-unknown-unknown`). Run `cargo test --manifest-path engine/Cargo.toml` for engine changes.
 - Keep rendering and input handling in Studio. Keep Python process lifecycle, host configuration, and IPC outside the renderer.
 - Use `project()` to validate and normalize project data at the boundary. Saved `.plants.json` projects currently use schema version 1. Default optional fields so older projects still load. Plan a migration and test it before introducing an incompatible format change.
 - Preserve deterministic output for the same seed and settings. Keep segment IDs and parent relationships stable so pins, bends, pruning, and animation still refer to the intended segments after regeneration.
@@ -45,7 +47,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/python-worker.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/python-worker.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

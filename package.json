@@ -10,7 +10,9 @@
     "desktop": "electron .",
     "verify:desktop": "node scripts/verify-desktop.js",
     "package:desktop": "npm run build && node scripts/package-desktop.js",
-    "build": "node scripts/build.js"
+    "build": "node scripts/build.js",
+    "build:engine": "node scripts/build-engine.js",
+    "build:engine:wasm": "node scripts/build-engine.js --wasm"
   },
   "devDependencies": {
     "@capacitor/android": "^8.0.0",

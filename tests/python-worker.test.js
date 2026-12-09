@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { project, presets } from "../src/project.js";
 import { grow, mesh } from "../src/tree.js";
 import { glb, exportAges } from "../src/glb.js";
-import { pythonWorker } from "../apps/desktop/python-worker.cjs";
+import { pythonWorker } from "../apps/desktop/engine-worker.cjs";
 
 const script = fileURLToPath(new URL("../src/python/worker.py", import.meta.url));
 

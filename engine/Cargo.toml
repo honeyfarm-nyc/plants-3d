@@ -1,0 +1,23 @@
+[package]
+name = "plants-engine"
+version = "0.1.0"
+edition = "2021"
+description = "Plants 3D plant growth and mesh engine (native worker and WebAssembly)"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "plants-engine"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -104,7 +104,7 @@ claude mcp add plants-3d -- node /path/to/plants-3d/apps/cli/main.js mcp
 
 ## Backends
 
-The default backend uses the Python worker and falls back to JavaScript, with
-a warning, when Python is missing. `--backend js` skips Python, and
-`--backend cuda` requires an NVIDIA GPU with CuPy. All backends produce the
-same geometry.
+The default backend is the native Rust engine (`backend: "rust"` in results),
+then the Rust WebAssembly module (`"rust-wasm"`), then JavaScript (`"js"`, with a
+warning). `--backend js` forces JavaScript and `--backend cuda` needs an NVIDIA
+GPU with CuPy. All backends produce the same geometry.

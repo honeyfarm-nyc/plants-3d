@@ -115,16 +115,22 @@ test("errors carry codes, fields, allowed values, and exit codes", () => {
   assert.match(human.stderr, /^plants-3d: Height/);
 });
 
-test("a missing Python falls back to the JavaScript engine with a warning", () => {
-  const env = { PLANTS3D_PYTHON: "/nonexistent/python" };
+test("the Rust engine is the default and a missing build falls back to JavaScript with a warning", () => {
+  const built = parsed(run(["inspect", "--branches", "3", "--json"]));
+  assert.ok(["rust", "rust-wasm", "js"].includes(built.backend));
+  const env = { PLANTS3D_ENGINE: "none" };
   const result = run(["inspect", "--branches", "3", "--json"], env);
   assert.equal(result.status, 0, result.stderr);
   const envelope = parsed(result);
   assert.equal(envelope.backend, "js");
-  assert.match(envelope.warnings[0], /Python worker unavailable/);
+  assert.match(envelope.warnings[0], /Rust engine not built/);
   const reference = parsed(run(["inspect", "--branches", "3", "--backend", "js", "--json"]));
   assert.deepEqual(envelope.stats, reference.stats);
-  const cuda = run(["inspect", "--backend", "cuda", "--json"], env);
+  assert.deepEqual(built.stats, reference.stats, "Rust and JavaScript agree");
+  const forced = run(["inspect", "--backend", "rust", "--json"], env);
+  assert.equal(forced.status, 3);
+  assert.equal(parsed(forced).error.code, "GENERATION_FAILED");
+  const cuda = run(["inspect", "--backend", "cuda", "--json"], { PLANTS3D_PYTHON: "/nonexistent/python" });
   assert.equal(cuda.status, 3);
   assert.equal(parsed(cuda).error.code, "GENERATION_FAILED");
 });

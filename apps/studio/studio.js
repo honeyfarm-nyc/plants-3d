@@ -6,12 +6,14 @@ import { exportAges, glb } from "./core/glb.js";
 import { sceneControls } from "./scene-controls.js";
 import { textureModes } from "./core/textures.js";
 import { createViewport } from "./viewport.js";
+import { loadWasmEngine } from "./core/engine-wasm.js";
 
 const element = id => document.getElementById(id);
 const canvas = element("view");
 const overlay = canvas.getContext("2d");
 const backdrop = element("view-back").getContext("2d");
 let gpu = null;
+let wasmEngine = null;
 let uploaded = null;
 let lastBackend = "";
 const preferredRenderer = new URLSearchParams(location.search).get("renderer") ?? undefined;
@@ -119,6 +121,16 @@ function refresh() {
   growthSlider.setAttribute("aria-valuetext", maturity + "% mature");
   element("growth-value").value = maturity + "%";
   if (!engine) {
+    if (wasmEngine) {
+      try {
+        const { trees: [result], meshes: [surface] } = wasmEngine.generate(state, [state.age], "rust", true);
+        presentTree(state, result, "Rust (WebAssembly)", surface);
+        return;
+      } catch (error) {
+        console.warn("WebAssembly engine failed; using JavaScript:", error.message);
+        wasmEngine = null;
+      }
+    }
     presentTree(state, grow(state), "Web engine");
     return;
   }
@@ -603,6 +615,11 @@ stages.forEach((node, i) => {
 });
 new ResizeObserver(draw).observe(canvas);
 startRenderer();
+if (!engine) loadWasmEngine().then(loaded => {
+  if (!loaded) return;
+  wasmEngine = loaded;
+  refresh();
+}, error => console.warn("WebAssembly engine unavailable:", error.message));
 showStage(0);
 showVolumes();
 refresh();

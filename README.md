@@ -13,13 +13,18 @@ Plants 3D Studio is entirely AI-written, with guidance and direction from projec
 
 ## Windows, Linux, and macOS
 
-Install Node.js 22 or later and Python 3.12 or later. From the repository root:
+Install Node.js 22 or later and [Rust](https://rustup.rs). From the repository root:
 
 ```sh
 npm ci
+npm run build:engine        # native Rust engine for the CLI and desktop app
+npm run build:engine:wasm   # optional: WebAssembly engine for the browser and mobile Studio
 npm run build
 npm run desktop
 ```
+
+Without a Rust build, everything still runs on the slower JavaScript engine and
+the CLI adds a warning. Python is only needed for NVIDIA CUDA generation.
 
 Drag in the viewport to orbit. Use the wheel or the viewport buttons to zoom.
 Select a node to edit its parameters. Click a branch or choose it in the branch
@@ -130,19 +135,17 @@ start with [llms.txt](llms.txt), the [agent guide](docs/agents-guide.md), and th
   and `inspect_plant` tools. For example, in Claude Code:
   `claude mcp add plants-3d -- node /path/to/plants-3d/apps/cli/main.js mcp`.
   Other MCP clients use `{ "command": "node", "args": ["/path/to/plants-3d/apps/cli/main.js", "mcp"] }`.
-- `--backend js` runs without Python. Without an explicit backend, a missing
-  Python falls back to the JavaScript engine and adds a warning.
+- The default backend is the native Rust engine, then the Rust WebAssembly
+  module, then the JavaScript engine with a warning. `--backend rust` requires
+  Rust, `--backend js` forces JavaScript, and `--backend cuda` uses the CuPy worker.
 
 All modeling parameters, presets, scene volumes, branch edits, project files, and exports are
-available through the CLI. CPU generation requires Node.js and Python but no
-additional Python packages. The CLI and desktop editor send normalized projects
-to a persistent Python worker. The worker returns the hierarchy and meshed
-geometry so remodeling runs outside the UI thread.
-
-The worker expects `python` on Windows and `python3` on Linux and macOS. Set
-`PLANTS3D_PYTHON` to an absolute Python executable path to use a virtual environment.
-Packaged desktop builds include the worker source and use that installed Python.
-The current Android and iOS editor uses the existing JavaScript engine.
+available through the CLI. The CLI and desktop editor send normalized projects
+to a persistent Rust worker (`engine/`), which returns the hierarchy and meshed
+geometry so remodeling runs outside the UI thread. Set `PLANTS3D_ENGINE` to a
+worker binary path, or to `none` to skip Rust. Packaged desktop builds include
+the worker. The browser, Android, and iOS Studio run the same Rust engine as
+WebAssembly when `npm run build:engine:wasm` has been run, and JavaScript otherwise.
 
 ```sh
 node apps/cli/main.js --help
@@ -166,7 +169,8 @@ The desktop **Generation processor** selector and the CLI `--backend` flag suppo
 falls back to CPU if unavailable. Explicit CUDA mode reports an error if it
 cannot run. Set `PLANTS3D_BACKEND` to change the default.
 
-CUDA runs the batched leaf-card position calculations using CuPy. Growth of
+CUDA still runs through the Python worker and CuPy; moving it to Rust (CubeCL, with
+WebGPU on other vendors) is tracked in #31. CUDA runs the batched leaf-card position calculations using CuPy. Growth of
 the branch hierarchy, branch meshing, and export serialization run on the CPU.
 Use the [CuPy installation guide](https://docs.cupy.dev/en/stable/install.html)
 to choose the package matching your NVIDIA driver and runtime. For example, on
