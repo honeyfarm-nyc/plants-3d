@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+<title>Plants 3D Studio</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<header>
+  <strong class="brand"><span aria-hidden="true">✳</span> Plants 3D Studio</strong>
+  <div class="tools">
+    <button id="open">Open</button><button id="save">Save project</button>
+    <button id="export" class="accent">Export OBJ</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+<main>
+  <section class="workspace">
+    <section class="viewport" aria-label="3D viewport">
+      <canvas id="view" aria-label="Tree model preview"></canvas>
+      <div class="view-tools"><button id="orbit-left" aria-label="Orbit left">←</button><button id="orbit-right" aria-label="Orbit right">→</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="reset-view">Frame</button></div>
+      <span class="orientation">Y ↑</span>
+    </section>
+    <section class="graph" aria-label="Plant node workspace">
+      <h2>Plant graph</h2><div id="nodes"></div>
+    </section>
+  </section>
+  <aside>
+    <h2 id="stage-title">Trunk</h2><div id="parameters"></div>
+    <section class="branch-panel">
+      <h2>Branch inspector</h2>
+      <label for="branch">Selected segment</label><select id="branch"></select>
+      <div id="offsets"></div>
+      <div class="edit-tools">
+        <button id="pin">Set pin</button><button id="unpin">Clear pin</button>
+        <button id="prune">Prune</button><button id="restore">Restore cuts</button>
+      </div>
+    </section>
+  </aside>
+</main>
+<footer id="status" role="status"></footer>
+<script type="module" src="studio.js"></script>
+</body>
+</html>

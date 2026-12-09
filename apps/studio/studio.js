@@ -1,0 +1,269 @@
+import { fields, project, stages } from "./core/project.js";
+import { grow, obj, subtract, visibleSegments } from "./core/tree.js";
+
+const element = id => document.getElementById(id);
+const canvas = element("view");
+const graphics = canvas.getContext("2d");
+const offsets = ["X", "Y", "Z"].map(axis => {
+  const label = document.createElement("label");
+  label.textContent = "Δ" + axis + " (m)";
+  const input = document.createElement("input");
+  input.type = "number";
+  input.step = "0.01";
+  label.append(input);
+  element("offsets").append(label);
+  return input;
+});
+let state = project();
+let tree;
+let selection = "trunk";
+let stage = 0;
+let yaw = 0.6;
+let pitch = 0.18;
+let zoom = 1;
+let pickSegments = [];
+let down;
+
+function status(message) {
+  element("status").textContent = message;
+}
+
+function refresh() {
+  tree = grow(state);
+  if (!tree.segments.some(item => item.id === selection)) selection = "trunk";
+  element("branch").replaceChildren(...tree.segments.map(item => new Option(item.id, item.id)));
+  element("branch").value = selection;
+  syncSelection();
+  status(tree.segments.length + " segments · " + tree.leaves.length + " leaves · LOD " + state.lod);
+}
+
+function syncSelection() {
+  const item = tree.segments.find(segment => segment.id === selection);
+  const vector = state.pinned[selection] ?? subtract(item.end, item.start);
+  offsets.forEach((input, i) => {
+    input.value = Number(vector[i].toFixed(4));
+    input.disabled = !item.parent;
+  });
+  element("branch").value = selection;
+  element("prune").disabled = element("pin").disabled = !item.parent;
+  element("unpin").disabled = !state.pinned[selection];
+  element("restore").disabled = !state.pruned.length;
+  draw();
+}
+
+function setProject(next) {
+  state = project(next);
+  refresh();
+}
+
+function showStage(index) {
+  stage = index;
+  const node = stages[index];
+  element("stage-title").textContent = node.name;
+  [...element("nodes").querySelectorAll("button")].forEach((button, i) => {
+    button.setAttribute("aria-pressed", i === index);
+  });
+  element("parameters").replaceChildren(...node.fields.map(key => {
+    const spec = fields[key];
+    const label = document.createElement("label");
+    label.className = "field";
+    label.textContent = spec.label;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = spec.min;
+    input.max = spec.max;
+    input.step = spec.step;
+    input.value = state[key] ?? "";
+    if (key === "wall") input.placeholder = "Disabled";
+    input.addEventListener("input", () => {
+      if (input.value === "" && key !== "wall") return;
+      try {
+        setProject({ ...state, [key]: input.value === "" ? null : input.valueAsNumber });
+        input.setCustomValidity("");
+      } catch (error) {
+        input.setCustomValidity(error.message);
+        status(error.message);
+      }
+    });
+    input.addEventListener("blur", () => {
+      input.value = state[key] ?? "";
+      input.setCustomValidity("");
+    });
+    label.append(input);
+    return label;
+  }));
+}
+
+function draw() {
+  if (!tree) return;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const pixelRatio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * pixelRatio);
+  canvas.height = Math.round(height * pixelRatio);
+  graphics.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  const trunkHeight = tree.segments[0].end[1];
+  const pixels = Math.min(width, height) / (trunkHeight * 1.35) * zoom;
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+  function screen([x, y, z]) {
+    const rotated = z * cosY + x * sinY;
+    const up = y - trunkHeight * 0.47;
+    return [width / 2 + (x * cosY - z * sinY) * pixels,
+      height / 2 - (up * cosP - rotated * sinP) * pixels, rotated * cosP + up * sinP];
+  }
+  function path(points, close = false) {
+    graphics.beginPath();
+    graphics.moveTo(...points[0].slice(0, 2));
+    for (const point of points.slice(1)) graphics.lineTo(...point.slice(0, 2));
+    if (close) graphics.closePath();
+  }
+  graphics.strokeStyle = "#384d42";
+  graphics.lineWidth = 1;
+  const grid = trunkHeight / 5;
+  for (let i = -5; i <= 5; i++) {
+    path([screen([i * grid, 0, -5 * grid]), screen([i * grid, 0, 5 * grid])]);
+    graphics.stroke();
+    path([screen([-5 * grid, 0, i * grid]), screen([5 * grid, 0, i * grid])]);
+    graphics.stroke();
+  }
+  if (state.wall !== null) {
+    const x = state.wall;
+    path([[x, 0, -trunkHeight], [x, 0, trunkHeight], [x, trunkHeight, trunkHeight],
+      [x, trunkHeight, -trunkHeight]].map(screen), true);
+    graphics.fillStyle = "#8da5a02b";
+    graphics.fill();
+    graphics.strokeStyle = "#809f92";
+    graphics.stroke();
+  }
+  pickSegments = visibleSegments(tree.segments, state.lod).map(item => ({
+    item, points: [screen(item.start), screen(item.end)]
+  }));
+  const leaves = tree.leaves.map(leaf => ({ points: leaf.points.map(screen), leaf: true }));
+  [...pickSegments, ...leaves].sort((a, b) => a.points[0][2] - b.points[0][2]).forEach(entry => {
+    if (entry.leaf) {
+      path(entry.points, true);
+      graphics.fillStyle = entry.points[0][2] > 0 ? "#8ac478" : "#568851";
+      graphics.fill();
+      return;
+    }
+    path(entry.points);
+    graphics.lineCap = "round";
+    graphics.lineWidth = Math.max(1, entry.item.radius * pixels * 1.65);
+    graphics.strokeStyle = entry.item.id === selection ? "#f3ce88" : "#ac8c66";
+    graphics.stroke();
+  });
+}
+
+function distanceToSegment(x, y, [a, b]) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const squared = dx * dx + dy * dy;
+  const t = squared ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / squared)) : 0;
+  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+}
+
+canvas.addEventListener("pointerdown", event => {
+  if (down) return;
+  canvas.setPointerCapture(event.pointerId);
+  down = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw, pitch };
+});
+canvas.addEventListener("pointermove", event => {
+  if (!down || down.id !== event.pointerId) return;
+  yaw = down.yaw + (event.clientX - down.x) / 170;
+  pitch = Math.max(-1.2, Math.min(1.2, down.pitch + (event.clientY - down.y) / 170));
+  draw();
+});
+canvas.addEventListener("pointerup", event => {
+  if (!down || down.id !== event.pointerId) return;
+  if (Math.hypot(event.clientX - down.x, event.clientY - down.y) < 5) {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    const hits = pickSegments.map(entry => ({ id: entry.item.id, distance: distanceToSegment(x, y, entry.points) }));
+    hits.sort((a, b) => a.distance - b.distance);
+    if (hits[0]?.distance < 10) {
+      selection = hits[0].id;
+      syncSelection();
+    }
+  }
+  down = null;
+});
+canvas.addEventListener("pointercancel", () => { down = null; });
+function zoomBy(factor) {
+  zoom = Math.min(4, Math.max(0.3, zoom * factor));
+  draw();
+}
+canvas.addEventListener("wheel", event => {
+  event.preventDefault();
+  zoomBy(Math.exp(-event.deltaY * 0.001));
+}, { passive: false });
+element("orbit-left").onclick = () => { yaw -= 0.25; draw(); };
+element("orbit-right").onclick = () => { yaw += 0.25; draw(); };
+element("zoom-in").onclick = () => zoomBy(1.2);
+element("zoom-out").onclick = () => zoomBy(1 / 1.2);
+element("reset-view").onclick = () => { yaw = 0.6; pitch = 0.18; zoom = 1; draw(); };
+element("branch").onchange = event => { selection = event.target.value; syncSelection(); };
+element("pin").onclick = () => {
+  try {
+    setProject({ ...state, pinned: { ...state.pinned, [selection]: offsets.map(input => input.valueAsNumber) } });
+  } catch (error) {
+    status(error.message);
+  }
+};
+element("unpin").onclick = () => {
+  const pinned = { ...state.pinned };
+  delete pinned[selection];
+  setProject({ ...state, pinned });
+};
+element("prune").onclick = () => setProject({ ...state, pruned: [...state.pruned, selection] });
+element("restore").onclick = () => setProject({ ...state, pruned: [] });
+
+async function save(name, mime, content) {
+  try {
+    const bridge = window.Capacitor;
+    if (bridge?.isNativePlatform()) {
+      const filesystem = bridge.registerPlugin("Filesystem");
+      const share = bridge.registerPlugin("Share");
+      const file = await filesystem.writeFile({ path: name, data: content, directory: "CACHE", encoding: "utf8" });
+      await share.share({ title: name, files: [file.uri] });
+    } else {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([content], { type: mime }));
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+  } catch (error) {
+    status(error.message);
+  }
+}
+element("open").onclick = () => element("file").click();
+element("file").onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    setProject(JSON.parse(await file.text()));
+    showStage(stage);
+  } catch (error) {
+    status(error.message);
+  } finally {
+    event.target.value = "";
+  }
+};
+element("save").onclick = () => save("tree.plants.json", "application/json", JSON.stringify(state, null, 2));
+element("export").onclick = () => save("tree.obj", "text/plain", obj(state));
+stages.forEach((node, i) => {
+  if (i) {
+    const arrow = document.createElement("span");
+    arrow.className = "arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "→";
+    element("nodes").append(arrow);
+  }
+  const button = document.createElement("button");
+  button.textContent = node.name;
+  button.onclick = () => showStage(i);
+  element("nodes").append(button);
+});
+new ResizeObserver(draw).observe(canvas);
+showStage(0);
+refresh();

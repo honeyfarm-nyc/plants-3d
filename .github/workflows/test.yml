@@ -1,0 +1,23 @@
+name: Test Plants 3D
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npx electron scripts/smoke-desktop.cjs
+      - if: runner.os != 'Linux'
+        run: npx electron scripts/smoke-desktop.cjs

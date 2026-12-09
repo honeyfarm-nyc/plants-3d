@@ -1,16 +1,83 @@
-# Plants 3D
+# Plants 3D Studio
 
-Plants 3D is an independent procedural vegetation modeling project. The first prototype generates a leafless tree from a seed and writes a Y-up Wavefront OBJ. It uses the Python standard library.
+Plants 3D Studio is an independent procedural vegetation authoring tool inspired
+by Bentley PlantFactory. It is intended for artists and technical users who
+need editable plants for environments, games, animation, or architectural
+visualization. Generate a tree, adjust its trunk, branches, twigs, and leaves,
+then save the editable project or export a Y-up Wavefront OBJ in meters.
+Generators, scene inputs, and individual branch edits share one project format
+across desktop, mobile, and automated production workflows.
 
-```powershell
-python generate_tree.py tree.obj --seed 42 --height 8 --branches 22
+## Windows, Linux, and macOS
+
+Install Node.js 22 or later. From the repository root:
+
+```sh
+npm ci
+npm run build
+npm run desktop
 ```
 
-Import the OBJ in Blender with Y as the source up axis. Height is the trunk height in meters. Each primary branch produces three twigs. The prototype exports intersecting tubes and has no bark materials or foliage.
+Drag in the viewport to orbit. Use the wheel or the viewport buttons to zoom.
+Select a node to edit its parameters. Click a branch or choose it in the branch
+inspector to prune it or pin its endpoint offset. Pins are relative to the start
+of the segment and survive changes to the seed and maturity. A wall takes
+precedence over a pin when it limits the branch.
 
-## Development direction
+The graph currently has a fixed trunk → branches → twigs → leaves → output
+pipeline. Maturity controls branch emergence and scale. The wall is a vertical
+plane on the positive X side of the trunk. Shade is a directional growth
+parameter. This release uses straight, intersecting wood sections and leaf cards.
 
-1. Store the trunk, branches, and twigs as a hierarchy before meshing. Give branches persistent IDs so edits such as pruning and pinning can survive regeneration. [SpeedTree freehand techniques](https://docs.unity.com/en-us/speedtree-modeler/10/freehand)
-2. Build a node editor and live preview around reusable trunk, branch, twig, and leaf generators. [Bentley PlantFactory](https://www.bentley.com/products/e-on-software/) · [SideFX Labs tree tools](https://www.sidefx.com/docs/houdini/labs/)
-3. Add growth over time and scene inputs for shade, obstacles, and pruning. Test these on street trees growing beside buildings. [The Grove](https://www.thegrove3d.com/)
-4. Derive lower-detail meshes from the same hierarchy, then use branch pivots and leaf weights for wind animation in target engines. [SpeedTree level of detail](https://docs.unity.com/en-us/speedtree-modeler/10/level-of-detail) · [SideFX foliage tools](https://www.sidefx.com/products/houdini/world-building/foliage/)
+## Android and iOS
+
+```sh
+npm ci
+npm run build
+npx cap sync
+```
+
+- **Android:** Run `npx cap open android` and build in Android Studio with the
+  SDK specified in [android/variables.gradle](android/variables.gradle).
+- **iOS:** On macOS, run `npx cap open ios` and build with Xcode. Set a signing
+  team in the App target to install it on a physical device.
+
+## Command line
+
+All modeling parameters, branch edits, project files, and OBJ exports are
+available through the CLI. It requires Node.js and uses no installed packages.
+
+```sh
+node apps/cli/main.js --help
+node apps/cli/main.js project --height 9 --age 0.8 --wall 1.4 --shade 0.5 --pin branch-1=1,1,0 --prune branch-3 --output tree.plants.json
+node apps/cli/main.js inspect --project tree.plants.json
+node apps/cli/main.js export --project tree.plants.json --lod 2 --output tree.obj
+```
+
+The original dependency-free Python prototype is still available as
+`python generate_tree.py tree.obj`.
+
+## Roadmap
+
+| Area | Available now | Planned |
+| --- | --- | --- |
+| Procedural authoring | Parameterized trunk, branches, twigs, and leaf cards in a fixed graph | Editable connections, reusable node groups, curved and merged branch junctions, roots, flowers, fruit, and species presets |
+| Viewport editing | Orbit, zoom, branch selection, pruning, and persistent endpoint pins | Transform handles, freehand branch placement and shaping, undo and redo, and reusable presets |
+| Growth | Maturity, a directional shade control, and one planar obstacle | Growth timeline and animation, multiple scene obstacles, spatial light and shade, and competition with neighboring plants |
+| Runtime assets | Three mesh detail levels with geometry and foliage reduction | Impostors, transition controls, branch pivots and wind weights, animated foliage, and engine-ready asset export |
+| Materials and export | OBJ geometry split into wood and foliage groups | Bark and leaf materials, UV editing, GLB/glTF, and richer Blender and game-engine workflows |
+| Platforms and automation | Windows/Linux/macOS desktop source, Android/iOS native projects, and CLI generation tests | Packaged desktop and mobile releases, platform and device testing, and batch preset generation |
+
+The same project format and engine will remain the basis for both interactive
+editing and reproducible command-line generation.
+
+## Structure and tests
+
+- `packages/core` contains project validation, growth, plant hierarchy, and mesh export.
+- `apps/cli` contains the headless authoring and export commands.
+- `apps/studio` contains the shared editor, with an Electron shell in `apps/desktop`.
+- `android` and `ios` contain the Capacitor native projects.
+
+Run `npm test` for the engine and CLI tests. After `npm run build`, run
+`npx electron scripts/smoke-desktop.cjs` on a desktop session to test that the
+editor opens and responds to graph and branch edits.
