@@ -1,0 +1,315 @@
+// GPU mesh renderer for the Studio viewport: WebGPU first, then WebGL2.
+// It uses the same orthographic camera as the CPU overlay in studio.js, so picking and handles line up.
+import { materialTextures } from "./core/textures.js";
+
+const stride = 8; // position (3), normal (3), uv (2)
+
+function pack(geometry) {
+  const { vertices, normals, uv } = geometry;
+  const data = new Float32Array(vertices.length * stride);
+  let radius = 0, low = Infinity, high = -Infinity;
+  vertices.forEach(([x, y, z], i) => {
+    data.set([x, y, z, ...normals[i], ...uv[i]], i * stride);
+    radius = Math.max(radius, Math.hypot(x, z));
+    low = Math.min(low, y);
+    high = Math.max(high, y);
+  });
+  const indices = faces => {
+    const list = [];
+    for (const face of faces) {
+      for (let i = 1; i + 1 < face.length; i++) list.push(face[0] - 1, face[i] - 1, face[i + 1] - 1);
+    }
+    return new Uint32Array(list);
+  };
+  return { data, wood: indices(geometry.wood), foliage: indices(geometry.foliage),
+    bounds: { radius, low: Number.isFinite(low) ? low : 0, high: Number.isFinite(high) ? high : 0 } };
+}
+
+// Uniform block shared by both back ends (16 floats).
+function uniforms(camera, bounds, color, textured, cutout) {
+  const up = Math.max(Math.abs(bounds.high - camera.centerUp), Math.abs(bounds.low - camera.centerUp));
+  const range = Math.hypot(bounds.radius, up) * 1.05 + 0.01;
+  return new Float32Array([
+    camera.cosY, camera.sinY, camera.cosP, camera.sinP,
+    camera.centerUp, camera.pixels, 2 / camera.width, 2 / camera.height,
+    1 / range, textured ? 1 : 0, cutout, 0,
+    ...color, 1
+  ]);
+}
+
+function size(canvas) {
+  const ratio = window.devicePixelRatio || 1;
+  const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+  const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  return [width, height];
+}
+
+const wgsl = /* wgsl */ `
+struct Uniforms { view: vec4f, frame: vec4f, material: vec4f, color: vec4f };
+@group(0) @binding(0) var<uniform> u: Uniforms;
+@group(0) @binding(1) var surfaceSampler: sampler;
+@group(0) @binding(2) var surface: texture_2d<f32>;
+struct Varyings { @builtin(position) position: vec4f, @location(0) normal: vec3f, @location(1) uv: vec2f };
+
+@vertex fn vertexMain(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f) -> Varyings {
+  let rotated = p.z * u.view.x + p.x * u.view.y;
+  let up = p.y - u.frame.x;
+  let sx = (p.x * u.view.x - p.z * u.view.y) * u.frame.y;
+  let sy = (up * u.view.z - rotated * u.view.w) * u.frame.y;
+  let depth = rotated * u.view.z + up * u.view.w;
+  var out: Varyings;
+  out.position = vec4f(sx * u.frame.z, sy * u.frame.w, 0.5 - 0.5 * depth * u.material.x, 1.0);
+  out.normal = n;
+  out.uv = uv;
+  return out;
+}
+
+@fragment fn fragmentMain(v: Varyings) -> @location(0) vec4f {
+  let texel = textureSample(surface, surfaceSampler, v.uv);
+  if (u.material.y > 0.5 && texel.a < u.material.z) { discard; }
+  let shade = 0.68 + 0.32 * abs(dot(normalize(v.normal), vec3f(0.4, 0.8, 0.44)));
+  var rgb = u.color.rgb * shade;
+  if (u.material.y > 0.5) { rgb = rgb * texel.rgb; }
+  return vec4f(rgb, 1.0);
+}`;
+
+async function webgpu(canvas, onLost) {
+  if (!navigator.gpu) return null;
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+  if (!adapter) return null;
+  const device = await adapter.requestDevice();
+  const context = canvas.getContext("webgpu");
+  if (!context) return null;
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format, alphaMode: "premultiplied" });
+  let destroyed = false;
+  device.lost.then(info => { if (!destroyed) onLost?.(info.message); });
+  device.addEventListener("uncapturederror", event => console.error("WebGPU:", event.error.message));
+
+  const module = device.createShaderModule({ code: wgsl });
+  const pipeline = device.createRenderPipeline({
+    layout: "auto",
+    vertex: { module, entryPoint: "vertexMain", buffers: [{ arrayStride: stride * 4, attributes: [
+      { shaderLocation: 0, offset: 0, format: "float32x3" },
+      { shaderLocation: 1, offset: 12, format: "float32x3" },
+      { shaderLocation: 2, offset: 24, format: "float32x2" }
+    ] }] },
+    fragment: { module, entryPoint: "fragmentMain", targets: [{ format }] },
+    primitive: { topology: "triangle-list", cullMode: "none" },
+    depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" }
+  });
+  const { bark, leaf } = materialTextures();
+  const textures = [bark, leaf].map(image => {
+    const texture = device.createTexture({ size: [image.width, image.height], format: "rgba8unorm",
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture }, image.pixels, { bytesPerRow: image.width * 4 }, [image.width, image.height]);
+    return texture;
+  });
+  const samplers = ["repeat", "clamp-to-edge"].map(mode => device.createSampler({
+    magFilter: "linear", minFilter: "linear", addressModeU: mode, addressModeV: mode }));
+  const groups = [0, 1].map(i => {
+    const buffer = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: { buffer } },
+      { binding: 1, resource: samplers[i] },
+      { binding: 2, resource: textures[i].createView() }
+    ] });
+    return { buffer, group };
+  });
+  let mesh, depth;
+
+  function upload(data, usage) {
+    const buffer = device.createBuffer({ size: Math.max(4, data.byteLength), usage: usage | GPUBufferUsage.COPY_DST });
+    if (data.byteLength) device.queue.writeBuffer(buffer, 0, data);
+    return buffer;
+  }
+
+  return {
+    kind: "WebGPU",
+    setMesh(geometry) {
+      const packed = pack(geometry);
+      for (const buffer of [mesh?.vertex, mesh?.wood, mesh?.foliage]) buffer?.destroy();
+      mesh = { bounds: packed.bounds, counts: [packed.wood.length, packed.foliage.length],
+        vertex: upload(packed.data, GPUBufferUsage.VERTEX),
+        wood: upload(packed.wood, GPUBufferUsage.INDEX), foliage: upload(packed.foliage, GPUBufferUsage.INDEX) };
+    },
+    render(camera) {
+      const [width, height] = size(canvas);
+      if (!depth || depth.width !== width || depth.height !== height) {
+        depth?.destroy();
+        depth = device.createTexture({ size: [width, height], format: "depth24plus",
+          usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      }
+      const encoder = device.createCommandEncoder();
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store",
+          clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+        depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" }
+      });
+      if (mesh) {
+        pass.setPipeline(pipeline);
+        pass.setVertexBuffer(0, mesh.vertex);
+        [mesh.wood, mesh.foliage].forEach((indices, i) => {
+          if (!mesh.counts[i]) return;
+          device.queue.writeBuffer(groups[i].buffer, 0,
+            uniforms(camera, mesh.bounds, camera.colors[i], camera.textured, i ? 0.5 : 0));
+          pass.setBindGroup(0, groups[i].group);
+          pass.setIndexBuffer(indices, "uint32");
+          pass.drawIndexed(mesh.counts[i]);
+        });
+      }
+      pass.end();
+      device.queue.submit([encoder.finish()]);
+    },
+    destroy() {
+      destroyed = true;
+      device.destroy();
+    }
+  };
+}
+
+const vertexSource = `#version 300 es
+layout(location = 0) in vec3 p;
+layout(location = 1) in vec3 n;
+layout(location = 2) in vec2 uv;
+uniform vec4 view, frame, material, color;
+out vec3 vNormal;
+out vec2 vUv;
+void main() {
+  float rotated = p.z * view.x + p.x * view.y;
+  float up = p.y - frame.x;
+  float sx = (p.x * view.x - p.z * view.y) * frame.y;
+  float sy = (up * view.z - rotated * view.w) * frame.y;
+  float depth = rotated * view.z + up * view.w;
+  gl_Position = vec4(sx * frame.z, sy * frame.w, -depth * material.x, 1.0);
+  vNormal = n;
+  vUv = uv;
+}`;
+
+const fragmentSource = `#version 300 es
+precision highp float;
+uniform vec4 material, color;
+uniform sampler2D surface;
+in vec3 vNormal;
+in vec2 vUv;
+out vec4 outColor;
+void main() {
+  vec4 texel = texture(surface, vUv);
+  if (material.y > 0.5 && texel.a < material.z) discard;
+  float shade = 0.68 + 0.32 * abs(dot(normalize(vNormal), vec3(0.4, 0.8, 0.44)));
+  vec3 rgb = color.rgb * shade;
+  if (material.y > 0.5) rgb *= texel.rgb;
+  outColor = vec4(rgb, 1.0);
+}`;
+
+function webgl2(canvas, onLost) {
+  const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true });
+  if (!gl) return null;
+  canvas.addEventListener("webglcontextlost", event => { event.preventDefault(); onLost?.("WebGL context lost"); }, { once: true });
+  function shader(type, source) {
+    const object = gl.createShader(type);
+    gl.shaderSource(object, source);
+    gl.compileShader(object);
+    if (!gl.getShaderParameter(object, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(object));
+    return object;
+  }
+  const program = gl.createProgram();
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, vertexSource));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragmentSource));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  const location = Object.fromEntries(["view", "frame", "material", "color", "surface"]
+    .map(name => [name, gl.getUniformLocation(program, name)]));
+  const { bark, leaf } = materialTextures();
+  const textures = [[bark, gl.REPEAT], [leaf, gl.CLAMP_TO_EDGE]].map(([image, wrap]) => {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, image.width, image.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.pixels);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    return texture;
+  });
+  const vao = gl.createVertexArray();
+  const vertexBuffer = gl.createBuffer();
+  const indexBuffers = [gl.createBuffer(), gl.createBuffer()];
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+  [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([index, components, offset]) => {
+    gl.enableVertexAttribArray(index);
+    gl.vertexAttribPointer(index, components, gl.FLOAT, false, stride * 4, offset);
+  });
+  gl.bindVertexArray(null);
+  let mesh;
+
+  return {
+    kind: "WebGL2",
+    setMesh(geometry) {
+      const packed = pack(geometry);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, packed.data, gl.STATIC_DRAW);
+      [packed.wood, packed.foliage].forEach((indices, i) => {
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffers[i]);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      });
+      mesh = { bounds: packed.bounds, counts: [packed.wood.length, packed.foliage.length] };
+    },
+    render(camera) {
+      const [width, height] = size(canvas);
+      gl.viewport(0, 0, width, height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clearDepth(1);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LESS);
+      gl.disable(gl.CULL_FACE);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (!mesh) return;
+      gl.useProgram(program);
+      gl.bindVertexArray(vao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(location.surface, 0);
+      mesh.counts.forEach((count, i) => {
+        if (!count) return;
+        const block = uniforms(camera, mesh.bounds, camera.colors[i], camera.textured, i ? 0.5 : 0);
+        gl.uniform4fv(location.view, block.subarray(0, 4));
+        gl.uniform4fv(location.frame, block.subarray(4, 8));
+        gl.uniform4fv(location.material, block.subarray(8, 12));
+        gl.uniform4fv(location.color, block.subarray(12, 16));
+        gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffers[i]);
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+      });
+      gl.bindVertexArray(null);
+    },
+    destroy() {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+  };
+}
+
+// Returns a renderer or null when no GPU path is available (Studio then keeps its Canvas 2D painter).
+// `prefer` can be "webgpu", "webgl2", or "canvas" for testing a specific path.
+export async function createViewport(canvas, { onLost, prefer } = {}) {
+  if (prefer === "canvas") return null;
+  if (prefer !== "webgl2") {
+    try {
+      const renderer = await webgpu(canvas, onLost);
+      if (renderer) return renderer;
+    } catch (error) {
+      console.warn("WebGPU unavailable:", error.message);
+    }
+  }
+  // A canvas that already handed out a WebGPU context returns null here, so Studio falls back to Canvas 2D.
+  try {
+    return webgl2(canvas, onLost);
+  } catch (error) {
+    console.warn("WebGL2 unavailable:", error.message);
+    return null;
+  }
+}
+
+// Exposed for tests.
+export { pack, uniforms };

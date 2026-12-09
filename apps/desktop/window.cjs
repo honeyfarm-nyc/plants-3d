@@ -5,7 +5,7 @@ const { pythonWorker } = require("./python-worker.cjs");
 
 const studioURL = "plants://studio/index.html";
 
-const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
+const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
 protocol.registerSchemesAsPrivileged([
   { scheme: "plants", privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ]);
