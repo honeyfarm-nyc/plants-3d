@@ -193,6 +193,27 @@ app.whenReady().then(async () => {
     })()`);
     await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
     assert.deepEqual(orchard, { shape: "ovate", petiole: true, fruit: "round" });
+    const gesture = await window.webContents.executeJavaScript(`(() => {
+      const preset = document.querySelector("#preset");
+      preset.value = "silver-birch";
+      preset.dispatchEvent(new Event("change"));
+      document.querySelector("#nodes button").click();
+      const height = () => document.querySelector("#parameters input[data-field=height]");
+      const before = height().value;
+      for (const value of ["14", "15", "16"]) {
+        height().value = value;
+        height().dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      height().dispatchEvent(new Event("change", { bubbles: true }));
+      const edited = height().value;
+      document.querySelector("#undo").click();
+      const undone = height().value;
+      document.querySelector("#redo").click();
+      return { before, edited, undone, redone: height().value };
+    })()`);
+    assert.equal(gesture.edited, "16");
+    assert.equal(gesture.undone, gesture.before, "one undo reverts the whole field gesture");
+    assert.equal(gesture.redone, "16");
     const growthForms = await window.webContents.executeJavaScript(`(() => {
       const preset = document.querySelector("#preset");
       const fieldsFor = id => {
@@ -208,7 +229,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(growthForms, { grass: ["clump", "stemDiameter"], climber: ["supportDiameter", "stemDiameter"], tree: [],
       form: "succulent" });
     await verifyDownload(window);
-    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, and GLB download.");
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, one-step undo of field gestures, and GLB download.");
     app.exit(0);
   } catch (error) {
     console.error(error);
