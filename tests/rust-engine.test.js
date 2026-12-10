@@ -31,6 +31,8 @@ export const parityInputs = [
   { ...presets["common-foxglove"].settings, lod: 1 },
   { ...presets["wild-daffodil"].settings },
   { ...presets["moreton-bay-fig"].settings, attractors: 600, lod: 1 },
+  { ...presets["coconut-palm"].settings, leaves: 12, lod: 1 },
+  { ...presets["mexican-fan-palm"].settings, age: 0.6, pruned: ["branch-3"], season: "autumn" },
   { branches: 5, leaves: 2, roots: 4, rootFlare: 0.5, buttress: 0.6, rootSpread: 0.7, pruned: ["root-2"],
     bends: { "root-1": [0.2, 0, 0.1] }, pinned: { "root-3": [1, -0.1, 0.5] }, lod: 2 },
   { branches: 4, twigs: 2, leaves: 3, barkTileU: 3, barkTileV: 0.5, barkOffsetU: 0.2, barkOffsetV: 0.7, weld: 0.5 },

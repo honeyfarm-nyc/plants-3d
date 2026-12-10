@@ -158,6 +158,10 @@ show `ok: false` for that job, and the exit code is 3.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip
   branches.
+- **Palms**: `form: "palm"` with `frondType` (`pinnate` feather, `fan` palmate) and
+  `frondLength` (m). `branches` is the frond count, `leaves` the leaflet pairs (or
+  fan segments) per frond, `leafSize` the longest leaflet; fruit hangs at the crown.
+  See the `coconut-palm` and `mexican-fan-palm` presets.
 - **Roots** (woody only): `rootFlare` (0–1) flares the trunk base, `roots` (0–16)
   adds surface roots `root-1` … `root-N` sized by `rootSize` (× trunk radius) and
   `rootSpread` (× default length), and `buttress` (0–1) makes them tall planks.

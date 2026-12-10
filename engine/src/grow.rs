@@ -359,6 +359,8 @@ impl<'a> Grower<'a> {
                 stalks
             }
             "fern" => return (Vec::new(), Vec::new()),
+            // Palms flower and fruit at the crown, among the frond bases (coconuts, dates).
+            "palm" => trunk.into_iter().collect(),
             "stem" | "climber" => (0..self.segments.len()).collect(),
             _ => {
                 let parents: HashSet<&str> = self.segments.iter().filter_map(|s| s.parent.as_deref()).collect();
@@ -404,8 +406,14 @@ impl<'a> Grower<'a> {
                 for k in 0..count {
                     let id = format!("{}/fruit-{}", prefix, k + 1);
                     let heading = k as f64 * GOLDEN_ANGLE + random(p.seed, &id, "turn") * 2.0 * PI;
-                    let spread = if count > 1 { radius * 1.3 } else { 0.0 };
-                    let offset = [heading.cos() * spread, 0.0, heading.sin() * spread];
+                    let mut spread = if count > 1 { radius * 1.3 } else { 0.0 };
+                    let mut drop = 0.0;
+                    if p.form == "palm" {
+                        // Palm fruit hangs in a ring around the trunk just under the frond bases.
+                        spread = radius_at + radius;
+                        drop = radius_at * 1.5 + radius;
+                    }
+                    let offset = [heading.cos() * spread, -drop, heading.sin() * spread];
                     // Fruit hangs below its site, swinging slightly outward; cones on upright shoots stand up.
                     let hang = if p.fruit == "cone" && axis[1] > 0.5 { axis } else { unit([offset[0] + axis[0] * 0.3, -1.0, offset[2] + axis[2] * 0.3]) };
                     let center = add(add(point, offset), scale(hang, radius * if p.fruit == "pod" { 2.6 } else { 1.15 }));
@@ -506,6 +514,27 @@ impl<'a> Grower<'a> {
             let direction = [elevation.cos() * azimuth.cos(), elevation.sin(), elevation.cos() * azimuth.sin()];
             let radius = crown.radius * 0.45;
             self.segment(id, Some("trunk"), start, scale(direction, reach), radius, radius * 0.25);
+        }
+    }
+
+    /// Palm crown: `branches` fronds of `frond_length` from the top of the trunk, the youngest near-vertical in the
+    /// middle and older ones spreading and drooping outward (gravity arches them). Young palms carry fewer fronds.
+    fn palm_fronds(&mut self, crown: usize) {
+        let p = self.p;
+        let crown = self.segments[crown].clone();
+        let count = (p.branches as f64 * (0.4 + 0.6 * p.age)).ceil().max(1.0) as u32;
+        let up = (p.leaf_angle * PI / 180.0).max(0.2);
+        for i in 0..count {
+            let id = format!("branch-{}", i + 1);
+            let t = i as f64 / (count.max(2) - 1) as f64;
+            let azimuth = i as f64 * GOLDEN_ANGLE + (random(p.seed, &id, "angle") - 0.5) * 0.4;
+            // Fronds open from leafAngle above horizontal (the newest) to drooping below it (the oldest).
+            let elevation = up - t * (up + 0.45);
+            let reach = p.frond_length * (0.4 + 0.6 * p.age) * (0.85 + 0.15 * random(p.seed, &id, "reach")) * (0.7 + 0.3 * t.sqrt());
+            let start = add(crown.end, [azimuth.cos() * crown.tip * 0.6, -crown.tip * t, azimuth.sin() * crown.tip * 0.6]);
+            let direction = [elevation.cos() * azimuth.cos(), elevation.sin(), elevation.cos() * azimuth.sin()];
+            let radius = crown.tip * 0.32;
+            self.segment(id, Some("trunk"), start, scale(direction, reach), radius, radius * 0.2);
         }
     }
 
@@ -785,7 +814,11 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
         cuts: Vec::new(),
     };
     // Herbaceous stems keep a nearly constant, user-set diameter; a rosette's "trunk" is its short basal crown.
-    let (trunk_radius, trunk_tip) = if herb {
+    let (trunk_radius, trunk_tip) = if p.form == "palm" {
+        // A palm trunk is nearly cylindrical: stemDiameter at the base, a little narrower under the crown.
+        let radius = p.stem_diameter * 0.5 * (0.45 + 0.55 * p.age);
+        (radius, radius * 0.8)
+    } else if herb {
         // A bulb's stemDiameter is the bulb itself; its neck is about a third as wide.
         let radius = p.stem_diameter * 0.5 * (0.5 + 0.5 * p.age) * if p.form == "bulb" { 0.35 } else { 1.0 };
         (radius, radius * if crowned { 0.9 } else { 0.55 })
@@ -805,7 +838,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     };
     let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, trunk_height, 0.0], trunk_radius, trunk_tip);
     let colonized = p.form == "woody" && p.crown == "colonization";
-    let generic = !crowned && p.form != "climber" && !colonized;
+    let generic = !crowned && p.form != "climber" && p.form != "palm" && !colonized;
     let branch_count = if p.graph.branches == "trunk" && generic { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
     if colonized && p.graph.branches == "trunk" {
         if let Some(index) = trunk {
@@ -850,6 +883,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
         match p.form.as_str() {
             "fern" if p.graph.branches == "trunk" => g.fronds(index, height),
             "climber" if p.graph.branches == "trunk" => g.runners(index, height),
+            "palm" if p.graph.branches == "trunk" => g.palm_fronds(index),
             "bulb" => {
                 // The bulb sits just below ground with its neck (the crown) rising from it.
                 let radius = p.stem_diameter * 0.5 * (0.6 + 0.4 * p.age);
@@ -917,7 +951,37 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
                     i += 1 << p.lod;
                 }
             }
-        } else if p.form == "fern" {
+        } else if p.form == "palm" && p.frond_type == "fan" {
+            // Fan palms: a bare stalk ending in a fan of strap segments radiating from its tip.
+            for frond in g.segments.iter().filter(|s| s.parent.as_deref() == Some("trunk")) {
+                if p.graph.leaves == "none" {
+                    break;
+                }
+                let direction = direction_at(frond, 1.0);
+                let level = cross(direction, [0.0, 1.0, 0.0]);
+                let side = if hypot(level) > 1e-6 { unit(level) } else { [1.0, 0.0, 0.0] };
+                let normal = unit(cross(side, direction));
+                let spread = PI * 1.1;
+                let count = p.leaves.max(1);
+                let mut k = 0u32;
+                while k < count {
+                    let id = format!("{}/leaf-{}", frond.id, k);
+                    let a = -spread / 2.0 + spread * (k as f64 + 0.5) / count as f64;
+                    // Segments fold slightly up from the stalk and are longest in the middle of the fan.
+                    let out = unit(add(add(scale(direction, a.cos()), scale(side, a.sin())), scale(normal, 0.15)));
+                    let length = size * (1.0 - 0.35 * (a / (spread / 2.0)).abs());
+                    let across = unit(cross(normal, out));
+                    let half = length * p.leaf_width * 0.5;
+                    let base = frond.end;
+                    let middle = add(base, scale(out, length * 0.5));
+                    let points = [base, add(middle, scale(across, half)), add(base, scale(out, length)), subtract(middle, scale(across, half))];
+                    if shown(&id) && keep(&points) {
+                        leaves.push(Leaf::new(p, id, frond.id.clone(), points));
+                    }
+                    k += 1 << p.lod;
+                }
+            }
+        } else if p.form == "fern" || p.form == "palm" {
             // Each frond carries opposite pairs of leaflets (pinnae), longest below the middle and tapering to the tip.
             for frond in g.segments.iter().filter(|s| s.parent.as_deref() == Some("trunk")) {
                 if p.graph.leaves == "none" {
