@@ -45,9 +45,35 @@ export const nodePresets = {
   }
 };
 
+const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
+
+// Presets saved per node ({ version: 1, name: "Pine tips", nodes: { twigs: {...}, leaves: {...} } }), as early Studio
+// builds wrote them, become { label, nodes: [...], settings } after checking each node's settings belong to it.
+function fromPerNode(preset, field) {
+  const entries = Object.entries(preset.nodes);
+  if (!entries.length) throw new PlantsError("INVALID_PARAMETER", "nodes must list graph nodes", { field: field + ".nodes", allowed: Object.keys(nodeIds) });
+  for (const [node, values] of entries) {
+    if (!Object.hasOwn(nodeIds, node)) {
+      throw new PlantsError("INVALID_PARAMETER", "Unknown node " + node, { field: field + ".nodes." + node, allowed: Object.keys(nodeIds) });
+    }
+    if (!record(values)) throw invalid(field + ".nodes." + node, "Node settings must be an object");
+    for (const key of Object.keys(values)) {
+      if (!nodeIds[node].includes(key) || ["seed", "images"].includes(key)) {
+        throw new PlantsError("INVALID_PARAMETER", key + " is not a setting of the " + node + " node",
+          { field: field + ".nodes." + node + "." + key, allowed: nodeIds[node] });
+      }
+    }
+  }
+  const label = typeof preset.name === "string" && preset.name.trim() ? preset.name.trim().slice(0, 80) : undefined;
+  return { format: "plants-3d-node-preset", version: 1, ...(label ? { label } : {}), nodes: entries.map(([node]) => node),
+    settings: Object.assign({}, ...entries.map(([, values]) => values)) };
+}
+
 // Checks a preset ({ name?, label?, nodes, settings }) and returns it with only the settings that belong to its nodes.
+// Per-node presets ({ name, nodes: { node: settings } }) are accepted too and converted to that shape.
 export function validNodePreset(preset, field = "nodePreset") {
-  if (!preset || typeof preset !== "object" || Array.isArray(preset)) throw invalid(field, "A node preset must be an object");
+  if (!record(preset)) throw invalid(field, "A node preset must be an object");
+  if (record(preset.nodes) && preset.settings === undefined) preset = fromPerNode(preset, field);
   const { nodes, settings } = preset;
   if (!Array.isArray(nodes) || !nodes.length || !nodes.every(node => Object.hasOwn(nodeIds, node))) {
     throw new PlantsError("INVALID_PARAMETER", "nodes must list graph nodes", { field: field + ".nodes", allowed: Object.keys(nodeIds) });
@@ -60,8 +86,13 @@ export function validNodePreset(preset, field = "nodePreset") {
         (nodes.length > 1 ? "s" : ""), { field: field + ".settings." + key, allowed: [...owned] });
     }
   }
-  // Validate the values the same way a project would.
-  project(settings);
+  // Validate the values the same way a project would, reporting the preset field.
+  try {
+    project(settings);
+  } catch (error) {
+    if (!(error instanceof PlantsError) || !error.field) throw error;
+    throw new PlantsError(error.code, error.message, { field: field + ".settings." + error.field, allowed: error.allowed });
+  }
   return { ...preset, nodes: [...nodes], settings: { ...settings } };
 }
 

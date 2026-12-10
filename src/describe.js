@@ -211,7 +211,7 @@ export function catalogue() {
       forest: {
         fields: {
           name: "Forest name (scene root and placements).",
-          forest: "{ seed?, area?: [width, depth] m (default [20, 20], centred on the origin), count?: trees (default 10), spacing?: minimum distance m, scale?: [min, max], rotate?: true, lod?: 0|1|2, species: [{ preset?, project?, name?, weight?: 1, variants?: 1 }] }",
+          forest: "{ seed?, area?: [width, depth] m (default [20, 20], centred on the origin), count?: trees (default 10), spacing?: minimum distance m, scale?: [min, max], rotate?: true, lod?: 0|1|2, species: [{ preset?, nodePresets?, project?, name?, weight?: 1, variants?: 1 }] }",
           assets: "Asset path template (default assets/{name}.glb; .glb or .obj). Each species writes `variants` assets named <name>-<n>, once each.",
           placements: "Required .json: tool version, assets (path relative to this file, preset, presetVersion, seed, project, stats, sha256) and instances (id, asset, position, rotation radians about +Y, scale, height).",
           scene: "Optional .glb scene: each asset mesh stored once, one node per instance referencing it (glTF instancing), node extras.asset names the asset.",

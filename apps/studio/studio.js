@@ -1,7 +1,7 @@
 import { applyPreset, barkStyles, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
 import { faceGroups, materialColors } from "./core/surfaces.js";
 import { texturePixels } from "./core/textures.js";
-import { applyNodePreset, captureNodePreset, nodePresets } from "./core/node-presets.js";
+import { applyNodePreset, captureNodePreset, nodeIds, nodePresets, validNodePreset } from "./core/node-presets.js";
 import { imageSlots, isEmbedded } from "./core/images.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 import { usda } from "./core/usd.js";
@@ -468,6 +468,7 @@ function saveUserNodePresets(presets) {
   } catch (error) {
     status("Could not save the preset: " + error.message);
   }
+  listLibraryNodePresets();
 }
 
 // Node presets panel: apply a built-in or saved preset that includes this node, or save this node's settings.
@@ -929,6 +930,86 @@ preset.onchange = () => {
   showStage(stage);
   preset.value = "";
   status("Applied " + entry.label + " (" + entry.scientificName + ")");
+};
+
+// Node presets panel: every built-in and saved preset, capture of several nodes at once, and portable JSON files.
+const librarySelect = element("library-node-preset");
+function libraryChoice() {
+  const [kind, id] = librarySelect.value.split(/:(.*)/s);
+  if (!kind) return null;
+  const preset = kind === "builtin" ? nodePresets[id] : userNodePresets()[id];
+  return preset ? { id, preset } : null;
+}
+function listLibraryNodePresets(selected) {
+  const groups = [["Built in", "builtin", nodePresets], ["Saved", "user", userNodePresets()]].flatMap(([title, kind, table]) => {
+    const entries = Object.entries(table);
+    if (!entries.length) return [];
+    const group = document.createElement("optgroup");
+    group.label = title;
+    group.append(...entries.map(([id, preset]) => new Option(preset.label ?? id, kind + ":" + id)));
+    return [group];
+  });
+  librarySelect.replaceChildren(...groups);
+  if (selected) librarySelect.value = selected;
+}
+// Saved presets are keyed by a file-safe name made from their label.
+const presetSlug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+function rememberNodePreset(preset) {
+  const name = preset.name && /^[a-z0-9][a-z0-9-]{0,63}$/.test(preset.name) ? preset.name : presetSlug(preset.label ?? "") || "node-preset";
+  saveUserNodePresets({ ...userNodePresets(), [name]: { ...preset, name } });
+  listLibraryNodePresets("user:" + name);
+  showStage(stage);
+  status("Saved node preset " + (preset.label ?? name));
+}
+listLibraryNodePresets();
+element("node-preset-stages").append(...Object.keys(nodeIds).map(id => {
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.value = id;
+  label.append(check, " " + stages.find(stage => stage.name.toLowerCase() === id).name);
+  return label;
+}));
+element("capture-node-preset").onclick = () => {
+  const nodes = [...element("node-preset-stages").querySelectorAll("input:checked")].map(check => check.value);
+  const label = element("library-node-preset-name").value.trim();
+  try {
+    if (!nodes.length) throw new Error("Choose the nodes to capture");
+    if (!presetSlug(label)) throw new Error("Name the preset first");
+    rememberNodePreset(captureNodePreset(state, nodes, { name: presetSlug(label), label }));
+  } catch (error) {
+    status(error.message);
+  }
+};
+element("library-apply-node-preset").onclick = () => {
+  const choice = libraryChoice();
+  if (!choice) return;
+  try {
+    stopGrowth();
+    setProject(applyNodePreset(state, choice.preset));
+    showStage(stage);
+    status("Applied node preset " + (choice.preset.label ?? choice.id));
+  } catch (error) {
+    status(error.message);
+  }
+};
+element("export-node-preset").onclick = () => {
+  const choice = libraryChoice();
+  if (!choice) return;
+  const { format = "plants-3d-node-preset", version = 1, ...rest } = choice.preset;
+  save((choice.preset.name ?? choice.id) + ".plants-nodes.json", "application/json",
+    JSON.stringify({ format, version, name: choice.preset.name ?? choice.id, ...rest }, null, 2) + "\n");
+};
+const nodePresetFile = element("node-preset-file");
+element("import-node-preset").onclick = () => nodePresetFile.click();
+nodePresetFile.onchange = async () => {
+  try {
+    if (nodePresetFile.files[0]) rememberNodePreset(validNodePreset(JSON.parse(await nodePresetFile.files[0].text())));
+  } catch (error) {
+    status("Could not import the node preset: " + error.message);
+  } finally {
+    nodePresetFile.value = "";
+  }
 };
 stages.forEach((node, i) => {
   const button = document.createElement("button");

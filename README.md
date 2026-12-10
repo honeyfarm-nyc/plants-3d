@@ -100,6 +100,10 @@ slider to set the plant age precisely. Saving the project or exporting geometry
 uses the current maturity. For GLB growth animation, the exporter samples the
 plant from sapling to maturity and interpolates those samples over five seconds.
 
+- Open **Node presets** to capture one or more nodes, apply a built-in or saved
+  preset, or import a preset file. Studio remembers captured and imported presets
+  between sessions. Use **Save JSON** to keep a portable copy beside a project.
+  Applying a preset changes only its nodes' settings and can be undone.
 - Choose a plant type and a preset from the toolbar to start from a species in
   the library (below). Presets are artistic starting points. The project records
   which preset and version it came from in `species`, and keeps it when you edit.
@@ -219,9 +223,10 @@ plant. Applying one changes only those nodes' settings; the rest of the plant st
 | `red-apples` | flowers | Pink-white blossom in spring and clusters of round red fruit in autumn. |
 
 In Studio each node has a **Node preset** row: pick one and press **Apply**, or type a name and press **Save node** to
-keep the current node's settings for later (saved presets stay in the app). From the command line use
-`--node-preset needle-twigs` (repeatable, or a saved `.json` file) after `--preset`, and in specs
-`"nodePresets": ["daisy-heads", "my-twigs.json"]`. A preset file looks like
+keep the current node's settings for later (saved presets stay in the app); the **Node presets** panel captures several
+nodes at once and saves or imports `.plants-nodes.json` files. From the command line use
+`--node-preset needle-twigs` (repeatable, or a saved `.json` file) after `--preset`, and in specs and forest species
+entries `"nodePresets": ["daisy-heads", "my-twigs.json"]`. A preset file looks like
 `{"format": "plants-3d-node-preset", "version": 1, "name": "my-twigs", "nodes": ["twigs"], "settings": {"twigs": 3}}`.
 
 ### Growth forms
