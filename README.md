@@ -11,7 +11,20 @@ across desktop, mobile, and automated production workflows.
 
 Plants 3D Studio is entirely AI-written, with guidance and direction from project owner Michael Shamberger. The project uses third-party frameworks and tooling, including Electron and Capacitor.
 
-## Windows, Linux, and macOS
+## Download
+
+Ready-to-run desktop builds for Windows, macOS, and Linux are attached to each
+[release](https://github.com/honeyfarm-nyc/plants-3d/releases/latest). No Node.js, npm, or Rust is needed:
+
+- **Windows:** unzip and run `Plants 3D Studio.exe`.
+- **macOS:** unzip and open `Plants 3D Studio.app`. The build is not signed yet, so the first time right-click it and
+  choose **Open**.
+- **Linux:** extract the `.tar.gz` and run `plants-3d`.
+
+The plant engine is Rust and ships inside the app. The editor, desktop shell (Electron), mobile apps (Capacitor),
+CLI, and MCP server are JavaScript, so building from source or running the CLI needs Node.js and npm.
+
+## Build from source (Windows, Linux, and macOS)
 
 Install Node.js 22 or later. [Rust](https://rustup.rs) is optional (it builds the faster native engine). From the repository root:
 
@@ -266,7 +279,9 @@ Run `npm run package:desktop` to build an unsigned bundle for the current
 operating system and architecture in `release/`. Run `npm run verify:desktop`
 from a desktop session to check that the packaged editor starts. The [Application packages workflow](.github/workflows/packages.yml)
 builds desktop bundles for Windows, Linux, and macOS, an Android debug APK, and
-an iOS Simulator app. Store releases and signed device packages are planned.
+an iOS Simulator app. Pushing a version tag (`git tag v0.3.0 && git push origin v0.3.0`) also publishes the
+desktop bundles as a GitHub release, which the [Download](#download) section links to. Store releases and signed
+device packages are planned.
 
 ## JavaScript package
 
@@ -324,7 +339,7 @@ to a persistent Rust worker (`engine/`), which returns the hierarchy and meshed
 geometry so remodeling runs outside the UI thread. Set `PLANTS3D_ENGINE` to a
 worker binary path, or to `none` to skip Rust. Packaged desktop builds include
 the worker. The browser, Android, and iOS Studio run the same Rust engine as
-WebAssembly when `npm run build:engine:wasm` has been run, and JavaScript otherwise.
+WebAssembly from the committed `src/plants-engine.wasm`; there is no separate JavaScript engine.
 
 ```sh
 node apps/cli/main.js --help
