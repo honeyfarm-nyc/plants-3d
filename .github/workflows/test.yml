@@ -30,6 +30,13 @@ jobs:
             echo "::error file=src/plants-engine.wasm::The committed WebAssembly engine differs from a fresh Linux build. Commit the rebuilt file (npm run build:engine:wasm with the pinned toolchain), or wait for the WebAssembly engine workflow to commit it, then rerun."
             exit 1
           fi
+      - if: runner.os == 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: runner.os == 'Linux'
+        name: Install OpenUSD for the USD export check
+        run: python -m pip install usd-core
       - run: npm test
       - run: npm run build
       - if: runner.os == 'Linux'
