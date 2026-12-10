@@ -111,6 +111,46 @@ export function windMetadata(state, maxLevel, windData) {
   };
 }
 
+// Per-vertex tangents for normal mapping, as glTF wants them: xyz along +u, orthogonal to the normal, and w chosen
+// so that cross(normal, tangent) * w points up the image (towards smaller v, the normal map's +Y). Accumulated over
+// every triangle a vertex touches; vertices without usable UV gradients get any vector perpendicular to the normal.
+export function tangents(geometry) {
+  const { vertices, normals, uv } = geometry;
+  const along = vertices.map(() => [0, 0, 0]);
+  const across = vertices.map(() => [0, 0, 0]);
+  for (const faces of faceGroups(geometry)) {
+    for (const face of faces) {
+      for (let k = 1; k + 1 < face.length; k++) {
+        const [a, b, c] = [face[0] - 1, face[k] - 1, face[k + 1] - 1];
+        const e1 = vertices[b].map((x, i) => x - vertices[a][i]);
+        const e2 = vertices[c].map((x, i) => x - vertices[a][i]);
+        const [du1, dv1] = [uv[b][0] - uv[a][0], uv[b][1] - uv[a][1]];
+        const [du2, dv2] = [uv[c][0] - uv[a][0], uv[c][1] - uv[a][1]];
+        const det = du1 * dv2 - du2 * dv1;
+        if (Math.abs(det) < 1e-12) continue;
+        const s = e1.map((x, i) => (x * dv2 - e2[i] * dv1) / det);
+        const t = e2.map((x, i) => (x * du1 - e1[i] * du2) / det);
+        for (const v of [a, b, c]) {
+          for (let i = 0; i < 3; i++) { along[v][i] += s[i]; across[v][i] += t[i]; }
+        }
+      }
+    }
+  }
+  const out = [];
+  for (let v = 0; v < vertices.length; v++) {
+    const n = normals[v];
+    const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    let t = along[v].map((x, i) => x - n[i] * dot(n, along[v]));
+    if (Math.hypot(...t) < 1e-12) t = Math.abs(n[0]) < 0.9 ? [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]] : [-n[1] * n[0], 1 - n[1] * n[1], -n[1] * n[2]];
+    const length = Math.hypot(...t) || 1;
+    t = t.map(x => x / length);
+    const bitangent = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]];
+    // across[] points towards larger v; the normal map's +Y points the other way.
+    out.push(...t, dot(bitangent, across[v]) > 0 ? -1 : 1);
+  }
+  return out;
+}
+
 // Adds one plant as a glTF mesh: shared vertex attributes (with branch pivots, wind weights, hierarchy levels, and
 // phases) and one primitive per surface material. Bark and foliage are always the plant's first two materials;
 // flower and fruit materials are added only when used. With windData "uv", the wind data is also packed into
@@ -122,6 +162,9 @@ function plantMesh(out, materials, state, geometry, { windData = "attributes" } 
     NORMAL: out.accessor(normals.flat(), 3, 5126, { target: 34962 }),
     TEXCOORD_0: out.accessor(uv.flat(), 2, 5126, { target: 34962 })
   };
+  if (state.textures === "procedural") {
+    attributes.TANGENT = out.accessor(tangents(geometry), 4, 5126, { target: 34962 });
+  }
   // Seasonal palettes (e.g. autumn) colour each leaf through COLOR_0; wood vertices stay white.
   const tints = foliageTints(state, geometry);
   if (tints) {
@@ -162,6 +205,7 @@ function plantMesh(out, materials, state, geometry, { windData = "attributes" } 
       pbrMetallicRoughness: { baseColorFactor: rgb(colors[group]), metallicFactor: 0, roughnessFactor: surface.roughness } };
     if (state.textures === "procedural" && surface.texture) {
       definition.pbrMetallicRoughness.baseColorTexture = { index: surface.texture === "bark" ? 0 : 1 };
+      definition.normalTexture = { index: surface.texture === "bark" ? 2 : 3 };
       if (surface.cutout) Object.assign(definition, { alphaMode: "MASK", alphaCutoff: 0.5 });
     }
     materials.push(definition);
@@ -176,16 +220,18 @@ function plantMesh(out, materials, state, geometry, { windData = "attributes" } 
   return { mesh: { primitives, extras: { plants3dWind: windMetadata(state, maxLevel, windData) } }, primitives, weights };
 }
 
-// Procedural bark and leaf textures as images 0 and 1 with their samplers.
+// Procedural bark and leaf textures as images 0 and 1, and their normal maps as 2 and 3. No TANGENT attribute
+// is written: glTF clients derive MikkTSpace tangents from the normals and UVs.
 function addTextures(out, data) {
-  const { bark, leaf } = materialTextures();
-  data.images = [bark, leaf].map((texture, index) =>
-    ({ bufferView: out.view(png(texture)), mimeType: "image/png", name: index ? "Leaf" : "Bark" }));
+  const { bark, leaf, barkNormal, leafNormal } = materialTextures();
+  const names = ["Bark", "Leaf", "Bark normal", "Leaf normal"];
+  data.images = [bark, leaf, barkNormal, leafNormal].map((texture, index) =>
+    ({ bufferView: out.view(png(texture)), mimeType: "image/png", name: names[index] }));
   data.samplers = [
     { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
     { magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }
   ];
-  data.textures = [{ sampler: 0, source: 0 }, { sampler: 1, source: 1 }];
+  data.textures = [{ sampler: 0, source: 0 }, { sampler: 1, source: 1 }, { sampler: 0, source: 2 }, { sampler: 1, source: 3 }];
 }
 
 export const windDataModes = ["attributes", "uv"];

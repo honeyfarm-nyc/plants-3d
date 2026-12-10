@@ -52,7 +52,21 @@ struct Uniforms { view: vec4f, frame: vec4f, material: vec4f, color: vec4f };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var surfaceSampler: sampler;
 @group(0) @binding(2) var surface: texture_2d<f32>;
-struct Varyings { @builtin(position) position: vec4f, @location(0) normal: vec3f, @location(1) uv: vec2f, @location(2) tint: vec3f };
+@group(0) @binding(3) var bumps: texture_2d<f32>;
+struct Varyings { @builtin(position) position: vec4f, @location(0) normal: vec3f, @location(1) uv: vec2f, @location(2) tint: vec3f,
+  @location(3) world: vec3f };
+
+// Normal-mapped shading normal from a glTF-convention map (+Y up in the image = towards -v), with a tangent frame
+// built from screen-space derivatives (Schüler 2006), so the mesh needs no tangents.
+fn bumped(n: vec3f, world: vec3f, uv: vec2f, sampled: vec3f) -> vec3f {
+  let dp1 = dpdx(world); let dp2 = dpdy(world); let duv1 = dpdx(uv); let duv2 = dpdy(uv);
+  let p2 = cross(dp2, n); let p1 = cross(n, dp1);
+  let t = p2 * duv1.x + p1 * duv2.x;
+  let b = p2 * duv1.y + p1 * duv2.y;
+  let scale = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+  let m = sampled * 2.0 - 1.0;
+  return normalize(t * scale * m.x - b * scale * m.y + n * m.z);
+}
 
 @vertex fn vertexMain(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) tint: vec3f) -> Varyings {
   let rotated = p.z * u.view.x + p.x * u.view.y;
@@ -65,13 +79,17 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) normal: vec3f
   out.normal = n;
   out.uv = uv;
   out.tint = tint;
+  out.world = p;
   return out;
 }
 
 @fragment fn fragmentMain(v: Varyings) -> @location(0) vec4f {
   let texel = textureSample(surface, surfaceSampler, v.uv);
+  let relief = textureSample(bumps, surfaceSampler, v.uv).rgb;
   if (u.material.y > 0.5 && texel.a < u.material.z) { discard; }
-  let shade = 0.68 + 0.32 * abs(dot(normalize(v.normal), vec3f(0.4, 0.8, 0.44)));
+  var normal = normalize(v.normal);
+  if (u.material.y > 0.5) { normal = bumped(normal, v.world, v.uv, relief); }
+  let shade = 0.68 + 0.32 * abs(dot(normal, vec3f(0.4, 0.8, 0.44)));
   var rgb = u.color.rgb * v.tint * shade;
   if (u.material.y > 0.5) { rgb = rgb * texel.rgb; }
   return vec4f(rgb, 1.0);
@@ -103,8 +121,8 @@ async function webgpu(canvas, onLost) {
     primitive: { topology: "triangle-list", cullMode: "none" },
     depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" }
   });
-  const { bark, leaf } = materialTextures();
-  const textures = [bark, leaf].map(image => {
+  const { bark, leaf, barkNormal, leafNormal } = materialTextures();
+  const textures = [bark, leaf, barkNormal, leafNormal].map(image => {
     const texture = device.createTexture({ size: [image.width, image.height], format: "rgba8unorm",
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     device.queue.writeTexture({ texture }, image.pixels, { bytesPerRow: image.width * 4 }, [image.width, image.height]);
@@ -120,7 +138,8 @@ async function webgpu(canvas, onLost) {
     const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer } },
       { binding: 1, resource: samplers[i] },
-      { binding: 2, resource: textures[i].createView() }
+      { binding: 2, resource: textures[i].createView() },
+      { binding: 3, resource: textures[i + 2].createView() }
     ] });
     return { buffer, group };
   });
@@ -185,6 +204,7 @@ uniform vec4 view, frame, material, color;
 out vec3 vNormal;
 out vec2 vUv;
 out vec3 vTint;
+out vec3 vWorld;
 void main() {
   float rotated = p.z * view.x + p.x * view.y;
   float up = p.y - frame.x;
@@ -195,20 +215,36 @@ void main() {
   vNormal = n;
   vUv = uv;
   vTint = tint;
+  vWorld = p;
 }`;
 
 const fragmentSource = `#version 300 es
 precision highp float;
 uniform vec4 material, color;
 uniform sampler2D surface;
+uniform sampler2D bumps;
 in vec3 vNormal;
 in vec2 vUv;
 in vec3 vTint;
+in vec3 vWorld;
 out vec4 outColor;
+// See bumped() in the WGSL shader.
+vec3 bumped(vec3 n, vec3 world, vec2 uv, vec3 sampled) {
+  vec3 dp1 = dFdx(world), dp2 = dFdy(world);
+  vec2 duv1 = dFdx(uv), duv2 = dFdy(uv);
+  vec3 p2 = cross(dp2, n), p1 = cross(n, dp1);
+  vec3 t = p2 * duv1.x + p1 * duv2.x;
+  vec3 b = p2 * duv1.y + p1 * duv2.y;
+  float scale = inversesqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+  vec3 m = sampled * 2.0 - 1.0;
+  return normalize(t * scale * m.x - b * scale * m.y + n * m.z);
+}
 void main() {
   vec4 texel = texture(surface, vUv);
   if (material.y > 0.5 && texel.a < material.z) discard;
-  float shade = 0.68 + 0.32 * abs(dot(normalize(vNormal), vec3(0.4, 0.8, 0.44)));
+  vec3 normal = normalize(vNormal);
+  if (material.y > 0.5) normal = bumped(normal, vWorld, vUv, texture(bumps, vUv).rgb);
+  float shade = 0.68 + 0.32 * abs(dot(normal, vec3(0.4, 0.8, 0.44)));
   vec3 rgb = color.rgb * vTint * shade;
   if (material.y > 0.5) rgb *= texel.rgb;
   outColor = vec4(rgb, 1.0);
@@ -230,10 +266,11 @@ function webgl2(canvas, onLost) {
   gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragmentSource));
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-  const location = Object.fromEntries(["view", "frame", "material", "color", "surface"]
+  const location = Object.fromEntries(["view", "frame", "material", "color", "surface", "bumps"]
     .map(name => [name, gl.getUniformLocation(program, name)]));
-  const { bark, leaf } = materialTextures();
-  const textures = [[bark, gl.REPEAT], [leaf, gl.CLAMP_TO_EDGE]].map(([image, wrap]) => {
+  const { bark, leaf, barkNormal, leafNormal } = materialTextures();
+  const textures = [[bark, gl.REPEAT], [leaf, gl.CLAMP_TO_EDGE], [barkNormal, gl.REPEAT], [leafNormal, gl.CLAMP_TO_EDGE]]
+    .map(([image, wrap]) => {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, image.width, image.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.pixels);
@@ -279,8 +316,8 @@ function webgl2(canvas, onLost) {
       if (!mesh) return;
       gl.useProgram(program);
       gl.bindVertexArray(vao);
-      gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(location.surface, 0);
+      gl.uniform1i(location.bumps, 1);
       mesh.counts.forEach((count, i) => {
         if (!count) return;
         const block = uniforms(camera, mesh.bounds, camera.colors[i], camera.textured && Boolean(surfaces[i].texture), surfaces[i].cutout ? 0.5 : 0);
@@ -288,7 +325,11 @@ function webgl2(canvas, onLost) {
         gl.uniform4fv(location.frame, block.subarray(4, 8));
         gl.uniform4fv(location.material, block.subarray(8, 12));
         gl.uniform4fv(location.color, block.subarray(12, 16));
-        gl.bindTexture(gl.TEXTURE_2D, textures[surfaces[i].texture === "bark" ? 0 : 1]);
+        const texture = surfaces[i].texture === "bark" ? 0 : 1;
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, textures[texture + 2]);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, textures[texture]);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffers[i]);
         gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
       });

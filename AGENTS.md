@@ -18,7 +18,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/glb.js` | GLB geometry, materials, wind attributes and metadata (docs/wind.md), animation, billboard impostors, and instanced multi-plant scenes (`glbScene`) |
 | `src/authoring.js` | Shape edits, viewport drag math, and undo/redo history |
 | `src/season.js` | Seasonal foliage profiles (deciduous and evergreen), validation, effective leaf colour, and per-leaf palette tints for renderers and GLB |
-| `src/textures.js` | Procedural bark and leaf textures and the dependency-free PNG encoder |
+| `src/textures.js` | Procedural bark and leaf textures, their tangent-space normal maps (glTF convention, from the same height fields), and the dependency-free PNG encoder. `glb.js` writes tangents for them; the viewport shaders derive a tangent frame from screen-space derivatives |
 | `apps/studio/` | Shared editor, node controls, and project import/export |
 | `apps/studio/viewport.js` | GPU mesh renderer: WebGPU, then WebGL2; Studio falls back to Canvas 2D |
 | `src/errors.js` | Structured error codes and exit codes shared by the CLI and agent tools |
