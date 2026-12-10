@@ -20,7 +20,9 @@ test("CLI authors, inspects, restores and exports a project", () => {
       "--lod", "1", "--prune", "branch-2", "--pin", "branch-1=1,1,1");
     assert.equal(result.status, 0, result.stderr);
     const state = JSON.parse(readFileSync(file, "utf8"));
-    assert.deepEqual(state, {version: 1, form: "woody", stemDiameter: 0.01, leafWidth: 0.48, leafAngle: 30, seed: 8, height: 10, age: 0.8, branches: 8,
+    assert.deepEqual(state, {version: 1, form: "woody", inflorescence: "none", stemDiameter: 0.01, leafWidth: 0.48, leafAngle: 30,
+      flowerSize: 0.04, petals: 5, florets: 12, floretSpacing: 0.015, flowerAngle: 60, stalkLength: 0.25,
+      flowerColor: "#f2c94c", centerColor: "#7a5a1e", seed: 8, height: 10, age: 0.8, branches: 8,
       spread: 1.2, curvature: 0.12, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
       barkColor: "#88674b", leafColor: "#81aa52", textures: "none", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}, spines: {}, twigDepth: 1, spineNodes: 1, gnarl: 0, gravity: 0, phototropism: 0, lightAzimuth: 0, lightElevation: 90});
     result = run("inspect", "--project", file);

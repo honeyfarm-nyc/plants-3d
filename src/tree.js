@@ -1,6 +1,7 @@
 // Geometry helpers shared by Studio, exporters, and tests, plus OBJ serialization.
 // Plant generation itself lives in the Rust engine (engine/); grow() and mesh() come from it via WebAssembly.
 import { mesh } from "./engine.js";
+import { faceGroups, surfaces } from "./surfaces.js";
 export { generate, grow, mesh } from "./engine.js";
 
 const add = (a, b) => a.map((value, i) => value + b[i]);
@@ -39,12 +40,12 @@ export function visibleSegments(segments, lod) {
 }
 
 export function obj(input, geometry = mesh(input)) {
-  const { vertices, uv, normals, wood, foliage } = geometry;
+  const { vertices, uv, normals } = geometry;
   const rows = ["# Plants 3D | Y up | meters", "o Tree"];
   for (const vertex of vertices) rows.push("v " + vertex.map(n => Number(n.toPrecision(9))).join(" "));
   for (const point of uv) rows.push("vt " + point.map(n => Number(n.toPrecision(9))).join(" "));
   for (const normal of normals) rows.push("vn " + normal.map(n => Number(n.toPrecision(9))).join(" "));
-  for (const [group, faces] of [["Wood", wood], ["Foliage", foliage]]) {
+  for (const [group, faces] of faceGroups(geometry).map((faces, i) => [surfaces[i].obj, faces])) {
     if (faces.length) rows.push("g " + group, ...faces.map(face => "f " + face.map(index => [index, index, index].join("/")).join(" ")));
   }
   return rows.join("\n") + "\n";

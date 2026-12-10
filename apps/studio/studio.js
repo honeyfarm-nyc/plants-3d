@@ -1,4 +1,5 @@
-import { applyPreset, categories, centimetreFields, connections, fields, forms, herbaceousFields, materials, presets, project, stages } from "./core/project.js";
+import { applyPreset, categories, centimetreFields, connections, fields, forms, herbaceousFields, inflorescences, materials, presets, project, stages } from "./core/project.js";
+import { faceGroups, surfaceColors } from "./core/surfaces.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 
 import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
@@ -6,7 +7,7 @@ import { exportAges, glb } from "./core/glb.js";
 import { sceneControls } from "./scene-controls.js";
 import { textureModes } from "./core/textures.js";
 import { createViewport } from "./viewport.js";
-import { foliageColor, foliageTints, seasonNames } from "./core/season.js";
+import { foliageTints, seasonNames } from "./core/season.js";
 
 const element = id => document.getElementById(id);
 const canvas = element("view");
@@ -208,6 +209,18 @@ function showStage(index) {
       label.append(select);
       return label;
     }
+    if (key === "inflorescence") {
+      const label = document.createElement("label");
+      label.className = "field";
+      label.textContent = "Arrangement";
+      const select = document.createElement("select");
+      select.id = "inflorescence";
+      select.replaceChildren(...Object.entries(inflorescences).map(([value, name]) => new Option(name, value)));
+      select.value = state.inflorescence;
+      select.onchange = () => setProject({ ...state, inflorescence: select.value });
+      label.append(select);
+      return label;
+    }
     if (key === "season") {
       const label = document.createElement("label");
       label.className = "field";
@@ -386,7 +399,7 @@ function draw() {
     }
   }
   const tints = foliageTints(state, geometry);
-  const colors = [state.barkColor, tints ? "#ffffff" : foliageColor(state)].map(color =>
+  const colors = surfaceColors(state, Boolean(tints)).map(color =>
     [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
   if (gpu) {
     const key = tints ? state.season + ":" + state.seed + ":" + state.seasons[state.season].leafColors.join() : "";
@@ -401,7 +414,7 @@ function draw() {
   function paintFaces() {
   const projected = geometry.vertices.map(screen);
   const faces = [];
-  for (const [group, list] of [geometry.wood, geometry.foliage].entries()) {
+  for (const [group, list] of faceGroups(geometry).entries()) {
     for (const face of list) {
       const points = face.map(index => projected[index - 1]);
       const [a, b, c] = points;

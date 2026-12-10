@@ -103,6 +103,16 @@ show `ok: false` for that job, and the exit code is 3.
   `leafAngle` 0–90 how upright the leaves stand. `leafWidth` sets leaf width as a
   fraction of length on every form. See the `sweet-basil`, `romaine-lettuce`,
   `hosta`, and `common-dandelion` presets.
+- **Flowers**: `"inflorescence"` is `single`, `spike`, `raceme`, `umbel`, or `head`
+  (composite: sunflower, daisy). Woody plants flower at terminal shoots, soft stems
+  at every shoot tip, and rosettes on one stalk of `stalkLength` metres. `flowerSize`
+  is one flower's (or a whole head's) diameter in metres; `florets` is flowers per
+  spike/raceme/umbel or disc florets per head; `floretSpacing` spaces them along a
+  spike or raceme; `flowerAngle` 90 faces up, 0 outward, −45 nods (pass as
+  `--flower-angle=-45`). Colour with `flowerColor` and `centerColor`. Flowers need
+  `age` ≥ 0.5 and are hidden in autumn and winter. Many flowers on a big tree add up
+  quickly, so keep `florets` low there or set a `budget`. See the `common-sunflower`,
+  `oxeye-daisy`, `common-foxglove`, `giant-allium`, and `english-lavender` presets.
 - **Age**: `age` 0.2–0.4 gives a sapling and 1 a mature plant. An `animation: "growth"` GLB animates from sapling to maturity.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip

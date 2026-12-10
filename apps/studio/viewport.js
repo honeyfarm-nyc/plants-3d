@@ -1,6 +1,7 @@
 // GPU mesh renderer for the Studio viewport: WebGPU first, then WebGL2.
 // It uses the same orthographic camera as the CPU overlay in studio.js, so picking and handles line up.
 import { materialTextures } from "./core/textures.js";
+import { faceGroups, surfaces } from "./core/surfaces.js";
 
 const stride = 11; // position (3), normal (3), uv (2), colour (3)
 
@@ -21,7 +22,7 @@ function pack(geometry, tints) {
     }
     return new Uint32Array(list);
   };
-  return { data, wood: indices(geometry.wood), foliage: indices(geometry.foliage),
+  return { data, groups: faceGroups(geometry).map(indices),
     bounds: { radius, low: Number.isFinite(low) ? low : 0, high: Number.isFinite(high) ? high : 0 } };
 }
 
@@ -111,7 +112,10 @@ async function webgpu(canvas, onLost) {
   });
   const samplers = ["repeat", "clamp-to-edge"].map(mode => device.createSampler({
     magFilter: "linear", minFilter: "linear", addressModeU: mode, addressModeV: mode }));
-  const groups = [0, 1].map(i => {
+  // One uniform buffer and bind group per surface; bark uses the repeating bark texture, the rest the leaf cutout.
+  const textureIndex = surface => surface.texture === "bark" ? 0 : 1;
+  const groups = surfaces.map(surface => {
+    const i = textureIndex(surface);
     const buffer = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer } },
@@ -132,10 +136,10 @@ async function webgpu(canvas, onLost) {
     kind: "WebGPU",
     setMesh(geometry, tints) {
       const packed = pack(geometry, tints);
-      for (const buffer of [mesh?.vertex, mesh?.wood, mesh?.foliage]) buffer?.destroy();
-      mesh = { bounds: packed.bounds, counts: [packed.wood.length, packed.foliage.length],
+      for (const buffer of [mesh?.vertex, ...(mesh?.indices ?? [])]) buffer?.destroy();
+      mesh = { bounds: packed.bounds, counts: packed.groups.map(indices => indices.length),
         vertex: upload(packed.data, GPUBufferUsage.VERTEX),
-        wood: upload(packed.wood, GPUBufferUsage.INDEX), foliage: upload(packed.foliage, GPUBufferUsage.INDEX) };
+        indices: packed.groups.map(indices => upload(indices, GPUBufferUsage.INDEX)) };
     },
     render(camera) {
       const [width, height] = size(canvas);
@@ -153,10 +157,10 @@ async function webgpu(canvas, onLost) {
       if (mesh) {
         pass.setPipeline(pipeline);
         pass.setVertexBuffer(0, mesh.vertex);
-        [mesh.wood, mesh.foliage].forEach((indices, i) => {
+        mesh.indices.forEach((indices, i) => {
           if (!mesh.counts[i]) return;
           device.queue.writeBuffer(groups[i].buffer, 0,
-            uniforms(camera, mesh.bounds, camera.colors[i], camera.textured, i ? 0.5 : 0));
+            uniforms(camera, mesh.bounds, camera.colors[i], camera.textured && Boolean(surfaces[i].texture), surfaces[i].cutout ? 0.5 : 0));
           pass.setBindGroup(0, groups[i].group);
           pass.setIndexBuffer(indices, "uint32");
           pass.drawIndexed(mesh.counts[i]);
@@ -241,7 +245,7 @@ function webgl2(canvas, onLost) {
   });
   const vao = gl.createVertexArray();
   const vertexBuffer = gl.createBuffer();
-  const indexBuffers = [gl.createBuffer(), gl.createBuffer()];
+  const indexBuffers = surfaces.map(() => gl.createBuffer());
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
   [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32]].forEach(([index, components, offset]) => {
@@ -257,11 +261,11 @@ function webgl2(canvas, onLost) {
       const packed = pack(geometry, tints);
       gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, packed.data, gl.STATIC_DRAW);
-      [packed.wood, packed.foliage].forEach((indices, i) => {
+      packed.groups.forEach((indices, i) => {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffers[i]);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
       });
-      mesh = { bounds: packed.bounds, counts: [packed.wood.length, packed.foliage.length] };
+      mesh = { bounds: packed.bounds, counts: packed.groups.map(indices => indices.length) };
     },
     render(camera) {
       const [width, height] = size(canvas);
@@ -279,12 +283,12 @@ function webgl2(canvas, onLost) {
       gl.uniform1i(location.surface, 0);
       mesh.counts.forEach((count, i) => {
         if (!count) return;
-        const block = uniforms(camera, mesh.bounds, camera.colors[i], camera.textured, i ? 0.5 : 0);
+        const block = uniforms(camera, mesh.bounds, camera.colors[i], camera.textured && Boolean(surfaces[i].texture), surfaces[i].cutout ? 0.5 : 0);
         gl.uniform4fv(location.view, block.subarray(0, 4));
         gl.uniform4fv(location.frame, block.subarray(4, 8));
         gl.uniform4fv(location.material, block.subarray(8, 12));
         gl.uniform4fv(location.color, block.subarray(12, 16));
-        gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+        gl.bindTexture(gl.TEXTURE_2D, textures[surfaces[i].texture === "bark" ? 0 : 1]);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffers[i]);
         gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
       });

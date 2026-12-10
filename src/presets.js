@@ -73,10 +73,47 @@ const species = [
       gravity: -0.2, leaves: 16, leafSize: 0.06, barkColor: "#6b5b49", leafColor: "#3f6b32" }
   },
   {
-    id: "rhododendron", category: "shrub", label: "Rhododendron", scientificName: "Rhododendron ponticum", version: 1,
-    description: "Rounded flowering shrub with large, leathery leaves.",
+    id: "rhododendron", category: "shrub", label: "Rhododendron", scientificName: "Rhododendron ponticum", version: 2,
+    description: "Rounded flowering shrub with large, leathery leaves and rounded trusses of mauve flowers.",
     settings: { graph: { leaves: "twigs" }, height: 2.5, branches: 22, spread: 2.6, curvature: 0.28, twigs: 3, twigDepth: 1, spineNodes: 3, gnarl: 0.12,
-      leaves: 10, leafSize: 0.2, barkColor: "#5d4c3e", leafColor: "#36602f" }
+      leaves: 10, leafSize: 0.2, barkColor: "#5d4c3e", leafColor: "#36602f",
+      inflorescence: "umbel", florets: 6, floretSpacing: 0.02, flowerSize: 0.05, petals: 5, flowerAngle: 50,
+      flowerColor: "#b55a9c", centerColor: "#e9c6dc" }
+  },
+  {
+    id: "common-sunflower", category: "flower", label: "Common sunflower", scientificName: "Helianthus annuus", version: 1,
+    description: "Tall single stem with broad leaves and one large, sideways-facing composite head.",
+    settings: { form: "stem", graph: { twigs: "none" }, height: 1.8, stemDiameter: 0.03, branches: 0, leaves: 16, leafSize: 0.22,
+      leafWidth: 0.8, leafAngle: 15, inflorescence: "head", flowerSize: 0.3, petals: 26, florets: 250, flowerAngle: 15,
+      barkColor: "#6f8f3a", leafColor: "#4f7f2f", flowerColor: "#f5c518", centerColor: "#4a2f12" }
+  },
+  {
+    id: "oxeye-daisy", category: "flower", label: "Oxeye daisy", scientificName: "Leucanthemum vulgare", version: 1,
+    description: "Slender branching stems topped by white-rayed daisies with yellow centres.",
+    settings: { form: "stem", graph: { twigs: "none" }, height: 0.6, stemDiameter: 0.004, branches: 4, spread: 0.9, leaves: 5,
+      leafSize: 0.05, leafWidth: 0.3, inflorescence: "head", flowerSize: 0.05, petals: 22, florets: 60, flowerAngle: 75,
+      barkColor: "#6f8f3a", leafColor: "#4f8a35", flowerColor: "#fbfbf4", centerColor: "#f0c419" }
+  },
+  {
+    id: "common-foxglove", category: "flower", label: "Common foxglove", scientificName: "Digitalis purpurea", version: 1,
+    description: "Leafy rosette sending up a tall raceme of nodding purple bells.",
+    settings: { form: "rosette", height: 0.03, stemDiameter: 0.03, leaves: 20, leafSize: 0.25, leafWidth: 0.4, leafAngle: 25,
+      inflorescence: "raceme", florets: 22, floretSpacing: 0.025, flowerSize: 0.05, petals: 5, flowerAngle: -45, stalkLength: 0.9,
+      barkColor: "#6a7f45", leafColor: "#5b7f3e", flowerColor: "#b65fa8", centerColor: "#f3e4ef" }
+  },
+  {
+    id: "giant-allium", category: "flower", label: "Giant allium", scientificName: "Allium giganteum", version: 1,
+    description: "Strap-leaved bulb with a tall bare stalk and a round umbel of small violet stars.",
+    settings: { form: "rosette", height: 0.02, stemDiameter: 0.02, leaves: 8, leafSize: 0.35, leafWidth: 0.15, leafAngle: 45,
+      inflorescence: "umbel", florets: 80, floretSpacing: 0.03, flowerSize: 0.012, petals: 6, flowerAngle: 60, stalkLength: 1.2,
+      barkColor: "#6a8550", leafColor: "#5c8a4a", flowerColor: "#9c5fd0", centerColor: "#6c3c9a" }
+  },
+  {
+    id: "english-lavender", category: "flower", label: "English lavender", scientificName: "Lavandula angustifolia", version: 1,
+    description: "Clump of upright grey-green shoots, each ending in a slim spike of purple flowers.",
+    settings: { form: "stem", graph: { twigs: "none" }, height: 0.5, stemDiameter: 0.004, branches: 10, spread: 0.7, gravity: -0.4,
+      leaves: 8, leafSize: 0.04, leafWidth: 0.15, leafAngle: 40, inflorescence: "spike", florets: 16, floretSpacing: 0.004,
+      flowerSize: 0.008, petals: 4, flowerAngle: 30, barkColor: "#7f8f6a", leafColor: "#8fa38a", flowerColor: "#7d6bc4", centerColor: "#5a4a9a" }
   },
   {
     id: "sweet-basil", category: "small-plant", label: "Sweet basil", scientificName: "Ocimum basilicum", version: 1,
@@ -105,7 +142,7 @@ const species = [
 ];
 
 // Seasonal foliage per preset: conifers and boxwood/rhododendron are evergreen; the rest are deciduous.
-const evergreen = new Set(["norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron"]);
+const evergreen = new Set(["norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron", "english-lavender"]);
 const autumn = {
   "silver-birch": ["#e0b93a", "#d4a52c", "#c8962b"],
   "english-oak": ["#9c6a2c", "#7d5527", "#b0813a"],

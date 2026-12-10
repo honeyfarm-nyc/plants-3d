@@ -8,6 +8,7 @@ import { exportAges, glb } from "../../src/glb.js";
 import { catalogue, schema } from "../../src/describe.js";
 import { errorEnvelope, exitCodeFor, invalid, PlantsError } from "../../src/errors.js";
 import { plantStats } from "../../src/stats.js";
+import { faceGroups } from "../../src/surfaces.js";
 import { renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 import { loadJobs, runJob } from "./spec.js";
@@ -36,6 +37,8 @@ const help = `Plants 3D CLI
   export writes a Y-up OBJ or GLB. --animation selects a GLB animation. Omit --output to write to stdout.
 
   --form woody|stem|rosette --stem-diameter N --leaf-width N --leaf-angle N
+  --inflorescence none|single|spike|raceme|umbel|head --flower-size N --petals N --florets N
+  --floret-spacing N --flower-angle N --stalk-length N --flower-color '#RRGGBB' --center-color '#RRGGBB'
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
@@ -59,7 +62,7 @@ export function parse(argv) {
   const flags = Object.fromEntries(Object.keys(fields).map(key => [
     kebab(key), { type: "string" }
   ]));
-  for (const name of ["bark-color", "leaf-color"]) flags[name] = { type: "string" };
+  for (const key of Object.keys(materials)) flags[kebab(key)] = { type: "string" };
   for (const node of Object.keys(connections)) flags[node + "-from"] = { type: "string" };
   try {
     return parseArgs({ args: argv, options: {
@@ -77,6 +80,7 @@ export function parse(argv) {
       textures: { type: "string" },
       season: { type: "string" },
       form: { type: "string" },
+      inflorescence: { type: "string" },
       views: { type: "string" },
       size: { type: "string" },
       background: { type: "string" },
@@ -125,11 +129,11 @@ export async function buildProject(values) {
     Object.assign(data, applyPreset(data, values.preset));
   }
   for (const key of Object.keys(materials)) {
-    const flag = key === "barkColor" ? "bark-color" : "leaf-color";
-    if (values[flag] !== undefined) data[key] = values[flag];
+    if (values[kebab(key)] !== undefined) data[key] = values[kebab(key)];
   }
   if (values.textures !== undefined) data.textures = values.textures;
   if (values.form !== undefined) data.form = values.form;
+  if (values.inflorescence !== undefined) data.inflorescence = values.inflorescence;
   if (values.season !== undefined) data.season = values.season === "none" ? null : values.season;
   if (values["clear-volumes"]) data.volumes = [];
   for (const value of values.volume ?? []) {
@@ -320,7 +324,7 @@ async function evaluate(command, state, values, json, engine) {
   if (command === "inspect") {
     const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
     return { backend, stats: plantStats(tree, geometry), content: json({ project: state, backend, segments: tree.segments,
-      leaves: tree.leaves.length, mesh: { vertices: geometry.vertices.length, faces: geometry.wood.length + geometry.foliage.length } }) };
+      leaves: tree.leaves.length, mesh: { vertices: geometry.vertices.length, faces: faceGroups(geometry).reduce((sum, faces) => sum + faces.length, 0) } }) };
   }
   if (command === "timeline") {
     const frames = Number(values.frames ?? 12);

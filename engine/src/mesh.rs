@@ -21,6 +21,9 @@ pub struct Mesh {
     /// 1-based vertex indices, as in OBJ and src/tree.js.
     pub wood: Vec<Vec<usize>>,
     pub foliage: Vec<Vec<usize>>,
+    /// Flower petals (flower colour) and flower centres and disc florets (centre colour).
+    pub petals: Vec<Vec<usize>>,
+    pub florets: Vec<Vec<usize>>,
     pub parts: Vec<Part>,
 }
 
@@ -90,6 +93,24 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         let face: Vec<usize> = (0..4).map(|i| m.vertex(pts[i], TEXTURES[i], normal, p.wall)).collect();
         m.foliage.push(face);
         m.parts.push(Part { id: leaf.id.clone(), parent: Some(leaf.parent.clone()), first, count: 4, pivot: pts[0] });
+    }
+    for flower in &tree.flowers {
+        let first = m.vertices.len();
+        for pts in &flower.petals {
+            let normal = unit(cross(subtract(pts[1], pts[0]), subtract(pts[2], pts[0])));
+            let face: Vec<usize> = (0..4).map(|i| m.vertex(pts[i], TEXTURES[i], normal, p.wall)).collect();
+            m.petals.push(face);
+        }
+        for polygon in &flower.disc {
+            let sides = polygon.len();
+            let face: Vec<usize> = polygon.iter().enumerate().map(|(i, point)| {
+                let angle = 2.0 * PI * i as f64 / sides as f64;
+                m.vertex(*point, [0.5 + 0.5 * angle.cos(), 0.5 + 0.5 * angle.sin()], flower.normal, p.wall)
+            }).collect();
+            m.florets.push(face);
+        }
+        m.parts.push(Part { id: flower.id.clone(), parent: Some(flower.parent.clone()), first,
+            count: m.vertices.len() - first, pivot: flower.center });
     }
     m
 }

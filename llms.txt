@@ -8,11 +8,12 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: t
 
 - `describe`: JSON catalogue of parameters (flag, range, default, units), presets, the spec format, render options, and error and exit codes. Call this first.
 - `schema`: JSON Schema for `.plants.json` project files.
-- `presets [--category tree|shrub|flower|small-plant] --json`: the species library (oak, maple, willow, poplar, spruce, pine, apple, birch, boxwood, basil, lettuce, hosta, dandelion, …). Use a preset ID in specs as `"preset"`.
+- `presets [--category tree|shrub|flower|small-plant] --json`: the species library (oak, maple, willow, poplar, spruce, pine, apple, birch, boxwood, sunflower, daisy, foxglove, allium, lavender, basil, lettuce, hosta, dandelion, …). Use a preset ID in specs as `"preset"`.
 - `generate --spec FILE|- [--manifest FILE] --json`: one-call assets from a spec (outputs, triangle budget, preview, variants, batches).
 - `render [project flags] --views front,side,top --output preview.png`: PNG preview without a GPU.
 - `export [project flags] --output tree.glb [--animation wind|growth]`: a single export.
 - `--form woody|stem|rosette` (or `"form"` in a spec project): trees and shrubs, soft herbaceous stems, or basal rosettes. Small plants are still sized in metres (`--height 0.3`, `--stem-diameter 0.006`, `--leaf-size 0.05`).
+- `--inflorescence single|spike|raceme|umbel|head` with `--flower-size`, `--petals`, `--florets`, `--floret-spacing`, `--flower-angle`, `--stalk-length`, `--flower-color`, `--center-color`: flowers at the shoot tips (composite `head` for sunflowers and daisies). Sizes in metres.
 - `--season spring|summer|autumn|winter` (or `"season"` in a spec project): seasonal foliage on the same tree.
 - `inspect [project flags] --json`: segment hierarchy, triangle count, and bounds.
 - `mcp`: Model Context Protocol server on stdio (tools: describe_parameters, generate_plant, render_preview, inspect_plant).
@@ -22,5 +23,5 @@ Add `--json` to get one result envelope on stdout: `{ok, outputs, stats, warning
 ## Docs
 
 - [Agent guide](docs/agents-guide.md): workflow, spec format, error recovery, and parameter tips.
-- [Example specs](examples/specs): a single tree, a game-ready tree with a budget and preview, forest variants, a mixed batch, a herb-garden batch of small plants, and a preview-only spec.
+- [Example specs](examples/specs): a single tree, a game-ready tree with a budget and preview, forest variants, a mixed batch, a herb-garden batch of small plants, a flower-bed batch, and a preview-only spec.
 - [README](README.md): the desktop Studio, mobile apps, and the full CLI reference.

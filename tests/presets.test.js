@@ -20,15 +20,18 @@ test("every preset is valid, categorised, documented, and generates a reasonable
     const state = project(applyPreset({}, id));
     const tree = grow(state);
     const triangles = triangleCount(mesh(state, tree));
-    assert.ok(tree.leaves.length > (state.form === "woody" ? 50 : 12), id + " has foliage");
+    assert.ok(tree.leaves.length + tree.flowers.length > (state.form === "woody" ? 50 : 12), id + " has foliage");
     assert.ok(triangles < 150000, id + " stays under 150k triangles (" + triangles + ")");
     const top = Math.max(...tree.segments.map(item => Math.max(item.start[1], item.end[1])));
-    assert.ok(top > state.height * 0.6 && top < state.height * 1.6, id + " height is plausible");
+    // Flowering stalks and spikes may rise above the plant's height.
+    const flowering = state.inflorescence === "none" ? 0 : (state.form === "rosette" ? state.stalkLength : 0) +
+      (["spike", "raceme"].includes(state.inflorescence) ? state.florets * state.floretSpacing : 0) + state.flowerSize + state.floretSpacing * 3;
+    assert.ok(top > state.height * 0.6 && top < state.height * 1.6 + flowering, id + " height is plausible");
     assert.ok(existsSync(new URL("../docs/images/presets/" + id + ".png", import.meta.url)), id + " thumbnail (npm run thumbnails)");
     assert.ok(readFileSync(new URL("../README.md", import.meta.url), "utf8").includes("`" + id + "`"), id + " in README");
   }
   assert.deepEqual(Object.keys(categories), ["tree", "shrub", "flower", "small-plant"]);
-  for (const category of ["tree", "shrub", "small-plant"]) assert.ok(Object.values(presets).some(preset => preset.category === category));
+  for (const category of Object.keys(categories)) assert.ok(Object.values(presets).some(preset => preset.category === category));
 });
 
 test("silver birch keeps its original settings so existing projects are unchanged", () => {
@@ -54,11 +57,12 @@ test("CLI lists and filters presets and records species on use", () => {
   assert.equal(all.presets.length, Object.keys(presets).length);
   const shrubs = JSON.parse(run(["presets", "--category", "shrub", "--json"]).stdout);
   assert.ok(shrubs.presets.length > 0 && shrubs.presets.every(preset => preset.category === "shrub"));
-  assert.deepEqual(JSON.parse(run(["presets", "--category", "flower", "--json"]).stdout).presets, []);
+  const flowers = JSON.parse(run(["presets", "--category", "flower", "--json"]).stdout).presets;
+  assert.ok(flowers.length >= 3 && flowers.every(preset => preset.category === "flower"));
   const bad = run(["presets", "--category", "cactus", "--json"]);
   assert.equal(bad.status, 2);
   assert.deepEqual(JSON.parse(bad.stdout).error.allowed, Object.keys(categories));
-  assert.match(run(["presets"]).stdout, /Flowers \(none yet\)/);
+  assert.match(run(["presets"]).stdout, /Common sunflower/);
   const made = JSON.parse(run(["project", "--preset", "norway-spruce"]).stdout);
   assert.equal(made.species.preset, "norway-spruce");
   const info = JSON.parse(run(["describe"]).stdout);

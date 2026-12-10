@@ -1,7 +1,8 @@
 import { project } from "./project.js";
 import { mesh } from "./tree.js";
 import { materialTextures, png } from "./textures.js";
-import { foliageColor, foliageTints } from "./season.js";
+import { foliageTints } from "./season.js";
+import { faceGroups, surfaceColors, surfaces } from "./surfaces.js";
 
 const align = size => Math.ceil(size / 4) * 4;
 const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -20,7 +21,7 @@ export function glb(input, { animation = "none", meshAtAge } = {}) {
   const state = project(input);
   const age = animation === "growth" ? 1 : state.age;
   const geometry = meshAtAge?.(age) ?? mesh({ ...state, age });
-  const { vertices, normals, uv, wood, foliage, parts } = geometry;
+  const { vertices, normals, uv, parts } = geometry;
   const views = [];
   const accessors = [];
   const blocks = [];
@@ -70,19 +71,22 @@ export function glb(input, { animation = "none", meshAtAge } = {}) {
   attributes._BRANCH_PIVOT = accessor(pivots, 3, 5126, { target: 34962 });
   attributes._WIND_WEIGHT = accessor(weights, 1, 5126, { target: 34962 });
 
-  const materials = [state.barkColor, tints ? "#ffffff" : foliageColor(state)].map((color, index) => ({
-    name: index ? "Foliage" : "Bark",
-    doubleSided: Boolean(index),
-    pbrMetallicRoughness: { baseColorFactor: rgb(color), metallicFactor: 0, roughnessFactor: index ? 0.72 : 0.92 }
-  }));
-  if (state.textures === "procedural") {
-    materials[0].pbrMetallicRoughness.baseColorTexture = { index: 0 };
-    materials[1].pbrMetallicRoughness.baseColorTexture = { index: 1 };
-    materials[1].alphaMode = "MASK";
-    materials[1].alphaCutoff = 0.5;
-  }
+  // Bark and foliage are always materials 0 and 1, as before; flower materials are added only when used.
+  const groups = faceGroups(geometry);
+  const colors = surfaceColors(state, Boolean(tints));
+  const materials = [];
   const primitives = [];
-  for (const [material, faces] of [wood, foliage].entries()) {
+  for (const [group, faces] of groups.entries()) {
+    if (!faces.length && group > 1) continue;
+    const surface = surfaces[group];
+    const definition = { name: surface.name, doubleSided: surface.doubleSided,
+      pbrMetallicRoughness: { baseColorFactor: rgb(colors[group]), metallicFactor: 0, roughnessFactor: surface.roughness } };
+    if (state.textures === "procedural" && surface.texture) {
+      definition.pbrMetallicRoughness.baseColorTexture = { index: surface.texture === "bark" ? 0 : 1 };
+      if (surface.cutout) Object.assign(definition, { alphaMode: "MASK", alphaCutoff: 0.5 });
+    }
+    materials.push(definition);
+    const material = materials.length - 1;
     if (!faces.length) continue;
     const indices = [];
     for (const face of faces) {

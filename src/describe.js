@@ -1,12 +1,12 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, fields, forms, materials, presets } from "./project.js";
+import { categories, connections, defaultGraph, fields, forms, inflorescences, materials, presets } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.3.0";
 
-const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -25,6 +25,14 @@ const descriptions = {
   lightAzimuth: "Compass direction of the light in degrees: 0 = +X, 90 = +Z.",
   lightElevation: "Light height in degrees: 90 = overhead, 0 = horizon.",
   gnarl: "Random offset of interior spine nodes as a fraction of branch length (needs spineNodes > 1).",
+  flowerSize: "Diameter of one open flower, or of a whole composite head, in metres (e.g. 0.03 daisy, 0.25 sunflower).",
+  petals: "Petals per flower; ray petals around a composite head. 0 gives petal-less flowers (centre only).",
+  florets: "Flowers per spike, raceme, or umbel; disc florets in a composite head (packed in a sunflower spiral).",
+  floretSpacing: "Distance between flowers along a spike or raceme, in metres; also scales umbel ray length (3x).",
+  flowerAngle: "Flower face tilt in degrees: 90 faces up (or toward the tip of a spike), 0 faces outward, negative values nod downward.",
+  stalkLength: "Length of the flowering stalk that rises from a rosette, in metres. Other forms flower at their shoot tips.",
+  flowerColor: "Petal colour, #RRGGBB.",
+  centerColor: "Flower centre and disc floret colour, #RRGGBB.",
   leaves: "Leaf cards per input segment; for rosettes, the number of leaves in the rosette.",
   leafSize: "Maximum leaf length in metres (rosettes: the outer leaves).",
   wall: "Optional wall plane at +X in metres; null disables it.",
@@ -53,6 +61,8 @@ export function catalogue() {
   }
   parameters.form = { flag: "--form", type: "enum", values: Object.keys(forms), default: "woody",
     description: "Growth form. woody: trunk, branches, and twigs (trees, shrubs). stem: soft herbaceous stem with leaves at nodes along the stem and side shoots (branches become side shoots). rosette: leaves radiating from a short basal crown; branches and twigs are ignored. Herbaceous forms are usually sized in centimetres: give metres, e.g. --height 0.3." };
+  parameters.inflorescence = { flag: "--inflorescence", type: "enum", values: Object.keys(inflorescences), default: "none",
+    description: "Flower arrangement at the shoot tips (woody: terminal shoots; stem: every shoot; rosette: one stalk of stalkLength). single: one flower; spike: flowers seated along an axis; raceme: flowers on short stalks along an axis; umbel: rays from one point (e.g. allium, yarrow); head: composite head of ray petals around disc florets (sunflower, daisy). Flowers open from age 0.5 and are hidden in autumn and winter." };
   parameters.season = { flag: "--season", type: "enum", values: [...seasonNames, "none"], default: null, nullable: true,
     description: "Seasonal foliage: spring emergence, summer, autumn colour and leaf drop, winter dormancy. Uses project.seasons (copied from the preset; deciduous defaults otherwise). Structure, seed, and edits are unchanged." };
   parameters.textures = { flag: "--textures", type: "enum", values: Object.keys(textureModes),
@@ -92,6 +102,7 @@ export function catalogue() {
       "--volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH": "Shade box that reduces growth (repeatable)."
     },
     forms: Object.fromEntries(Object.entries(forms).map(([id, label]) => [id, label])),
+    inflorescences,
     segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]",
     export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB." },
     spec: {
@@ -147,6 +158,7 @@ export function schema() {
     coverage: { type: "number", minimum: 0, maximum: 1, description: "Fraction of leaves shown." },
     leafScale: { type: "number", minimum: 0.2, maximum: 1.5, default: 1 } } };
   properties.form = { enum: Object.keys(forms), default: "woody", description: "Growth form: woody, stem (soft herbaceous stem), or rosette (basal rosette)." };
+  properties.inflorescence = { enum: Object.keys(inflorescences), default: "none", description: "Flower arrangement at the shoot tips." };
   properties.season = { enum: [...seasonNames, null], default: null, description: "Selected season; omit for plain foliage." };
   properties.seasons = { type: "object", required: seasonNames, additionalProperties: false,
     properties: Object.fromEntries(seasonNames.map(name => [name, profile])),

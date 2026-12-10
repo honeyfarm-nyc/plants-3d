@@ -57,6 +57,34 @@ fn leaf_angle() -> f64 {
     30.0
 }
 
+fn no_flowers() -> String {
+    "none".into()
+}
+
+fn flower_size() -> f64 {
+    0.04
+}
+
+fn petals() -> u32 {
+    5
+}
+
+fn florets() -> u32 {
+    12
+}
+
+fn floret_spacing() -> f64 {
+    0.015
+}
+
+fn flower_angle() -> f64 {
+    60.0
+}
+
+fn stalk_length() -> f64 {
+    0.25
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -73,6 +101,27 @@ pub struct Project {
     /// Leaf elevation above horizontal in degrees for the stem and rosette forms.
     #[serde(default = "leaf_angle")]
     pub leaf_angle: f64,
+    /// Flower arrangement: "none", "single", "spike", "raceme", "umbel", or "head" (composite, e.g. sunflower).
+    #[serde(default = "no_flowers")]
+    pub inflorescence: String,
+    /// Diameter of one open flower (or of a whole composite head) in metres.
+    #[serde(default = "flower_size")]
+    pub flower_size: f64,
+    /// Petals per flower; ray petals on composite heads.
+    #[serde(default = "petals")]
+    pub petals: u32,
+    /// Flowers per spike, raceme, or umbel; disc florets on composite heads.
+    #[serde(default = "florets")]
+    pub florets: u32,
+    /// Distance between flowers along a spike or raceme, and umbel ray length scale, in metres.
+    #[serde(default = "floret_spacing")]
+    pub floret_spacing: f64,
+    /// Flower face tilt in degrees: 90 faces the sky (or the axis tip), 0 faces outward, -90 nods down.
+    #[serde(default = "flower_angle")]
+    pub flower_angle: f64,
+    /// Length of the flowering stalk (scape) that rises from a rosette, in metres.
+    #[serde(default = "stalk_length")]
+    pub stalk_length: f64,
     pub height: f64,
     pub age: f64,
     pub branches: u32,

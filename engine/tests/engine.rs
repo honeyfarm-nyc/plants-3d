@@ -1,6 +1,6 @@
 use plants_engine::grow::{grow, random, spine_offset};
 use plants_engine::mesh::mesh;
-use plants_engine::project::Project;
+use plants_engine::project::{Project, Vec3};
 use plants_engine::worker::respond;
 use serde_json::{json, Value};
 
@@ -125,4 +125,93 @@ fn leaf_width_scales_the_card_and_keeps_the_default_card() {
     assert!(width(&narrow.leaves[0]) < width(&classic.leaves[0]) * 0.3);
     let explicit = grow(&project(json!({ "leafWidth": 0.48 })));
     assert_eq!(explicit.leaves[0].points, classic.leaves[0].points);
+}
+
+fn flowering(overrides: Value) -> Project {
+    let mut settings = json!({ "form": "stem", "height": 0.5, "stemDiameter": 0.006, "branches": 3, "twigs": 0,
+        "leaves": 4, "leafSize": 0.04, "graph": { "branches": "trunk", "twigs": "none", "leaves": "tips" } });
+    for (key, value) in overrides.as_object().unwrap() {
+        settings[key] = value.clone();
+    }
+    project(settings)
+}
+
+#[test]
+fn trees_without_an_inflorescence_have_no_flowers() {
+    let p = project(json!({}));
+    let tree = grow(&p);
+    assert!(tree.flowers.is_empty());
+    let geometry = mesh(&p, &tree);
+    assert!(geometry.petals.is_empty() && geometry.florets.is_empty());
+}
+
+#[test]
+fn single_flowers_open_on_every_soft_stem_tip_with_their_petals() {
+    let p = flowering(json!({ "inflorescence": "single", "petals": 6, "flowerSize": 0.04, "flowerAngle": 90 }));
+    let tree = grow(&p);
+    assert_eq!(tree.flowers.len(), 4, "the main stem and three side shoots");
+    for flower in &tree.flowers {
+        assert_eq!(flower.petals.len(), 6);
+        assert!(flower.normal[1] > 0.99, "flowerAngle 90 faces the sky");
+        assert!(flower.id.ends_with("/flower"));
+        let reach = flower.petals.iter().map(|petal| {
+            let tip = petal[2];
+            ((tip[0] - flower.center[0]).powi(2) + (tip[2] - flower.center[2]).powi(2)).sqrt()
+        }).fold(0.0, f64::max);
+        assert!((reach - 0.02).abs() < 0.002, "petals reach the flower radius ({reach})");
+    }
+    let geometry = mesh(&p, &tree);
+    assert_eq!(geometry.petals.len(), 24);
+    assert_eq!(geometry.florets.len(), 4, "one centre disc per flower");
+    assert!(geometry.vertices.iter().chain(&geometry.normals).flatten().all(|v| v.is_finite()));
+}
+
+#[test]
+fn composite_heads_pack_disc_florets_inside_the_ray_petals() {
+    let p = flowering(json!({ "branches": 0, "inflorescence": "head", "petals": 21, "florets": 120, "flowerSize": 0.2,
+        "flowerAngle": 0 }));
+    let tree = grow(&p);
+    assert_eq!(tree.flowers.len(), 1);
+    let head = &tree.flowers[0];
+    assert_eq!(head.petals.len(), 21);
+    assert_eq!(head.disc.len(), 1 + 120, "disc polygon plus florets");
+    assert!(head.normal[1].abs() < 1e-9, "flowerAngle 0 faces sideways");
+    let distance = |point: Vec3| ((point[0] - head.center[0]).powi(2) + (point[1] - head.center[1]).powi(2)
+        + (point[2] - head.center[2]).powi(2)).sqrt();
+    assert!(head.disc[1..].iter().all(|floret| distance(floret[0]) < 0.2 * 0.31), "florets stay on the disc");
+    let lod = grow(&flowering(json!({ "branches": 0, "inflorescence": "head", "florets": 120, "lod": 1 })));
+    assert_eq!(lod.flowers[0].disc.len(), 1 + 60);
+}
+
+#[test]
+fn spikes_racemes_and_umbels_carry_florets_on_stable_ids() {
+    for (kind, axis_segments) in [("spike", 1), ("raceme", 1 + 8), ("umbel", 8)] {
+        let p = flowering(json!({ "branches": 0, "inflorescence": kind, "florets": 8, "floretSpacing": 0.02 }));
+        let tree = grow(&p);
+        assert_eq!(tree.flowers.len(), 8, "{kind}");
+        assert_eq!(tree.segments.len(), 1 + axis_segments, "{kind} axis and stalks");
+        let ids: Vec<&str> = tree.flowers.iter().map(|f| f.id.as_str()).collect();
+        let again = grow(&p);
+        assert_eq!(ids, again.flowers.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), "{kind} is deterministic");
+        assert!(ids.iter().all(|id| id.starts_with("trunk/")), "{kind} ids hang off the shoot");
+    }
+    let spike = grow(&flowering(json!({ "branches": 0, "inflorescence": "spike", "florets": 10, "floretSpacing": 0.02 })));
+    let rachis = spike.segments.iter().find(|s| s.id == "trunk/spike").unwrap();
+    let length = rachis.start.iter().zip(rachis.end).map(|(a, b)| (a - b) * (a - b)).sum::<f64>().sqrt();
+    assert!((length - 0.2).abs() < 0.01, "spike length is florets x spacing ({length})");
+}
+
+#[test]
+fn rosettes_raise_a_flower_stalk_and_flowers_rest_out_of_season() {
+    let p = project(json!({ "form": "rosette", "height": 0.02, "leaves": 10, "inflorescence": "raceme", "florets": 6,
+        "stalkLength": 0.4 }));
+    let tree = grow(&p);
+    let scape = tree.segments.iter().find(|s| s.id == "scape").unwrap();
+    assert!(scape.end[1] > 0.38, "the stalk rises stalkLength above the crown");
+    assert_eq!(tree.flowers.len(), 6);
+    let young = grow(&project(json!({ "form": "rosette", "inflorescence": "single", "age": 0.4 })));
+    assert!(young.flowers.is_empty(), "flowers open from maturity 0.5");
+    let mut autumn = project(json!({ "inflorescence": "single", "season": "autumn" }));
+    autumn.seasons.insert("autumn".into(), serde_json::from_value(json!({ "coverage": 0.5 })).unwrap());
+    assert!(grow(&autumn).flowers.is_empty(), "no flowers in autumn");
 }
