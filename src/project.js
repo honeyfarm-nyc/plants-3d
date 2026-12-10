@@ -11,7 +11,8 @@ export const materials = {
   fruitColor: { label: "Fruit color", value: "#c0392b" }
 };
 
-export { applyPreset, categories, presets, speciesRecord } from "./presets.js";
+import { applyPreset as presetOnto } from "./presets.js";
+export { categories, presets, speciesRecord } from "./presets.js";
 
 export const fields = {
   seed: { label: "Seed", min: -2147483648, max: 2147483647, value: 42, step: 1 },
@@ -25,9 +26,9 @@ export const fields = {
   spineNodes: { label: "Spine nodes", min: 1, max: 6, value: 1, step: 1 },
   gnarl: { label: "Gnarl", min: 0, max: 0.5, value: 0, step: 0.01 },
   stemDiameter: { label: "Stem diameter (m)", min: 0.0005, max: 0.2, value: 0.01, step: 0.0005 },
-  leaves: { label: "Leaves per tip", min: 0, max: 64, value: 9, step: 1 },
+  leaves: { label: "Leaves per tip", min: 0, max: 256, value: 9, step: 1 },
   leafSize: { label: "Leaf length (m)", min: 0.005, max: 2, value: 0.24, step: 0.005 },
-  leafWidth: { label: "Leaf width (× length)", min: 0.05, max: 1.5, value: 0.48, step: 0.01 },
+  leafWidth: { label: "Leaf width (× length)", min: 0.01, max: 1.5, value: 0.48, step: 0.01 },
   leafAngle: { label: "Leaf angle (°)", min: 0, max: 90, value: 30, step: 5 },
   flowerSize: { label: "Flower size (m)", min: 0.002, max: 0.6, value: 0.04, step: 0.001 },
   petals: { label: "Petals", min: 0, max: 40, value: 5, step: 1 },
@@ -37,11 +38,15 @@ export const fields = {
   stalkLength: { label: "Flower stalk (m)", min: 0, max: 3, value: 0.25, step: 0.005 },
   petiole: { label: "Leaf stalk (× length)", min: 0, max: 1, value: 0, step: 0.05 },
   leafDroop: { label: "Leaf droop", min: -1, max: 1, value: 0, step: 0.05 },
-  leafFold: { label: "Leaf fold", min: 0, max: 1, value: 0, step: 0.05 },
+  leafFold: { label: "Leaf fold", min: -1, max: 1, value: 0, step: 0.05 },
+  leafThickness: { label: "Leaf thickness (× width)", min: 0, max: 1, value: 0, step: 0.05 },
   serration: { label: "Leaf teeth", min: 0, max: 1, value: 0, step: 0.05 },
   clusters: { label: "Clusters per shoot", min: 1, max: 12, value: 1, step: 1 },
   fruitSize: { label: "Fruit size (m)", min: 0.002, max: 0.5, value: 0.05, step: 0.001 },
   fruitCount: { label: "Fruit per cluster", min: 1, max: 12, value: 1, step: 1 },
+  stalks: { label: "Flower stalks", min: 1, max: 32, value: 1, step: 1 },
+  clump: { label: "Clump width (m)", min: 0.005, max: 3, value: 0.15, step: 0.005 },
+  supportDiameter: { label: "Support diameter (m)", min: 0.005, max: 1, value: 0.05, step: 0.005 },
   gravity: { label: "Gravity", min: -1, max: 1, value: 0, step: 0.05 },
   phototropism: { label: "Light seeking", min: 0, max: 1, value: 0, step: 0.05 },
   lightAzimuth: { label: "Light azimuth (°)", min: 0, max: 360, value: 0, step: 5 },
@@ -56,7 +61,12 @@ export const fields = {
 export const forms = {
   woody: "Woody (tree or shrub)",
   stem: "Soft stem",
-  rosette: "Basal rosette"
+  rosette: "Basal rosette",
+  grass: "Grass clump",
+  fern: "Fern",
+  succulent: "Succulent rosette",
+  bulb: "Bulb",
+  climber: "Climber (vine)"
 };
 
 // Flower arrangements. Composite heads (sunflowers, daisies) are one head of ray petals around disc florets.
@@ -99,10 +109,14 @@ export const fruitKinds = {
 };
 
 // Settings in metres that Studio shows in centimetres for herbaceous forms.
-export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSize", "floretSpacing", "stalkLength", "fruitSize"];
+export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSize", "floretSpacing", "stalkLength", "fruitSize",
+  "clump", "supportDiameter"];
 
 // Settings that only affect herbaceous forms.
 export const herbaceousFields = ["stemDiameter", "leafAngle"];
+
+// Settings that only apply to particular growth forms; Studio hides them for other forms.
+export const formFields = { clump: ["grass"], supportDiameter: ["climber"], stalks: ["rosette", "succulent", "bulb", "grass"] };
 
 export const connections = {
   branches: { trunk: "Trunk", none: "Disconnected" },
@@ -113,15 +127,28 @@ export const connections = {
 export const defaultGraph = Object.freeze({ branches: "trunk", twigs: "branches", leaves: "tips" });
 
 export const stages = [
-  { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter"] },
+  { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter"] },
   { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
-  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "serration", "phyllotaxis", "season"] },
-  { name: "Flowers", fields: ["inflorescence", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
+  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
+  { name: "Flowers", fields: ["inflorescence", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
 export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-3]){0,4}|trunk(?:\/twig-[1-3]){1,4})$/;
+
+// Modelling settings a preset owns. Applying a preset resets them to their defaults before applying its own,
+// so nothing carries over from the previous plant (a birch after an ivy is a tree, not a climber). The seed,
+// maturity, level of detail, textures, season, and scene edits (volumes, pruning, pins, bends) are kept.
+const presetOwned = ["form", "inflorescence", "leafShape", "phyllotaxis", "fruit", "leafProfile", "graph",
+  ...Object.keys(fields).filter(key => !["seed", "age", "lod"].includes(key)), ...Object.keys(materials)];
+
+export function applyPreset(state, id) {
+  const empty = { graph: {}, leafProfile: [] };
+  const defaults = Object.fromEntries(presetOwned.map(key => [key, key in fields ? fields[key].value
+    : key in materials ? materials[key].value : empty[key]]));
+  return presetOnto({ ...state, ...defaults }, id);
+}
 
 export function project(data = {}) {
   if (!record(data)) throw new PlantsError("INVALID_PROJECT", "Expected a Plants 3D project object");

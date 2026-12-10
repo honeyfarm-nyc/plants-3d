@@ -103,6 +103,15 @@ show `ok: false` for that job, and the exit code is 3.
   `leafAngle` 0–90 how upright the leaves stand. `leafWidth` sets leaf width as a
   fraction of length on every form. See the `sweet-basil`, `romaine-lettuce`,
   `hosta`, and `common-dandelion` presets.
+- **More forms**: `"form"` also takes `grass` (`leaves` = blade count, up to 256;
+  `leafSize` = blade length; `clump` = tuft width; `leafWidth` ~0.02–0.05), `fern`
+  (`branches` = fronds, `height` = frond length, `leaves` = leaflet pairs, `gravity`
+  0.3–0.5 arches them), `succulent` (rosette with `leafThickness` 0.3–0.4 and
+  `leafFold` −0.3), `bulb` (`stemDiameter` = bulb diameter; flowers on `stalks`), and
+  `climber` (`branches` = runners twining a pole of `supportDiameter` up to `height`;
+  set `wall` to climb a wall like ivy). Rosette, succulent, bulb, and grass flower on
+  `stalks` of `stalkLength`. Presets: `feather-reed-grass`, `lady-fern`, `echeveria`,
+  `garden-tulip`, `scarlet-runner-bean`, `common-ivy`.
 - **Flowers**: `"inflorescence"` is `single`, `spike`, `raceme`, `umbel`, or `head`
   (composite: sunflower, daisy). Woody plants flower at terminal shoots, soft stems
   at every shoot tip, and rosettes on one stalk of `stalkLength` metres. `flowerSize`

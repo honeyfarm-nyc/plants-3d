@@ -20,17 +20,20 @@ test("every preset is valid, categorised, documented, and generates a reasonable
     const state = project(applyPreset({}, id));
     const tree = grow(state);
     const triangles = triangleCount(mesh(state, tree));
-    assert.ok(tree.leaves.length + tree.flowers.length > (state.form === "woody" ? 50 : 12), id + " has foliage");
+    const foliage = { woody: 50, bulb: 3 }[state.form] ?? 12;
+    assert.ok(tree.leaves.length + tree.flowers.length > foliage, id + " has foliage");
     assert.ok(triangles < 150000, id + " stays under 150k triangles (" + triangles + ")");
     const top = Math.max(...tree.segments.map(item => Math.max(item.start[1], item.end[1])));
-    // Flowering stalks and spikes may rise above the plant's height.
-    const flowering = state.inflorescence === "none" ? 0 : (state.form === "rosette" ? state.stalkLength : 0) +
+    // Flowering stalks and spikes may rise above the plant's height. A fern's height is its (arching) frond length.
+    const stalked = ["rosette", "succulent", "bulb", "grass"].includes(state.form);
+    const flowering = state.inflorescence === "none" ? 0 : (stalked ? state.stalkLength : 0) +
       (["spike", "raceme"].includes(state.inflorescence) ? state.florets * state.floretSpacing : 0) + state.flowerSize + state.floretSpacing * 3;
-    assert.ok(top > state.height * 0.6 && top < state.height * 1.6 + flowering, id + " height is plausible");
+    const low = state.form === "fern" ? 0.1 : 0.6;
+    assert.ok(top > state.height * low && top < state.height * 1.6 + flowering, id + " height is plausible (" + top + ")");
     assert.ok(existsSync(new URL("../docs/images/presets/" + id + ".png", import.meta.url)), id + " thumbnail (npm run thumbnails)");
     assert.ok(readFileSync(new URL("../README.md", import.meta.url), "utf8").includes("`" + id + "`"), id + " in README");
   }
-  assert.deepEqual(Object.keys(categories), ["tree", "shrub", "flower", "small-plant"]);
+  assert.deepEqual(Object.keys(categories), ["tree", "shrub", "flower", "small-plant", "grass", "climber"]);
   for (const category of Object.keys(categories)) assert.ok(Object.values(presets).some(preset => preset.category === category));
 });
 
@@ -68,4 +71,21 @@ test("CLI lists and filters presets and records species on use", () => {
   const info = JSON.parse(run(["describe"]).stdout);
   assert.equal(info.presets["english-oak"].scientificName, "Quercus robur");
   assert.deepEqual(info.categories, categories);
+});
+
+test("applying a preset resets the previous plant's modelling settings but keeps the scene", () => {
+  const volumes = [{ kind: "obstacle", min: [1, 0, -1], max: [2, 3, 1] }];
+  const ivy = project(applyPreset(project({ seed: 5, age: 0.7, lod: 1, volumes, pruned: ["branch-2"] }), "common-ivy"));
+  assert.equal(ivy.form, "climber");
+  const birch = project(applyPreset(ivy, "silver-birch"));
+  assert.equal(birch.form, "woody", "a birch after an ivy is a tree");
+  assert.equal(birch.wall, null);
+  assert.equal(birch.leafShape, "card");
+  assert.equal(birch.supportDiameter, project({}).supportDiameter);
+  assert.deepEqual([birch.seed, birch.age, birch.lod], [5, 0.7, 1], "seed, maturity, and detail are kept");
+  assert.deepEqual(birch.volumes, ivy.volumes, "scene volumes are kept");
+  assert.deepEqual(birch.pruned, ["branch-2"], "edits are kept");
+  const { seed, age, lod, volumes: _v, pruned: _p, pinned: _pin, bends: _b, spines: _s, species: _sp, seasons: _se, textures: _t, ...rest } = birch;
+  const fresh = project(applyPreset(project({}), "silver-birch"));
+  for (const key of Object.keys(rest)) assert.deepEqual(birch[key], fresh[key], key + " matches a fresh birch");
 });

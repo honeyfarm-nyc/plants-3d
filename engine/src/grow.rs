@@ -33,15 +33,18 @@ pub struct Leaf {
     /// Texture v per blade row, and texture u at the row's left and right edges.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blade_uv: Option<(Vec<f64>, Vec<[f64; 2]>)>,
+    /// Underside midrib per blade row for thick (succulent) leaves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blade_under: Option<Vec<Vec3>>,
 }
 
 impl Leaf {
     fn new(p: &Project, id: String, parent: String, points: [Vec3; 4]) -> Leaf {
         if !shaped(p) {
-            return Leaf { id, parent, points, blade: None, blade_uv: None };
+            return Leaf { id, parent, points, blade: None, blade_uv: None, blade_under: None };
         }
-        let (rows, along, uv) = blade(p, &points);
-        Leaf { id, parent, points, blade: Some(rows), blade_uv: Some((along, uv)) }
+        let shape = blade(p, &points);
+        Leaf { id, parent, points, blade: Some(shape.rows), blade_uv: Some((shape.along, shape.edges)), blade_under: shape.under }
     }
 }
 
@@ -51,6 +54,8 @@ pub struct Tree {
     pub leaves: Vec<Leaf>,
     pub flowers: Vec<Bloom>,
     pub fruit: Vec<Fruit>,
+    /// Woody or fleshy organs meshed with the bark material, such as a bulb.
+    pub bodies: Vec<Fruit>,
 }
 
 pub fn add(a: Vec3, b: Vec3) -> Vec3 {
@@ -300,14 +305,27 @@ impl<'a> Grower<'a> {
             return (Vec::new(), Vec::new());
         }
         let tips: Vec<usize> = match p.form.as_str() {
-            "rosette" => {
+            "rosette" | "succulent" | "bulb" | "grass" => {
+                // Flowering stalks: the first rises from the crown's centre, the rest from around it, leaning out.
                 let Some(crown) = trunk.map(|index| self.segments[index].clone()) else { return (Vec::new(), Vec::new()) };
                 let radius = crown.radius * 0.35;
-                let scape = self.segment("scape".into(), Some("trunk"), crown.end, [0.0, p.stalk_length * opening, 0.0],
-                    radius, radius * 0.7);
-                scape.into_iter().collect()
+                let around = if p.form == "grass" { p.clump * 0.4 } else { crown.radius };
+                let mut stalks = Vec::new();
+                for k in 0..p.stalks.max(1) {
+                    let id = if k == 0 { "scape".to_string() } else { format!("scape-{}", k + 1) };
+                    let heading = k as f64 * GOLDEN_ANGLE + random(p.seed, &id, "turn") * 2.0 * PI;
+                    let reach = if k == 0 { 0.0 } else { around * random(p.seed, &id, "r").sqrt().max(0.3) };
+                    let lean = if k == 0 { 0.0 } else { 0.12 + random(p.seed, &id, "lean") * 0.15 };
+                    let start = add(crown.end, [heading.cos() * reach, 0.0, heading.sin() * reach]);
+                    let shorter = if k == 0 { 0.0 } else { 0.15 * random(p.seed, &id, "length") };
+                    let length = p.stalk_length * opening * (1.0 - shorter);
+                    let rise = [heading.cos() * lean * length, length, heading.sin() * lean * length];
+                    stalks.extend(self.segment(id, Some("trunk"), start, rise, radius, radius * 0.7));
+                }
+                stalks
             }
-            "stem" => (0..self.segments.len()).collect(),
+            "fern" => return (Vec::new(), Vec::new()),
+            "stem" | "climber" => (0..self.segments.len()).collect(),
             _ => {
                 let parents: HashSet<&str> = self.segments.iter().filter_map(|s| s.parent.as_deref()).collect();
                 (0..self.segments.len()).filter(|&i| {
@@ -435,6 +453,74 @@ impl<'a> Grower<'a> {
         (blooms, fruits)
     }
 
+    /// Fern fronds: arching rachises from the crown, inner fronds shorter and more upright. Height is frond length.
+    fn fronds(&mut self, crown: usize, length: f64) {
+        let p = self.p;
+        let crown = self.segments[crown].clone();
+        let count = (p.branches as f64 * p.age).ceil() as u32;
+        let base = p.leaf_angle * PI / 180.0;
+        for i in 0..count {
+            let id = format!("branch-{}", i + 1);
+            let t = i as f64 / p.branches.max(1) as f64;
+            let maturity = 1f64.min(p.branches as f64 * p.age - i as f64);
+            let azimuth = i as f64 * GOLDEN_ANGLE + (random(p.seed, &id, "angle") - 0.5) * 0.4;
+            let elevation = base + (PI * 0.45 - base).max(0.0) * 0.5 * t;
+            let reach = length * (0.8 + 0.2 * random(p.seed, &id, "reach")) * (1.0 - 0.3 * t) * maturity;
+            let start = add(crown.end, [azimuth.cos() * crown.radius * 0.5, 0.0, azimuth.sin() * crown.radius * 0.5]);
+            let direction = [elevation.cos() * azimuth.cos(), elevation.sin(), elevation.cos() * azimuth.sin()];
+            let radius = crown.radius * 0.45;
+            self.segment(id, Some("trunk"), start, scale(direction, reach), radius, radius * 0.25);
+        }
+    }
+
+    /// Climber runners from the base: twining up a pole of `support_diameter` at the plant's base, or, when a wall is
+    /// set, climbing the wall and wandering sideways across it. Height is the climb.
+    fn runners(&mut self, base: usize, climb: f64) {
+        let p = self.p;
+        let base = self.segments[base].clone();
+        let count = ((p.branches.max(1) as f64 * p.age).ceil() as u32).max(1);
+        let radius = base.radius * 0.8;
+        let pole = p.support_diameter * 0.5 + radius;
+        let pitch = (p.support_diameter * 4.0).max(0.12);
+        let start = base.end;
+        for i in 0..count {
+            let id = format!("branch-{}", i + 1);
+            let maturity = 1f64.min(p.branches.max(1) as f64 * p.age - i as f64).max(0.2);
+            let phase = i as f64 * 2.0 * PI / count as f64 + random(p.seed, &id, "angle") * 0.5;
+            let rise = (climb - start[1]).max(0.01) * (0.75 + 0.25 * random(p.seed, &id, "reach")) * maturity;
+            let drift = (random(p.seed, &id, "drift") - 0.5) * p.spread * rise * 0.8;
+            let wall = p.wall;
+            let path = |f: f64| -> Vec3 {
+                match wall {
+                    Some(w) => {
+                        let face = (w - radius * 2.0).max(0.0);
+                        let x = start[0] + (face - start[0]) * (f * 8.0).min(1.0);
+                        let z = start[2] + drift * f + (f * PI * 3.0 + phase).sin() * rise * 0.05;
+                        [x, start[1] + rise * f, z]
+                    }
+                    None => {
+                        let angle = phase + 2.0 * PI * rise / pitch * f;
+                        let out = pole * (f * 12.0).min(1.0);
+                        [start[0] + angle.cos() * out, start[1] + rise * f, start[2] + angle.sin() * out]
+                    }
+                }
+            };
+            let Some(index) = self.segment(id, Some("trunk"), start, subtract(path(1.0), start), radius, radius * 0.5) else { continue };
+            let turns = if wall.is_some() { 1.5 } else { rise / pitch };
+            let count = ((turns * 8.0).ceil() as usize).clamp(4, 48);
+            let runner = &mut self.segments[index];
+            let (from, to) = (runner.start, runner.end);
+            runner.bend = [0.0; 3];
+            runner.nodes = Some((1..=count).map(|k| {
+                let f = k as f64 / (count + 1) as f64;
+                subtract(path(f), between(from, to, f))
+            }).collect());
+            if p.graph.twigs == "branches" {
+                self.grow_twigs(index);
+            }
+        }
+    }
+
     fn spatial_light(&self, start: Vec3, delta: Vec3) -> f64 {
         let end = add(start, delta);
         self.shades.iter().fold(1.0, |light, v| {
@@ -460,6 +546,10 @@ impl<'a> Grower<'a> {
             };
             let start = centerline(&parent, position);
             let mut length = hypot(axis) * (1.0 - position) * if from_trunk { 0.24 * p.age } else { 0.72 };
+            if p.form == "climber" {
+                // Climber side shoots are short relative to their long runners.
+                length *= 0.25;
+            }
             length *= self.spatial_light(start, [turn.cos() * length, length * 0.55, turn.sin() * length]);
             let rise = length * 0.55;
             let depth = id.matches('/').count() as u32;
@@ -500,7 +590,8 @@ fn herb_card(center: Vec3, azimuth: f64, elevation: f64, length: f64, width: f64
 pub fn grow(p: &Project) -> Tree {
     let height = p.height * (0.25 + 0.75 * p.age);
     let herb = p.form != "woody";
-    let rosette = p.form == "rosette";
+    // Crown forms grow leaves (or fronds) from a short basal crown instead of branches.
+    let crowned = matches!(p.form.as_str(), "rosette" | "succulent" | "bulb" | "grass" | "fern");
     let mut g = Grower {
         p,
         obstacles: p.volumes.iter().filter(|v| v.kind == "obstacle").collect(),
@@ -510,13 +601,21 @@ pub fn grow(p: &Project) -> Tree {
     };
     // Herbaceous stems keep a nearly constant, user-set diameter; a rosette's "trunk" is its short basal crown.
     let (trunk_radius, trunk_tip) = if herb {
-        let radius = p.stem_diameter * 0.5 * (0.5 + 0.5 * p.age);
-        (radius, radius * if rosette { 0.9 } else { 0.55 })
+        // A bulb's stemDiameter is the bulb itself; its neck is about a third as wide.
+        let radius = p.stem_diameter * 0.5 * (0.5 + 0.5 * p.age) * if p.form == "bulb" { 0.35 } else { 1.0 };
+        (radius, radius * if crowned { 0.9 } else { 0.55 })
     } else {
         (height * 0.028, height * 0.002)
     };
-    let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, height, 0.0], trunk_radius, trunk_tip);
-    let branch_count = if p.graph.branches == "trunk" && !rosette { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
+    // A fern's height is its frond length and a climber's its climb, so their own stems stay short.
+    let trunk_height = match p.form.as_str() {
+        "fern" => p.stem_diameter.max(0.005),
+        "climber" => (height * 0.06).min(0.15),
+        _ => height,
+    };
+    let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, trunk_height, 0.0], trunk_radius, trunk_tip);
+    let generic = !crowned && p.form != "climber";
+    let branch_count = if p.graph.branches == "trunk" && generic { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
     for i in 0..branch_count {
         let id = format!("branch-{}", i + 1);
         let fraction = i as f64 / 1f64.max(p.branches as f64 - 1.0);
@@ -536,9 +635,23 @@ pub fn grow(p: &Project) -> Tree {
             }
         }
     }
-    if p.graph.twigs == "trunk" && p.age > 0.0 && !rosette {
+    if p.graph.twigs == "trunk" && p.age > 0.0 && generic {
         if let Some(index) = trunk {
             g.grow_twigs(index);
+        }
+    }
+    let mut bodies = Vec::new();
+    if let Some(index) = trunk {
+        match p.form.as_str() {
+            "fern" if p.graph.branches == "trunk" => g.fronds(index, height),
+            "climber" if p.graph.branches == "trunk" => g.runners(index, height),
+            "bulb" => {
+                // The bulb sits just below ground with its neck (the crown) rising from it.
+                let radius = p.stem_diameter * 0.5 * (0.6 + 0.4 * p.age);
+                bodies.push(fruit("bulb".into(), "trunk".into(), "bulb", [0.0, -radius * 0.95, 0.0], [0.0, -1.0, 0.0], radius,
+                    random(p.seed, "bulb", "turn") * 2.0 * PI));
+            }
+            _ => {}
         }
     }
 
@@ -554,8 +667,10 @@ pub fn grow(p: &Project) -> Tree {
     let elevation = p.leaf_angle * PI / 180.0;
     if herb {
         let size = p.leaf_size * season_scale * (0.4 + 0.6 * p.age);
-        if rosette {
+        if matches!(p.form.as_str(), "rosette" | "succulent" | "bulb") {
             // Outer leaves are longest and flattest; inner leaves emerge higher on the crown, shorter and more upright.
+            // Succulents stack their leaves along the whole crown, so tall crowns make columns (aloe, aeonium).
+            let (first, span) = if p.form == "succulent" { (0.02, 0.96) } else { (0.15, 0.8) };
             if let (Some(crown), true) = (trunk.map(|index| &g.segments[index]), p.graph.leaves != "none") {
                 let count = p.leaves.max(1) as f64;
                 let mut i = 0u32;
@@ -563,7 +678,7 @@ pub fn grow(p: &Project) -> Tree {
                     let id = format!("trunk/leaf-{}", i);
                     let t = i as f64 / count;
                     let azimuth = i as f64 * GOLDEN_ANGLE + random(p.seed, &id, "turn") * 0.5;
-                    let base = add(centerline(crown, 0.15 + 0.8 * t), [azimuth.cos() * crown.radius, 0.0, azimuth.sin() * crown.radius]);
+                    let base = add(centerline(crown, first + span * t), [azimuth.cos() * crown.radius, 0.0, azimuth.sin() * crown.radius]);
                     let tilt = elevation + (PI * 0.47 - elevation).max(0.0) * 0.7 * t;
                     let points = herb_card(base, azimuth, tilt, size * (1.0 - 0.55 * t), p.leaf_width, true);
                     if shown(&id) && keep(&points) {
@@ -572,17 +687,89 @@ pub fn grow(p: &Project) -> Tree {
                     i += 1 << p.lod;
                 }
             }
-        } else if p.graph.leaves != "none" {
-            // Soft stems carry leaves at nodes along every stem and side shoot, spiralling by the golden angle.
-            for item in &g.segments {
+        } else if p.form == "grass" {
+            // Blades rise from random points in the clump, leaning outward; inner blades stand more upright.
+            if let (Some(crown), true) = (trunk.map(|index| &g.segments[index]), p.graph.leaves != "none") {
+                let reach = p.clump * 0.5;
                 let mut i = 0u32;
                 while i < p.leaves {
+                    let id = format!("trunk/leaf-{}", i);
+                    let distance = reach * random(p.seed, &id, "r").sqrt();
+                    let around = random(p.seed, &id, "a") * 2.0 * PI;
+                    let base = [crown.start[0] + around.cos() * distance, 0.0, crown.start[2] + around.sin() * distance];
+                    let azimuth = around + (random(p.seed, &id, "turn") - 0.5) * 1.2;
+                    let inner = if reach > 0.0 { 1.0 - distance / reach } else { 1.0 };
+                    let tilt = (elevation + (random(p.seed, &id, "tilt") - 0.5) * 0.5 + inner * 0.3).clamp(0.05, PI / 2.0 - 0.02);
+                    let points = herb_card(base, azimuth, tilt, size * (0.65 + 0.35 * random(p.seed, &id, "length")), p.leaf_width, true);
+                    if shown(&id) && keep(&points) {
+                        leaves.push(Leaf::new(p, id, "trunk".into(), points));
+                    }
+                    i += 1 << p.lod;
+                }
+            }
+        } else if p.form == "fern" {
+            // Each frond carries opposite pairs of leaflets (pinnae), longest below the middle and tapering to the tip.
+            for frond in g.segments.iter().filter(|s| s.parent.as_deref() == Some("trunk")) {
+                if p.graph.leaves == "none" {
+                    break;
+                }
+                let mut k = 0u32;
+                while k < p.leaves {
+                    let along = 0.08 + 0.9 * (k as f64 + 0.5) / p.leaves as f64;
+                    let center = centerline(frond, along);
+                    let direction = direction_at(frond, along);
+                    let level = cross(direction, [0.0, 1.0, 0.0]);
+                    let side = if hypot(level) > 1e-6 { unit(level) } else { [1.0, 0.0, 0.0] };
+                    let normal = unit(cross(side, direction));
+                    let length = size * (PI * (0.1 + 0.9 * along)).sin().powf(0.6) * (1.0 - 0.4 * along);
+                    for (j, sign) in [(0u32, 1.0f64), (1, -1.0)] {
+                        let id = format!("{}/leaf-{}", frond.id, 2 * k + j);
+                        let out = unit(add(scale(side, sign * 0.87), scale(direction, 0.5)));
+                        let across = unit(cross(normal, out));
+                        let half = length * p.leaf_width * 0.5;
+                        let base = add(center, scale(out, frond.radius));
+                        let middle = add(base, scale(out, length * 0.5));
+                        let points = [base, add(middle, scale(across, half)), add(base, scale(out, length)), subtract(middle, scale(across, half))];
+                        if shown(&id) && keep(&points) {
+                            leaves.push(Leaf::new(p, id, frond.id.clone(), points));
+                        }
+                    }
+                    k += 1 << p.lod;
+                }
+            }
+        } else if p.graph.leaves != "none" {
+            // Soft stems and climbers carry leaves at nodes along every stem and side shoot.
+            // On climbers, leaves is the count along the longest runner; shorter shoots carry proportionally fewer.
+            let longest = g.segments.iter().map(|item| hypot(subtract(item.end, item.start))).fold(1e-9, f64::max);
+            for item in &g.segments {
+                let count = if p.form == "climber" {
+                    ((p.leaves as f64 * hypot(subtract(item.end, item.start)) / longest).ceil() as u32).min(p.leaves)
+                } else {
+                    p.leaves
+                };
+                let mut i = 0u32;
+                while i < count {
                     let id = format!("{}/leaf-{}", item.id, i);
-                    let (fraction, turn) = arrangement(&p.phyllotaxis, i, p.leaves);
+                    let (fraction, turn) = arrangement(&p.phyllotaxis, i, count);
                     let azimuth = turn + random(p.seed, &item.id, "leaf") * 2.0 * PI;
                     let center = centerline(item, fraction);
-                    let base = add(center, [azimuth.cos() * item.radius, 0.0, azimuth.sin() * item.radius]);
-                    let points = herb_card(base, azimuth, elevation, size * (1.0 - 0.35 * fraction), p.leaf_width, false);
+                    let length = size * (1.0 - 0.35 * fraction);
+                    let points = match (p.form.as_str(), p.wall) {
+                        // Wall climbers hold their leaves flat against the wall, facing out (like ivy).
+                        ("climber", Some(_)) => {
+                            let out = [0.0, azimuth.sin().abs() * 0.4 + 0.6, azimuth.cos()];
+                            let out = unit(out);
+                            let across = unit(cross(out, [1.0, 0.0, 0.0]));
+                            let base = add(center, [-item.radius * 1.5, 0.0, 0.0]);
+                            let middle = add(base, scale(out, length * 0.5));
+                            let half = length * p.leaf_width * 0.5;
+                            [base, add(middle, scale(across, half)), add(base, scale(out, length)), subtract(middle, scale(across, half))]
+                        }
+                        _ => {
+                            let base = add(center, [azimuth.cos() * item.radius, 0.0, azimuth.sin() * item.radius]);
+                            herb_card(base, azimuth, elevation, length, p.leaf_width, false)
+                        }
+                    };
                     if shown(&id) && keep(&points) {
                         leaves.push(Leaf::new(p, id, item.id.clone(), points));
                     }
@@ -628,5 +815,5 @@ pub fn grow(p: &Project) -> Tree {
     }
     }
     let (flowers, fruit) = g.reproduce(trunk);
-    Tree { segments: g.segments, leaves, flowers, fruit }
+    Tree { segments: g.segments, leaves, flowers, fruit, bodies }
 }

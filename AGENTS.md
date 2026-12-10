@@ -6,7 +6,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 
 | Path | Responsibility |
 | --- | --- |
-| `src/project.js` | Project defaults, validation, growth forms, material settings, and graph connections |
+| `src/project.js` | Project defaults, validation, growth forms (woody, stem, rosette, grass, fern, succulent, bulb, climber), material settings, and graph connections |
 | `src/presets.js` | Species library: categories, presets with names and versions, and the `species` provenance record. Run `npm run thumbnails` and update the README table when presets change; bump `version` when a preset's settings change |
 | `engine/` | Rust plant engine (`grow`, `leaf`, `flower`, `mesh`): native worker binary for the CLI and desktop, WebAssembly module for Studio and mobile |
 | `src/plants-engine.wasm` | Committed WebAssembly build of `engine/`. CI rebuilds and commits it when the engine changes; do not edit by hand |
@@ -53,7 +53,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.
@@ -68,5 +68,6 @@ node --test tests/core.test.js tests/authoring.test.js tests/export.test.js test
 - Make small, scoped commits after local verification. Keep the repository's Git author configuration and use its saved Codex approvals when applicable.
 - Start every commit message subject with your own lowercase agent name, a colon, and a space, followed by a short summary. For example, Claude writes `claude: add WebGPU viewport`, Codex writes `codex: add stem generator`, and Grok writes `grok: fix leaf UVs`. Humans may omit the prefix.
 - Use the same prefix for everything you write on GitHub: pull request titles, reviews, review comments, and issue comments. For example, a review from Claude starts `claude: Looks right, but needs CI before merging`. Keep Markdown valid after the prefix: write `claude: **Summary**` rather than `claude: ## Summary`.
+- Delete a pull request's head branch once it is merged. If you opened the pull request, delete the branch after the merge (`git push origin --delete <branch>`) unless GitHub already removed it; if your environment cannot delete branches, say so when you report the merge so the owner can. Never delete `develop`, `main`, or a branch whose pull request is still open, and leave other agents' and people's branches to them.
 - Keep generated builds, downloaded dependencies, simulator output, and temporary exports out of Git. Commit README screenshots when they are requested documentation assets.
 - Keep commits local during the current local-testing phase. Confirm the correct destination when publishing is requested. A push to `origin/develop` can trigger desktop builds and mobile simulator jobs.

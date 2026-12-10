@@ -8,11 +8,11 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: t
 
 - `describe`: JSON catalogue of parameters (flag, range, default, units), presets, the spec format, render options, and error and exit codes. Call this first.
 - `schema`: JSON Schema for `.plants.json` project files.
-- `presets [--category tree|shrub|flower|small-plant] --json`: the species library (oak, maple, willow, poplar, spruce, pine, apple, birch, boxwood, sunflower, daisy, foxglove, allium, lavender, basil, lettuce, hosta, dandelion, …). Use a preset ID in specs as `"preset"`.
+- `presets [--category tree|shrub|flower|small-plant] --json`: the species library (oak, maple, willow, poplar, spruce, pine, apple, birch, boxwood, sunflower, daisy, foxglove, allium, lavender, basil, lettuce, hosta, dandelion, reed grass, lady fern, echeveria, tulip, runner bean, ivy, …). Use a preset ID in specs as `"preset"`.
 - `generate --spec FILE|- [--manifest FILE] --json`: one-call assets from a spec (outputs, triangle budget, preview, variants, batches).
 - `render [project flags] --views front,side,top --output preview.png`: PNG preview without a GPU.
 - `export [project flags] --output tree.glb [--animation wind|growth]`: a single export.
-- `--form woody|stem|rosette` (or `"form"` in a spec project): trees and shrubs, soft herbaceous stems, or basal rosettes. Small plants are still sized in metres (`--height 0.3`, `--stem-diameter 0.006`, `--leaf-size 0.05`).
+- `--form woody|stem|rosette|grass|fern|succulent|bulb|climber` (or `"form"` in a spec project): trees and shrubs, soft stems, rosettes, grass clumps (`--clump`), ferns, succulents (`--leaf-thickness`), bulbs, and climbers (`--support-diameter`, or `--wall` for ivy). Rosette-like forms flower on `--stalks`. Small plants are still sized in metres (`--height 0.3`, `--stem-diameter 0.006`, `--leaf-size 0.05`).
 - `--inflorescence single|spike|raceme|umbel|head` with `--flower-size`, `--petals`, `--florets`, `--floret-spacing`, `--flower-angle`, `--stalk-length`, `--flower-color`, `--center-color`: flowers at the shoot tips (composite `head` for sunflowers and daisies). Sizes in metres.
 - `--leaf-shape ovate|lanceolate|cordate|lobed|linear|needle|…` or `--leaf-profile W,W,...` with `--petiole`, `--leaf-droop`, `--leaf-fold`, `--serration`, `--phyllotaxis spiral|alternate|opposite|whorled`: shaped leaves and their arrangement.
 - `--fruit round|pod|cone` with `--fruit-size`, `--fruit-count`, `--fruit-color`, and `--clusters N` (flowers and fruit down each shoot). OBJ exports write a sibling `.mtl` material library.

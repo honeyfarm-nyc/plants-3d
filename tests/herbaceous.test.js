@@ -12,10 +12,10 @@ test("projects default to the woody form and validate growth forms and centimetr
   const state = project({});
   assert.equal(state.form, "woody");
   assert.equal(state.leafWidth, 0.48);
-  assert.deepEqual(Object.keys(forms), ["woody", "stem", "rosette"]);
+  assert.deepEqual(Object.keys(forms), ["woody", "stem", "rosette", "grass", "fern", "succulent", "bulb", "climber"]);
   const seedling = project({ form: "stem", height: 0.01, stemDiameter: 0.0005, leafSize: 0.005, leaves: 64 });
   assert.equal(seedling.height, 0.01, "1 cm plants are valid");
-  assert.throws(() => project({ form: "fern" }), error => error.field === "form" && error.allowed.includes("rosette"));
+  assert.throws(() => project({ form: "lichen" }), error => error.field === "form" && error.allowed.includes("rosette"));
   assert.throws(() => project({ leafAngle: 95 }), error => error.field === "leafAngle");
   assert.throws(() => project({ stemDiameter: 0 }), error => error.field === "stemDiameter");
   const legacy = project({ version: 1, height: 8 });
@@ -24,11 +24,11 @@ test("projects default to the woody form and validate growth forms and centimetr
 
 test("describe and schema document the growth forms and new dimensions", () => {
   const info = catalogue();
-  assert.deepEqual(info.parameters.form.values, ["woody", "stem", "rosette"]);
+  assert.deepEqual(info.parameters.form.values, ["woody", "stem", "rosette", "grass", "fern", "succulent", "bulb", "climber"]);
   assert.equal(info.parameters.form.flag, "--form");
   assert.equal(info.parameters.stemDiameter.units, "m");
   assert.equal(info.parameters.leafAngle.units, "degrees");
-  assert.deepEqual(schema().properties.form.enum, ["woody", "stem", "rosette"]);
+  assert.deepEqual(schema().properties.form.enum, ["woody", "stem", "rosette", "grass", "fern", "succulent", "bulb", "climber"]);
 });
 
 test("the CLI generates soft stems and rosettes at centimetre scale", () => {

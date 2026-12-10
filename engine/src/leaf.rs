@@ -37,9 +37,35 @@ pub fn custom_profile(values: &[f64], s: f64) -> f64 {
     }
 }
 
+/// The outline in use: "custom" for a leaf profile, a named shape, or None for the classic card. Grasses and
+/// bulbs default to strap leaves, ferns to lanceolate leaflets, and succulents to obovate leaves.
+pub fn effective_shape(p: &Project) -> Option<&str> {
+    if !p.leaf_profile.is_empty() {
+        return Some("custom");
+    }
+    if p.leaf_shape != "card" {
+        return Some(&p.leaf_shape);
+    }
+    match p.form.as_str() {
+        "grass" | "bulb" => Some("linear"),
+        "fern" => Some("lanceolate"),
+        "succulent" => Some("obovate"),
+        _ => None,
+    }
+}
+
 /// Whether leaves use a shaped blade mesh instead of the classic four-point card.
 pub fn shaped(p: &Project) -> bool {
-    !p.leaf_profile.is_empty() || p.leaf_shape != "card"
+    effective_shape(p).is_some()
+}
+
+/// A shaped blade: rows of [left, midrib, right] from petiole to tip, texture v per row, texture u at each row's
+/// edges, and, for thick (succulent) leaves, the underside midrib point per row.
+pub struct Blade {
+    pub rows: Vec<[Vec3; 3]>,
+    pub along: Vec<f64>,
+    pub edges: Vec<[f64; 2]>,
+    pub under: Option<Vec<Vec3>>,
 }
 
 /// Node position along a shoot and turn around it for leaf `i` of `count`, without the per-shoot random turn.
@@ -67,7 +93,8 @@ fn texture_half(v: f64) -> f64 {
 
 /// A shaped blade: rows of [left, midrib, right] points from the petiole base to the tip, with texture v per row.
 /// The blade follows the card's frame: base `points[0]`, tip `points[2]`, width across `points[1]`-`points[3]`.
-pub fn blade(p: &Project, points: &[Vec3; 4]) -> (Vec<[Vec3; 3]>, Vec<f64>, Vec<[f64; 2]>) {
+pub fn blade(p: &Project, points: &[Vec3; 4]) -> Blade {
+    let shape = effective_shape(p).unwrap_or("elliptic");
     let base = points[0];
     let span = subtract(points[2], base);
     let length = hypot(span);
@@ -77,20 +104,23 @@ pub fn blade(p: &Project, points: &[Vec3; 4]) -> (Vec<[Vec3; 3]>, Vec<f64>, Vec<
     let side = unit(subtract(across, scale(direction, dot(across, direction))));
     let normal = unit(cross(side, direction));
     let lift = if normal[1] < 0.0 { scale(normal, -1.0) } else { normal };
-    let detailed = p.serration > 0.0 || (p.leaf_profile.is_empty() && p.leaf_shape == "lobed");
+    let detailed = p.serration > 0.0 || shape == "lobed";
     let rows = if detailed { [25, 13, 7] } else { [11, 6, 3] }[p.lod.min(2) as usize];
     // Heart-shaped leaves sweep their basal lobes back past the petiole junction.
-    let notch = if p.leaf_profile.is_empty() && p.leaf_shape == "cordate" { 0.22 } else { 0.0 };
-    let profile = |s: f64| if p.leaf_profile.is_empty() { named_profile(&p.leaf_shape, s) } else { custom_profile(&p.leaf_profile, s) };
+    let notch = if shape == "cordate" { 0.22 } else { 0.0 };
+    let profile = |s: f64| if shape == "custom" { custom_profile(&p.leaf_profile, s) } else { named_profile(shape, s) };
     let teeth = 12.0;
 
     let mut result = Vec::new();
     let mut along = Vec::new();
     let mut uv = Vec::new();
+    let mut under = Vec::new();
     let stalk = p.petiole * length;
     let mut push = |center: Vec3, half: f64, v: f64, fold: f64, back: f64| {
         let edge = add(scale(lift, fold * half * 0.5), scale(direction, -back));
         result.push([add(subtract(center, scale(side, half)), edge), center, add(add(center, scale(side, half)), edge)]);
+        // Thick leaves bulge below the midrib by a fraction of their width.
+        under.push(subtract(center, scale(lift, p.leaf_thickness * half)));
         along.push(v);
         let u = texture_half(v) * 0.9;
         uv.push([0.5 - u, 0.5 + u]);
@@ -111,7 +141,7 @@ pub fn blade(p: &Project, points: &[Vec3; 4]) -> (Vec<[Vec3; 3]>, Vec<f64>, Vec<
         let center = add(add(base, scale(direction, stalk + s * length)), droop);
         push(center, width * half_width, 0.05 + 0.92 * s, p.leaf_fold, notch * length * (1.0 - s).powi(3) * width);
     }
-    (result, along, uv)
+    Blade { rows: result, along, edges: uv, under: if p.leaf_thickness > 0.0 { Some(under) } else { None } }
 }
 
 fn dot(a: Vec3, b: Vec3) -> f64 {
