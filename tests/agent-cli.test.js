@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -128,4 +128,25 @@ test("the native Rust engine is the default and WebAssembly covers a missing bui
   assert.equal(cuda.ok, true);
   assert.ok(cuda.warnings.some(warning => /CUDA generation is not available yet/.test(warning)));
   assert.deepEqual(cuda.stats, built.stats);
+});
+
+test("a corrupt WebAssembly engine does not break commands that do not need it", () => {
+  const root = mkdtempSync(join(tmpdir(), "plants3d-corrupt-wasm-"));
+  try {
+    const repo = fileURLToPath(new URL("..", import.meta.url));
+    for (const path of ["package.json", "src", "apps/cli", "apps/desktop"]) cpSync(join(repo, path), join(root, path), { recursive: true });
+    writeFileSync(join(root, "src/plants-engine.wasm"), "not a wasm module");
+    const copy = join(root, "apps/cli/main.js");
+    const runCopy = (args, env = {}) => spawnSync(process.execPath, [copy, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+    const described = runCopy(["describe", "--json"]);
+    assert.equal(described.status, 0, described.stderr);
+    assert.equal(parsed(described).ok, true);
+    const generated = runCopy(["inspect", "--json"], { PLANTS3D_ENGINE: "none" });
+    assert.notEqual(generated.status, 0);
+    const { error } = parsed(generated);
+    assert.equal(error.code, "GENERATION_FAILED");
+    assert.match(error.message, /could not be loaded/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

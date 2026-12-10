@@ -1,5 +1,6 @@
 // Loads the Rust engine compiled to WebAssembly (src/plants-engine.wasm, built by `npm run build:engine:wasm`).
-// Works in Node and browsers. Returns null when the module has not been built.
+// Works in Node and browsers. Resolves to null when the module has not been built, and to { error } when it
+// cannot be compiled or instantiated (for example a corrupt file), so callers that never generate keep working.
 
 const wasmUrl = new URL("./plants-engine.wasm", import.meta.url);
 let loading;
@@ -21,7 +22,12 @@ export function loadWasmEngine() {
   loading ??= (async () => {
     const code = await bytes();
     if (!code) return null;
-    const { instance } = await WebAssembly.instantiate(code, {});
+    let instance;
+    try {
+      ({ instance } = await WebAssembly.instantiate(code, {}));
+    } catch (error) {
+      return { error };
+    }
     const { memory, alloc, dealloc, respond, result_len: resultLength } = instance.exports;
     const encoder = new TextEncoder(), decoder = new TextDecoder();
     let sequence = 0;

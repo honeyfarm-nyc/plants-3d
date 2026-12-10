@@ -23,10 +23,13 @@ jobs:
           npm run build:engine
           npm run build:engine:wasm
       - if: runner.os == 'Linux'
-        name: Check the committed WebAssembly engine is current
+        name: Fail if the committed WebAssembly engine is stale
         shell: bash
         run: |
-          git diff --quiet -- src/plants-engine.wasm || echo "::warning file=src/plants-engine.wasm::The committed WebAssembly engine differs from a fresh Linux build; the WebAssembly engine workflow refreshes it on push."
+          if ! git diff --quiet -- src/plants-engine.wasm; then
+            echo "::error file=src/plants-engine.wasm::The committed WebAssembly engine differs from a fresh Linux build. Commit the rebuilt file (npm run build:engine:wasm with the pinned toolchain), or wait for the WebAssembly engine workflow to commit it, then rerun."
+            exit 1
+          fi
       - run: npm test
       - run: npm run build
       - if: runner.os == 'Linux'

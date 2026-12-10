@@ -4,14 +4,20 @@
 import { loadWasmEngine } from "./engine-wasm.js";
 import { project } from "./project.js";
 
-const wasm = await loadWasmEngine();
+// Never throws here: a missing or corrupt module must not stop commands that do not generate
+// (describe, schema, native-engine runs). The failure is reported when the WebAssembly engine is used.
+const loaded = await loadWasmEngine().catch(error => ({ error }));
+const wasm = loaded && !loaded.error ? loaded : null;
 
 export const engineAvailable = Boolean(wasm);
 
+// Why the WebAssembly engine is unavailable, or null when it loaded.
+export const engineError = wasm ? null : loaded?.error
+  ? `The Plants 3D engine (src/plants-engine.wasm) could not be loaded: ${loaded.error.message}. Restore it from Git or run npm run build:engine:wasm.`
+  : "The Plants 3D engine (src/plants-engine.wasm) is missing. Restore it from Git or run npm run build:engine:wasm.";
+
 function engine() {
-  if (!wasm) {
-    throw new Error("The Plants 3D engine (src/plants-engine.wasm) is missing. Run npm run build:engine:wasm, or restore the file from Git.");
-  }
+  if (!wasm) throw new Error(engineError);
   return wasm;
 }
 

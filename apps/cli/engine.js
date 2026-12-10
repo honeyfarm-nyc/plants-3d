@@ -2,7 +2,7 @@
 // the native worker when built (fastest), otherwise the committed WebAssembly module in process.
 // `cuda` and GPU work arrive with the Rust GPU backend (#31 phase 2); until then they run on CPU with a warning.
 import { rustEnginePath, rustWorker } from "../desktop/engine-worker.cjs";
-import { engineAvailable } from "../../src/engine.js";
+import { engineAvailable, engineError } from "../../src/engine.js";
 import { PlantsError } from "../../src/errors.js";
 import { cudaFallbackWarning, wasmGenerate } from "../../src/generation.js";
 
@@ -14,7 +14,7 @@ const failed = error => new PlantsError("GENERATION_FAILED", error.message, { ca
 
 function wasmEngine() {
   if (!engineAvailable) {
-    throw new PlantsError("GENERATION_FAILED", "The WebAssembly engine (src/plants-engine.wasm) is missing. Restore it from Git or run npm run build:engine:wasm.");
+    throw new PlantsError("GENERATION_FAILED", engineError);
   }
   return { close() {}, generate: async (state, ages, includeMesh, summary) => wasmGenerate(state, ages, includeMesh, summary) };
 }
