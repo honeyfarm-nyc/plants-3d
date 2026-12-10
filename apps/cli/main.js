@@ -1,3 +1,4 @@
+import { applyNodePresets } from "./node-presets.js";
 import { parseArgs } from "node:util";
 import { deflateSync, inflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
@@ -60,6 +61,7 @@ const help = `Plants 3D CLI
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
   --branches-from trunk|none --twigs-from branches|trunk|none
   --leaves-from tips|branches|twigs|trunk|all|none (form-dependent; see describe)
+  --node-preset NAME|FILE                   apply a reusable node recipe (repeatable)
   --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade|neighbor:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
@@ -91,6 +93,7 @@ export function parse(argv) {
       project: { type: "string" },
       output: { type: "string" },
       preset: { type: "string" },
+      "node-preset": { type: "string", multiple: true },
       format: { type: "string" },
       animation: { type: "string" },
       billboard: { type: "boolean" },
@@ -169,6 +172,9 @@ export async function buildProject(values) {
         { field: "preset", allowed: Object.keys(presets) });
     }
     Object.assign(data, applyPreset(data, values.preset));
+  }
+  if (values["node-preset"]) {
+    Object.assign(data, applyNodePresets(data, values["node-preset"], process.cwd(), "node-preset"));
   }
   for (const key of Object.keys(materials)) {
     if (values[kebab(key)] !== undefined) data[key] = values[kebab(key)];

@@ -1,5 +1,6 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
 import { categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { builtInNodePresets, nodeStages } from "./node-presets.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { imageSlots } from "./images.js";
@@ -148,9 +149,11 @@ export function catalogue() {
       "--json": "Write one JSON result envelope to stdout, including on errors.",
       "--project FILE": "Start from a saved project.",
       "--preset ID": "Apply a species preset before other flags.",
+      "--node-preset ID|FILE": "Apply node presets after the species preset and before modelling flags. Repeat to apply in order.",
       "--backend rust|js|cpu|auto|cuda": "Generation backend; all run the Rust engine. Default (and rust/cpu/auto): native worker, else the committed WebAssembly module with a warning. js: WebAssembly in process. cuda: runs on CPU with a warning until the Rust GPU backend lands (#31 phase 2)."
     },
     parameters,
+    nodePresets: { builtIn: Object.keys(builtInNodePresets), stages: nodeStages, specField: "nodePresets" },
     graph: { connections: Object.fromEntries(Object.entries(connections).map(([node, sources]) =>
       [node, { flag: "--" + node + "-from", values: Object.keys(sources), default: defaultGraph[node],
         ...(node === "leaves" ? { byForm: Object.fromEntries(Object.keys(forms).map(form => [form, leafSources(form)])),

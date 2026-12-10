@@ -100,6 +100,10 @@ slider to set the plant age precisely. Saving the project or exporting geometry
 uses the current maturity. For GLB growth animation, the exporter samples the
 plant from sapling to maturity and interpolates those samples over five seconds.
 
+- Open **Node presets** to capture one or more nodes, apply a built-in recipe,
+  or import a saved recipe. Studio remembers captured and imported presets
+  between sessions. Use **Save JSON** to keep a portable copy beside a project.
+  Applying a recipe changes only its node settings and can be undone.
 - Choose a plant type and a preset from the toolbar to start from a species in
   the library (below). Presets are artistic starting points. The project records
   which preset and version it came from in `species`, and keeps it when you edit.

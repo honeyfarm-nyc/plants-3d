@@ -214,3 +214,16 @@ native worker) or `"rust-wasm"` (the committed WebAssembly module, used when the
 native build is missing, with a warning). `--backend js` runs WebAssembly in
 process. `--backend cuda` currently runs on the CPU with a warning, until the Rust
 GPU backend lands. All backends produce the same geometry.
+
+
+### Reusable node presets
+
+Pass `--node-preset needle-twigs` or `--node-preset path/to/custom.plants-nodes.json`
+with a project command. Repeat the flag to apply several recipes in order.
+Species settings are applied first, then node presets, then individual flags.
+Run `describe` for built-in IDs and the settings each node accepts.
+
+In generation specs or forest species entries, provide `"nodePresets": ["needle-twigs"]`
+or use a recipe path relative to the spec. You can also put a recipe object in
+the array, for example `{"version":1,"name":"Short twigs","nodes":{"twigs":{"twigs":2}}}`.
+The spec's explicit `project` settings take priority.

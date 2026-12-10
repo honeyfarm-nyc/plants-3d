@@ -5,7 +5,7 @@ const { rustEnginePath, rustWorker, wasmWorker } = require("./engine-worker.cjs"
 
 const studioURL = "plants://studio/index.html";
 
-const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/images.js", "/core/errors.js", "/core/presets.js", "/core/season.js", "/core/surfaces.js", "/core/engine-wasm.js", "/core/engine.js", "/core/plants-engine.wasm", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/usd.js", "/core/environment.js"]);
+const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/images.js", "/core/errors.js", "/core/presets.js", "/core/season.js", "/core/surfaces.js", "/core/engine-wasm.js", "/core/engine.js", "/core/plants-engine.wasm", "/core/project.js", "/core/node-presets.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/usd.js", "/core/environment.js"]);
 protocol.registerSchemesAsPrivileged([
   { scheme: "plants", privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ]);

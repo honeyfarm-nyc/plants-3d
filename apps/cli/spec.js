@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
+import { applyNodePresets } from "./node-presets.js";
 import { embedImages, resolveImages } from "./images.js";
 import { textureFiles } from "../../src/texture-files.js";
 import { billboardGlb, exportAges, glb, glbScene, windDataModes } from "../../src/glb.js";
@@ -16,10 +17,10 @@ import { usda } from "../../src/usd.js";
 
 const specError = (field, message, allowed) => new PlantsError("INVALID_SPEC", message, { field, allowed });
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
-const specKeys = ["name", "preset", "project", "outputs", "budget", "preview", "variants", "batch"];
+const specKeys = ["name", "preset", "nodePresets", "project", "outputs", "budget", "preview", "variants", "batch"];
 const forestKeys = ["name", "forest", "assets", "placements", "scene", "budget"];
 const forestFields = ["seed", "area", "count", "spacing", "scale", "rotate", "species", "lod"];
-const speciesKeys = ["name", "preset", "project", "weight", "variants"];
+const speciesKeys = ["name", "preset", "nodePresets", "project", "weight", "variants"];
 export const sha256 = content => createHash("sha256").update(content).digest("hex");
 
 // Output paths may name a job's {name}, {preset}, {seed}, and {index} (1-based, zero-padded to 3 digits).
@@ -146,7 +147,11 @@ function expand(spec, base, prefix) {
   }
   const choices = batch?.presets ?? [spec.preset];
   const states = choices.map(preset => {
-    const settings = { ...(preset ? applyPreset({}, preset) : {}), ...(spec.project ?? {}) };
+    const initial = preset ? applyPreset({}, preset) : {};
+    const settings = {
+      ...(spec.nodePresets === undefined ? initial : applyNodePresets(initial, spec.nodePresets, base, at("nodePresets"))),
+      ...(spec.project ?? {})
+    };
     try {
       const state = project(settings);
       // Image paths in a spec are relative to the spec file.
@@ -242,9 +247,12 @@ function expandForest(spec, base, at) {
     if (typeof name !== "string" || !/^[a-z0-9-]{1,64}$/.test(name)) throw specError(field + ".name", "name must be 1-64 of a-z, 0-9, and -");
     if (names.has(name)) throw specError(field + ".name", "Species names must be unique; set name");
     names.add(name);
+    const initial = entry.preset ? applyPreset({}, entry.preset) : {};
+    const configured = entry.nodePresets === undefined ? initial
+      : applyNodePresets(initial, entry.nodePresets, base, field + ".nodePresets");
     let state;
     try {
-      state = project({ ...(entry.preset ? applyPreset({}, entry.preset) : {}), ...(entry.project ?? {}),
+      state = project({ ...configured, ...(entry.project ?? {}),
         ...(forest.lod !== undefined ? { lod: forest.lod } : {}) });
       state = { ...state, images: resolveImages(state.images, base) };
     } catch (error) {

@@ -63,3 +63,5 @@ footer { background: #1b2722; color: #c4d3c8; border-top: 1px solid #37473e; pad
 .image-slot span { flex: 1 0 100%; }
 .image-slot img { width: 32px; height: 32px; object-fit: cover; border: 1px solid #0003; }
 .image-slot input[type="file"] { flex: 1; min-width: 0; font-size: 11px; }
+
+#node-preset-stages { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 8px 0; }
