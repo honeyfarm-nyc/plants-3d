@@ -74,6 +74,8 @@ app.whenReady().then(async () => {
       select.value = "procedural";
       select.dispatchEvent(new Event("change"));
       await waitForPreview();
+      // The GPU renderer starts asynchronously; wait for it to settle (WebGPU, WebGL2, or the Canvas fallback).
+      for (let i = 0; i < 200 && !document.body.dataset.renderer; i++) await new Promise(resolve => setTimeout(resolve, 100));
       return { renderer: document.body.dataset.renderer, textures: select.value };
     })()`);
     // Shaders that fail to compile or link throw, and the Studio falls back to Canvas 2D.

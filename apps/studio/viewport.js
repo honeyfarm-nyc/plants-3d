@@ -95,11 +95,16 @@ fn bumped(n: vec3f, world: vec3f, uv: vec2f, sampled: vec3f) -> vec3f {
   return vec4f(rgb, 1.0);
 }`;
 
+// Some machines without a usable GPU (headless macOS runners) never settle WebGPU's adapter or device request, which
+// would leave the Studio waiting forever; give up after a few seconds and try WebGL2.
+const settle = (promise, ms = 4000) => Promise.race([promise,
+  new Promise((_resolve, reject) => setTimeout(() => reject(new Error("timed out after " + ms + " ms")), ms))]);
+
 async function webgpu(canvas, onLost) {
   if (!navigator.gpu) return null;
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+  const adapter = await settle(navigator.gpu.requestAdapter({ powerPreference: "high-performance" }));
   if (!adapter) return null;
-  const device = await adapter.requestDevice();
+  const device = await settle(adapter.requestDevice());
   const context = canvas.getContext("webgpu");
   if (!context) return null;
   const format = navigator.gpu.getPreferredCanvasFormat();
