@@ -1,4 +1,4 @@
-import { applyPreset, categories, connections, fields, materials, presets, project, stages } from "./core/project.js";
+import { applyPreset, categories, centimetreFields, connections, fields, forms, herbaceousFields, materials, presets, project, stages } from "./core/project.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 
 import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
@@ -191,7 +191,23 @@ function showStage(index) {
   [...element("nodes").querySelectorAll("button")].forEach((button, i) => {
     button.setAttribute("aria-pressed", i === index);
   });
-  const controls = node.fields.map(key => {
+  const herbaceous = state.form !== "woody";
+  const controls = node.fields.filter(key => herbaceous || !herbaceousFields.includes(key)).map(key => {
+    if (key === "form") {
+      const label = document.createElement("label");
+      label.className = "field";
+      label.textContent = "Growth form";
+      const select = document.createElement("select");
+      select.id = "form";
+      select.replaceChildren(...Object.entries(forms).map(([value, name]) => new Option(name, value)));
+      select.value = state.form;
+      select.onchange = () => {
+        setProject({ ...state, form: select.value });
+        showStage(stage);
+      };
+      label.append(select);
+      return label;
+    }
     if (key === "season") {
       const label = document.createElement("label");
       label.className = "field";
@@ -218,22 +234,26 @@ function showStage(index) {
       return label;
     }
     const spec = fields[key] ?? materials[key];
+    // Herbaceous plants are authored in centimetres; the project keeps metres.
+    const factor = herbaceous && centimetreFields.includes(key) ? 100 : 1;
+    const shown = value => value === null || value === undefined ? "" : factor === 1 ? value : +(value * factor).toFixed(4);
     const label = document.createElement("label");
     label.className = "field";
-    label.textContent = key === "twigs" ? "Twigs per input" : key === "leaves" ? "Leaves per input" : spec.label;
+    const name = key === "twigs" ? "Twigs per input" : key === "leaves" ? (state.form === "rosette" ? "Rosette leaves" : "Leaves per input") : spec.label;
+    label.textContent = factor === 1 ? name : name.replace("(m)", "(cm)");
     const input = document.createElement("input");
     input.type = key in materials ? "color" : "number";
     if (key === "age") input.id = "maturity-parameter";
-    input.min = spec.min;
-    input.max = spec.max;
-    input.step = spec.step;
-    input.value = state[key] ?? "";
+    input.min = shown(spec.min);
+    input.max = shown(spec.max);
+    input.step = shown(spec.step);
+    input.value = shown(state[key]);
     if (key === "wall") input.placeholder = "Disabled";
     input.addEventListener("input", () => {
       if (input.value === "" && key !== "wall") return;
       try {
         if (key === "age") stopGrowth();
-        setProject({ ...state, [key]: input.type === "color" ? input.value : input.value === "" ? null : input.valueAsNumber });
+        setProject({ ...state, [key]: input.type === "color" ? input.value : input.value === "" ? null : input.valueAsNumber / factor });
         input.setCustomValidity("");
       } catch (error) {
         input.setCustomValidity(error.message);
@@ -241,7 +261,7 @@ function showStage(index) {
       }
     });
     input.addEventListener("blur", () => {
-      input.value = state[key] ?? "";
+      input.value = shown(state[key]);
       input.setCustomValidity("");
     });
     label.append(input);

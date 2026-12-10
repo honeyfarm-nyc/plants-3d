@@ -78,3 +78,51 @@ fn worker_reports_errors_with_the_request_id() {
     assert_eq!(ok["result"]["frames"][0]["segments"], 3);
     assert_eq!(ok["result"]["backend"], "rust");
 }
+
+#[test]
+fn soft_stem_keeps_its_diameter_and_carries_leaves_along_it() {
+    let p = project(json!({ "form": "stem", "height": 0.4, "stemDiameter": 0.008, "branches": 4, "twigs": 0,
+        "leaves": 6, "leafSize": 0.05, "leafAngle": 20 }));
+    let tree = grow(&p);
+    let stem = &tree.segments[0];
+    assert_eq!(stem.id, "trunk");
+    assert!((stem.radius - 0.004).abs() < 1e-12, "stem radius follows stemDiameter");
+    assert!(stem.tip > stem.radius * 0.5, "soft stems taper only slightly");
+    assert!(tree.segments.iter().filter(|s| s.parent.is_some()).all(|s| s.radius < stem.radius));
+    let on_stem = tree.leaves.iter().filter(|leaf| leaf.parent == "trunk").count();
+    assert_eq!(on_stem, 6, "leaves grow at nodes along the main stem");
+    for leaf in &tree.leaves {
+        let length = leaf.points[0].iter().zip(leaf.points[2]).map(|(a, b)| (a - b) * (a - b)).sum::<f64>().sqrt();
+        assert!(length <= 0.05 + 1e-9, "{} is no longer than leafSize", leaf.id);
+    }
+    let geometry = mesh(&p, &tree);
+    assert!(geometry.vertices.iter().flatten().all(|v| v.is_finite()));
+}
+
+#[test]
+fn rosette_leaves_radiate_from_the_crown_and_stay_above_ground() {
+    let p = project(json!({ "form": "rosette", "height": 0.02, "stemDiameter": 0.02, "branches": 10, "leaves": 24,
+        "leafSize": 0.2, "leafWidth": 0.3, "leafAngle": 10 }));
+    let tree = grow(&p);
+    assert_eq!(tree.segments.len(), 1, "rosettes ignore branches and twigs");
+    assert_eq!(tree.leaves.len(), 24);
+    assert!(tree.leaves.iter().all(|leaf| leaf.parent == "trunk" && leaf.points.iter().all(|pt| pt[1] >= 0.0)));
+    let reach = |leaf: &plants_engine::grow::Leaf| leaf.points[2][0].hypot(leaf.points[2][2]);
+    assert!(reach(&tree.leaves[0]) > reach(&tree.leaves[23]), "outer leaves reach farther than inner ones");
+    assert!(reach(&tree.leaves[0]) > 0.15);
+    let lod = grow(&project(json!({ "form": "rosette", "leaves": 24, "lod": 1 })));
+    assert_eq!(lod.leaves.len(), 12);
+}
+
+#[test]
+fn leaf_width_scales_the_card_and_keeps_the_default_card() {
+    let narrow = grow(&project(json!({ "leafWidth": 0.1 })));
+    let classic = grow(&project(json!({})));
+    let width = |leaf: &plants_engine::grow::Leaf| {
+        let (a, b) = (leaf.points[1], leaf.points[3]);
+        ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
+    assert!(width(&narrow.leaves[0]) < width(&classic.leaves[0]) * 0.3);
+    let explicit = grow(&project(json!({ "leafWidth": 0.48 })));
+    assert_eq!(explicit.leaves[0].points, classic.leaves[0].points);
+}

@@ -12,7 +12,7 @@ export { applyPreset, categories, presets, speciesRecord } from "./presets.js";
 
 export const fields = {
   seed: { label: "Seed", min: -2147483648, max: 2147483647, value: 42, step: 1 },
-  height: { label: "Height (m)", min: 0.05, max: 150, value: 8, step: 0.05 },
+  height: { label: "Height (m)", min: 0.01, max: 150, value: 8, step: 0.01 },
   age: { label: "Maturity", min: 0, max: 1, value: 1, step: 0.01 },
   branches: { label: "Branch count", min: 0, max: 200, value: 22, step: 1 },
   spread: { label: "Crown spread", min: 0.1, max: 3, value: 1, step: 0.1 },
@@ -21,8 +21,11 @@ export const fields = {
   twigDepth: { label: "Twig levels", min: 1, max: 4, value: 1, step: 1 },
   spineNodes: { label: "Spine nodes", min: 1, max: 6, value: 1, step: 1 },
   gnarl: { label: "Gnarl", min: 0, max: 0.5, value: 0, step: 0.01 },
-  leaves: { label: "Leaves per tip", min: 0, max: 16, value: 9, step: 1 },
-  leafSize: { label: "Leaf length (m)", min: 0.01, max: 2, value: 0.24, step: 0.01 },
+  stemDiameter: { label: "Stem diameter (m)", min: 0.0005, max: 0.2, value: 0.01, step: 0.0005 },
+  leaves: { label: "Leaves per tip", min: 0, max: 64, value: 9, step: 1 },
+  leafSize: { label: "Leaf length (m)", min: 0.005, max: 2, value: 0.24, step: 0.005 },
+  leafWidth: { label: "Leaf width (× length)", min: 0.05, max: 1.5, value: 0.48, step: 0.01 },
+  leafAngle: { label: "Leaf angle (°)", min: 0, max: 90, value: 30, step: 5 },
   gravity: { label: "Gravity", min: -1, max: 1, value: 0, step: 0.05 },
   phototropism: { label: "Light seeking", min: 0, max: 1, value: 0, step: 0.05 },
   lightAzimuth: { label: "Light azimuth (°)", min: 0, max: 360, value: 0, step: 5 },
@@ -31,6 +34,20 @@ export const fields = {
   shade: { label: "Shade on +X", min: 0, max: 1, value: 0, step: 0.05 },
   lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 }
 };
+
+// Growth forms. Woody plants grow a trunk, branches, and twigs; soft stems and rosettes are herbaceous and
+// usually authored at centimetre scale (geometry stays in metres).
+export const forms = {
+  woody: "Woody (tree or shrub)",
+  stem: "Soft stem",
+  rosette: "Basal rosette"
+};
+
+// Settings in metres that Studio shows in centimetres for herbaceous forms.
+export const centimetreFields = ["height", "stemDiameter", "leafSize"];
+
+// Settings that only affect herbaceous forms.
+export const herbaceousFields = ["stemDiameter", "leafAngle"];
 
 export const connections = {
   branches: { trunk: "Trunk", none: "Disconnected" },
@@ -41,10 +58,10 @@ export const connections = {
 export const defaultGraph = Object.freeze({ branches: "trunk", twigs: "branches", leaves: "tips" });
 
 export const stages = [
-  { name: "Trunk", fields: ["seed", "height", "age"] },
+  { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter"] },
   { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
-  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "season"] },
+  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "season"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
@@ -54,6 +71,9 @@ export function project(data = {}) {
   if (!record(data)) throw new PlantsError("INVALID_PROJECT", "Expected a Plants 3D project object");
   if (Object.hasOwn(data, "version") && data.version !== 1) throw invalid("version", "Unsupported project version", [1]);
   const result = { version: 1 };
+  const form = data.form ?? "woody";
+  if (!Object.hasOwn(forms, form)) throw invalid("form", "Unknown growth form " + form, Object.keys(forms));
+  result.form = form;
   for (const [key, spec] of Object.entries(fields)) {
     const value = Object.hasOwn(data, key) ? data[key] : spec.value;
     if (key === "wall" && value === null) {

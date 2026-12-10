@@ -20,7 +20,7 @@ test("every preset is valid, categorised, documented, and generates a reasonable
     const state = project(applyPreset({}, id));
     const tree = grow(state);
     const triangles = triangleCount(mesh(state, tree));
-    assert.ok(tree.leaves.length > 50, id + " has foliage");
+    assert.ok(tree.leaves.length > (state.form === "woody" ? 50 : 12), id + " has foliage");
     assert.ok(triangles < 150000, id + " stays under 150k triangles (" + triangles + ")");
     const top = Math.max(...tree.segments.map(item => Math.max(item.start[1], item.end[1])));
     assert.ok(top > state.height * 0.6 && top < state.height * 1.6, id + " height is plausible");
@@ -28,7 +28,7 @@ test("every preset is valid, categorised, documented, and generates a reasonable
     assert.ok(readFileSync(new URL("../README.md", import.meta.url), "utf8").includes("`" + id + "`"), id + " in README");
   }
   assert.deepEqual(Object.keys(categories), ["tree", "shrub", "flower", "small-plant"]);
-  for (const category of ["tree", "shrub"]) assert.ok(Object.values(presets).some(preset => preset.category === category));
+  for (const category of ["tree", "shrub", "small-plant"]) assert.ok(Object.values(presets).some(preset => preset.category === category));
 });
 
 test("silver birch keeps its original settings so existing projects are unchanged", () => {

@@ -95,6 +95,14 @@ show `ok: false` for that job, and the exit code is 3.
   leaf drop on deciduous presets, `"winter"` bare branches, and `"spring"` small fresh
   leaves. Evergreens keep their foliage. Structure and seed are unchanged, so a
   four-season set is four specs that differ only in `season`.
+- **Small plants**: `"form": "stem"` (or `--form stem`) gives a soft herbaceous
+  stem (herbs, seedlings) and `"form": "rosette"` a basal rosette (lettuce, hosta,
+  dandelion). Sizes stay in metres, so a 30 cm herb is `height: 0.3` with
+  `stemDiameter` around 0.005–0.01 and `leafSize` 0.03–0.08. For rosettes `height`
+  is the short crown (0.01–0.05), `leaves` the leaf count (up to 64), and
+  `leafAngle` 0–90 how upright the leaves stand. `leafWidth` sets leaf width as a
+  fraction of length on every form. See the `sweet-basil`, `romaine-lettuce`,
+  `hosta`, and `common-dandelion` presets.
 - **Age**: `age` 0.2–0.4 gives a sapling and 1 a mature plant. An `animation: "growth"` GLB animates from sapling to maturity.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip

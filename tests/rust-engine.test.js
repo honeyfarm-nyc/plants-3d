@@ -28,7 +28,12 @@ export const parityInputs = [
   { branches: 6, twigs: 2, leaves: 8, season: "autumn" },
   { branches: 6, twigs: 2, leaves: 8, season: "spring", lod: 1 },
   { branches: 6, leaves: 8, season: "winter" },
-  { phototropism: 1, lightElevation: 0, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } }
+  { phototropism: 1, lightElevation: 0, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } },
+  { form: "stem", height: 0.35, stemDiameter: 0.006, branches: 5, twigs: 1, leaves: 6, leafSize: 0.05, leafWidth: 0.6,
+    leafAngle: 20, gravity: 0.3, curvature: 0.2 },
+  { form: "rosette", height: 0.02, stemDiameter: 0.02, leaves: 24, leafSize: 0.2, leafWidth: 0.3, leafAngle: 10,
+    season: "autumn", lod: 1 },
+  { leafWidth: 0.2, leaves: 4 }
 ];
 
 function near(actual, expected, path = "$") {

@@ -35,6 +35,7 @@ const help = `Plants 3D CLI
   timeline samples maturity between --from and --to (defaults: 12 frames, 0 to 1).
   export writes a Y-up OBJ or GLB. --animation selects a GLB animation. Omit --output to write to stdout.
 
+  --form woody|stem|rosette --stem-diameter N --leaf-width N --leaf-angle N
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
@@ -75,6 +76,7 @@ export function parse(argv) {
       backend: { type: "string" },
       textures: { type: "string" },
       season: { type: "string" },
+      form: { type: "string" },
       views: { type: "string" },
       size: { type: "string" },
       background: { type: "string" },
@@ -127,6 +129,7 @@ export async function buildProject(values) {
     if (values[flag] !== undefined) data[key] = values[flag];
   }
   if (values.textures !== undefined) data.textures = values.textures;
+  if (values.form !== undefined) data.form = values.form;
   if (values.season !== undefined) data.season = values.season === "none" ? null : values.season;
   if (values["clear-volumes"]) data.volumes = [];
   for (const value of values.volume ?? []) {
