@@ -1,8 +1,10 @@
 // OpenUSD export (text .usda): one Mesh prim per surface with points, normals, UVs (primvars:st) and a
-// UsdPreviewSurface material, under a Y-up stage in meters. Geometry matches obj(); textures and animation stay GLB-only.
+// UsdPreviewSurface material, under a Y-up stage in meters. Geometry matches obj(). `maps` (from textureFiles()) adds
+// UsdUVTexture colour, cut-out and normal-map inputs that reference image files beside the .usda; animation stays GLB-only.
 import { mesh } from "./engine.js";
 import { project } from "./project.js";
-import { faceGroups, surfaceColors, surfaces } from "./surfaces.js";
+import { faceGroups, materialColors, surfaces } from "./surfaces.js";
+import { wraps } from "./textures.js";
 
 const number = n => String(Number(n.toPrecision(9)));
 const tuple = values => "(" + values.map(number).join(", ") + ")";
@@ -28,7 +30,8 @@ function submesh(geometry, faces) {
         index.set(one, local);
         points.push(geometry.vertices[one - 1]);
         normals.push(geometry.normals[one - 1]);
-        st.push(geometry.uv[one - 1]);
+        // USD texture coordinates start at the bottom of the image; the mesh's are glTF's (top).
+        st.push([geometry.uv[one - 1][0], 1 - geometry.uv[one - 1][1]]);
       }
       indices.push(local);
     }
@@ -45,10 +48,10 @@ function extent(points) {
   return [min, max];
 }
 
-export function usda(input, geometry = mesh(input), { name = "Plant" } = {}) {
+export function usda(input, geometry = mesh(input), { name = "Plant", maps = {} } = {}) {
   const state = project(input);
   const root = identifier(name, "Plant");
-  const colors = surfaceColors(state);
+  const colors = materialColors(state);
   const groups = faceGroups(geometry);
   const rows = ["#usda 1.0", "(", `    defaultPrim = ${quote(root)}`, "    metersPerUnit = 1", '    upAxis = "Y"',
     `    doc = "Plants 3D | Y up | meters | seed ${state.seed}"`, ")", "",
@@ -73,15 +76,41 @@ export function usda(input, geometry = mesh(input), { name = "Plant" } = {}) {
   surfaces.forEach((surface, i) => {
     if (!groups[i].length) return;
     const path = `/${root}/Materials/${surface.obj}`;
+    const map = surface.texture ? maps[surface.texture] ?? {} : {};
+    const wrap = surface.texture && wraps[surface.texture] ? "repeat" : "clamp";
+    const texture = (shader, file, raw) => [
+      `            def Shader ${quote(shader)}`, "            {",
+      '                uniform token info:id = "UsdUVTexture"',
+      `                asset inputs:file = @./${file}@`,
+      `                float2 inputs:st.connect = <${path}/Coordinates.outputs:result>`,
+      `                token inputs:wrapS = ${quote(wrap)}`,
+      `                token inputs:wrapT = ${quote(wrap)}`,
+      `                token inputs:sourceColorSpace = ${quote(raw ? "raw" : "sRGB")}`,
+      ...(raw ? ["                float4 inputs:scale = (2, 2, 2, 1)", "                float4 inputs:bias = (-1, -1, -1, 0)"] : []),
+      "                float3 outputs:rgb",
+      ...(raw ? [] : ["                float outputs:a"]),
+      "            }"];
     rows.push(
       `        def Material ${quote(surface.obj)}`, "        {",
       `            token outputs:surface.connect = <${path}/Surface.outputs:surface>`,
       '            def Shader "Surface"', "            {",
       '                uniform token info:id = "UsdPreviewSurface"',
-      `                color3f inputs:diffuseColor = ${tuple(linear(colors[i]))}`,
+      map.color ? `                color3f inputs:diffuseColor.connect = <${path}/Color.outputs:rgb>`
+        : `                color3f inputs:diffuseColor = ${tuple(linear(colors[i]))}`,
+      ...(map.color && surface.cutout ? [`                float inputs:opacity.connect = <${path}/Color.outputs:a>`,
+        "                float inputs:opacityThreshold = 0.5"] : []),
+      ...(map.normal ? [`                normal3f inputs:normal.connect = <${path}/Normal.outputs:rgb>`] : []),
       `                float inputs:roughness = ${number(surface.roughness)}`,
       "                float inputs:metallic = 0",
-      "                token outputs:surface", "            }", "        }");
+      "                token outputs:surface", "            }",
+      ...(map.color || map.normal ? [
+        '            def Shader "Coordinates"', "            {",
+        '                uniform token info:id = "UsdPrimvarReader_float2"',
+        '                string inputs:varname = "st"',
+        "                float2 outputs:result", "            }"] : []),
+      ...(map.color ? texture("Color", map.color, false) : []),
+      ...(map.normal ? texture("Normal", map.normal, true) : []),
+      "        }");
   });
   rows.push("    }", "}");
   return rows.join("\n") + "\n";

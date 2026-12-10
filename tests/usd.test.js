@@ -86,3 +86,44 @@ test("OpenUSD loads and validates the export", { skip: !hasUsd && "needs pip ins
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("OBJ and USD reference texture images written beside them", async () => {
+  const { textureFiles } = await import("../src/texture-files.js");
+  const { mtl, obj } = await import("../src/tree.js");
+  const { toDataUrl } = await import("../src/images.js");
+  const leaf = toDataUrl(new Uint8Array(readFileSync(new URL("./fixtures/leaf.png", import.meta.url))), "image/png");
+  const plant = project({ form: "stem", height: 0.4, branches: 1, inflorescence: "single", textures: "procedural", images: { leaf } });
+  const geometry = mesh(plant);
+  const { files, maps } = textureFiles(plant, "herb", { geometry });
+  assert.deepEqual(files.map(file => file.name), ["herb_bark.png", "herb_bark_normal.png", "herb_leaf.png", "herb_petal.png",
+    "herb_leaf_normal.png"], "the procedural leaf texture petals use never takes the imported leaf image's name");
+  assert.deepEqual(maps.leaf, { color: "herb_leaf.png" }, "an imported colour image replaces the procedural normal map");
+  assert.deepEqual(maps.petal, { color: "herb_petal.png", normal: "herb_leaf_normal.png" });
+  assert.deepEqual(files[2].bytes, new Uint8Array(readFileSync(new URL("./fixtures/leaf.png", import.meta.url))));
+  assert.equal(textureFiles(project({ textures: "procedural" }), "tree", { geometry: mesh(project({})) }).files.length, 4,
+    "no petal images for a plant without flowers");
+  const library = mtl(plant, { maps });
+  assert.match(library, /^newmtl Foliage\nKd 1\.0000 1\.0000 1\.0000\n(?:.*\n){5}map_Kd herb_leaf\.png\nmap_d herb_leaf\.png$/m);
+  assert.match(library, /^map_Bump herb_bark_normal\.png$/m);
+  // OBJ and USD put the texture origin at the bottom of the image; the mesh's UVs are glTF's (top).
+  const [u, v] = geometry.uv[0];
+  assert.match(obj(plant, geometry), new RegExp("^vt " + Number(u.toPrecision(9)) + " " + Number((1 - v).toPrecision(9)) + "$", "m"));
+  const text = usda(plant, geometry, { name: "herb", maps });
+  assert.match(text, /color3f inputs:diffuseColor\.connect = <\/herb\/Materials\/Foliage\/Color\.outputs:rgb>/);
+  assert.match(text, /float inputs:opacity\.connect = <\/herb\/Materials\/Foliage\/Color\.outputs:a>/);
+  assert.match(text, /normal3f inputs:normal\.connect = <\/herb\/Materials\/Wood\/Normal\.outputs:rgb>/);
+  assert.match(text, /asset inputs:file = @\.\/herb_bark_normal\.png@\n(?:.*\n){3}\s+token inputs:sourceColorSpace = "raw"/);
+  assert.doesNotMatch(usda(project({}), mesh(project({}))), /UsdUVTexture/, "untextured exports are unchanged");
+  if (hasUsd) {
+    const dir = mkdtempSync(join(tmpdir(), "plants-usd-textures-"));
+    try {
+      writeFileSync(join(dir, "herb.usda"), text);
+      for (const file of files) writeFileSync(join(dir, file.name), file.bytes);
+      const script = new URL("../scripts/verify-usd.py", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+      const [result] = execFileSync(python, [script, join(dir, "herb.usda")], { encoding: "utf8" }).trim().split("\n").map(line => JSON.parse(line));
+      assert.deepEqual(result.errors, []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

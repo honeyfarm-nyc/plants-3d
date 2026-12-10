@@ -13,6 +13,8 @@ import { faceGroups } from "../../src/surfaces.js";
 import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 import { embedImages, relativeImages, resolveImages } from "./images.js";
+import { textureFiles } from "../../src/texture-files.js";
+import { usesTextures } from "../../src/textures.js";
 import { imageSlots } from "../../src/images.js";
 import { loadJobs, runJob } from "./spec.js";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
@@ -280,10 +282,10 @@ async function emit(command, values, content, extra = {}) {
   if (values.output) {
     const bytes = await write(values.output, content);
     outputs.push({ path: values.output, ...(extra.format ? { format: extra.format } : {}), bytes });
-    // An OBJ's material library is written next to it, under the name its mtllib line references.
-    if (extra.companion) {
-      const path = join(dirname(values.output), extra.companion.name);
-      outputs.push({ path, format: extra.companion.format, bytes: await write(path, extra.companion.content) });
+    // An OBJ's material library and OBJ/USD texture images are written next to it, under the names it references.
+    for (const companion of extra.companions ?? []) {
+      const path = join(dirname(values.output), companion.name);
+      outputs.push({ path, format: companion.format, bytes: await write(path, companion.content) });
     }
   } else if (!values.json) {
     process.stdout.write(content);
@@ -338,7 +340,7 @@ async function run() {
     const warnings = [...engine.warnings, ...result.warnings ?? []];
     const envelope = { backend: result.backend, ...(result.stats ? { stats: result.stats } : {}), warnings };
     if (!values.json) for (const warning of warnings) console.error("plants-3d: warning: " + warning);
-    await emit(command, values, result.content, { format: result.format, envelope, companion: result.companion });
+    await emit(command, values, result.content, { format: result.format, envelope, companions: result.companions });
   } finally {
     engine.close();
   }
@@ -464,14 +466,19 @@ async function evaluate(command, state, values, json, engine) {
   const ages = exportAges(state.age, animation);
   const { trees, meshes, backend } = await engine.generate(state, ages, true);
   const stats = plantStats(trees[0], meshes[0]);
+  // OBJ and USD reference texture images by file name, so they are written beside an --output file.
+  const stem = values.output ? basename(values.output).replace(/\.[^.]*$/, "") : null;
+  const textures = stem && usesTextures(state) ? textureFiles(state, stem, { deflate: deflateSync, geometry: meshes[0] }) : { files: [], maps: {} };
+  const images = textures.files.map(file => ({ name: file.name, format: file.mime === "image/jpeg" ? "jpg" : "png", content: file.bytes }));
+  const warnings = !stem && usesTextures(state) && format !== "glb" ? ["Texture maps are written beside the file; use --output to include them."] : [];
   if (format === "obj") {
-    const materials = values.output ? basename(values.output).replace(/\.[^.]*$/, "") + ".mtl" : undefined;
-    return { backend, stats, format, content: obj(state, meshes[0], { materials: materials ?? true }),
-      ...(materials ? { companion: { name: materials, format: "mtl", content: mtl(state) } } : {}) };
+    const materials = stem ? stem + ".mtl" : undefined;
+    return { backend, stats, format, warnings, content: obj(state, meshes[0], { materials: materials ?? true }),
+      ...(materials ? { companions: [{ name: materials, format: "mtl", content: mtl(state, { maps: textures.maps }) }, ...images] } : {}) };
   }
   if (format === "usda") {
-    const name = values.output ? basename(values.output).replace(/\.[^.]*$/, "") : "Plant";
-    return { backend, stats, format, content: usda(state, meshes[0], { name }) };
+    return { backend, stats, format, warnings, content: usda(state, meshes[0], { name: stem ?? "Plant", maps: textures.maps }),
+      companions: images };
   }
   const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
   return { backend, stats, format, content: glb(state, { animation, windData, meshAtAge: age => byAge.get(age) }) };

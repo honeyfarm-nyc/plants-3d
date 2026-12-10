@@ -172,7 +172,8 @@ show `ok: false` for that job, and the exit code is 3.
   `--petal-image`, `--petal-normal-image`, `none` to clear). Colour images show at
   full colour; leaf and petal images need PNG transparency for the cut-out. Tile
   bark with `barkTileU` (around), `barkTileV` (per metre), `barkOffsetU/V`. GLB
-  embeds the images; PNG previews show PNGs only and warn about JPEGs. Bad files
+  embeds the images; OBJ and USD outputs write them as files beside the model
+  (`<name>_bark.png`, …, listed in `outputs`). PNG previews show PNGs only and warn about JPEGs. Bad files
   fail with `INVALID_IMAGE` (or `READ_FAILED`) and `field: "images.<slot>"`.
 - **Game assets**: set `textures: "procedural"`, `animation: "wind"`, and a
   `budget`, and export a far LOD with `"lod": 2`. Add a far-distance impostor with an

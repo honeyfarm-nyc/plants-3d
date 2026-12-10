@@ -2,7 +2,7 @@
 // Plant generation itself lives in the Rust engine (engine/); grow() and mesh() come from it via WebAssembly.
 import { mesh } from "./engine.js";
 import { project } from "./project.js";
-import { faceGroups, surfaceColors, surfaces } from "./surfaces.js";
+import { faceGroups, materialColors, surfaces } from "./surfaces.js";
 export { generate, grow, mesh } from "./engine.js";
 
 const add = (a, b) => a.map((value, i) => value + b[i]);
@@ -40,13 +40,19 @@ export function visibleSegments(segments, lod) {
   return lod === 2 ? segments.filter(item => !item.id.includes("/")) : segments;
 }
 
-// Wavefront material library for obj(): one material per surface, named as in the GLB export.
-export function mtl(input) {
+// Wavefront material library for obj(): one material per surface, named as in the GLB export. `maps` (from
+// textureFiles()) adds texture maps by file name: map_Kd colour, map_d cut-out for leaves and petals, and map_Bump
+// for the tangent-space normal map (read as a normal map by Blender's importer).
+export function mtl(input, { maps = {} } = {}) {
   const state = project(input);
-  const colors = surfaceColors(state);
+  const colors = materialColors(state);
   const channel = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4)).join(" ");
-  return ["# Plants 3D materials", ...surfaces.flatMap((surface, i) => ["", "newmtl " + surface.obj,
-    "Kd " + channel(colors[i]), "Ka 0 0 0", "Ks 0.05 0.05 0.05", "Ns 10", "d 1", "illum 2"])].join("\n") + "\n";
+  return ["# Plants 3D materials", ...surfaces.flatMap((surface, i) => {
+    const map = surface.texture ? maps[surface.texture] ?? {} : {};
+    return ["", "newmtl " + surface.obj, "Kd " + channel(colors[i]), "Ka 0 0 0", "Ks 0.05 0.05 0.05", "Ns 10", "d 1", "illum 2",
+      ...(map.color ? ["map_Kd " + map.color, ...(surface.cutout ? ["map_d " + map.color] : [])] : []),
+      ...(map.normal ? ["map_Bump " + map.normal] : [])];
+  })].join("\n") + "\n";
 }
 
 // `materials` assigns a material to each group with usemtl: a file name also references that .mtl library
@@ -55,7 +61,8 @@ export function obj(input, geometry = mesh(input), { materials } = {}) {
   const { vertices, uv, normals } = geometry;
   const rows = ["# Plants 3D | Y up | meters", ...(typeof materials === "string" ? ["mtllib " + materials] : []), "o Tree"];
   for (const vertex of vertices) rows.push("v " + vertex.map(n => Number(n.toPrecision(9))).join(" "));
-  for (const point of uv) rows.push("vt " + point.map(n => Number(n.toPrecision(9))).join(" "));
+  // OBJ texture coordinates start at the bottom of the image; the mesh's are glTF's (top), so v is flipped.
+  for (const [u, v] of uv) rows.push("vt " + [u, 1 - v].map(n => Number(n.toPrecision(9))).join(" "));
   for (const normal of normals) rows.push("vn " + normal.map(n => Number(n.toPrecision(9))).join(" "));
   for (const [group, faces] of faceGroups(geometry).map((faces, i) => [surfaces[i].obj, faces])) {
     if (faces.length) rows.push("g " + group, ...(materials ? ["usemtl " + group] : []), ...faces.map(face => "f " + face.map(index => [index, index, index].join("/")).join(" ")));
