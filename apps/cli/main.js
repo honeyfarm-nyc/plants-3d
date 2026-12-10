@@ -42,7 +42,8 @@ const help = `Plants 3D CLI
   --leaf-shape card|elliptic|ovate|obovate|lanceolate|linear|needle|round|cordate|lobed --leaf-profile W,W,...|none
   --petiole N --leaf-droop N --leaf-fold N --serration N --phyllotaxis spiral|alternate|opposite|whorled
   --clusters N --fruit none|round|pod|cone --fruit-size N --fruit-count N --fruit-color '#RRGGBB'
-  --clump N --support-diameter N --leaf-thickness N --stalks N
+  --clump N --support-diameter N --leaf-thickness N --stalks N --weld N
+  --crown procedural|colonization --crown-shape ellipsoid|cone|dome|column|vase --attractors N --crown-base N
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
@@ -91,6 +92,8 @@ export function parse(argv) {
       form: { type: "string" },
       inflorescence: { type: "string" },
       "leaf-shape": { type: "string" },
+      crown: { type: "string" },
+      "crown-shape": { type: "string" },
       "leaf-profile": { type: "string" },
       phyllotaxis: { type: "string" },
       fruit: { type: "string" },
@@ -148,6 +151,8 @@ export async function buildProject(values) {
   if (values.form !== undefined) data.form = values.form;
   if (values.inflorescence !== undefined) data.inflorescence = values.inflorescence;
   if (values["leaf-shape"] !== undefined) data.leafShape = values["leaf-shape"];
+  if (values.crown !== undefined) data.crown = values.crown;
+  if (values["crown-shape"] !== undefined) data.crownShape = values["crown-shape"];
   if (values.phyllotaxis !== undefined) data.phyllotaxis = values.phyllotaxis;
   if (values.fruit !== undefined) data.fruit = values.fruit;
   if (values["leaf-profile"] !== undefined) {

@@ -604,6 +604,9 @@ pub fn grow(p: &Project) -> Tree {
         // A bulb's stemDiameter is the bulb itself; its neck is about a third as wide.
         let radius = p.stem_diameter * 0.5 * (0.5 + 0.5 * p.age) * if p.form == "bulb" { 0.35 } else { 1.0 };
         (radius, radius * if crowned { 0.9 } else { 0.55 })
+    } else if p.crown == "colonization" {
+        // The bare trunk ends as thick as the crown it carries (the pipe model continues from it).
+        (height * 0.028, height * 0.028 * 0.8)
     } else {
         (height * 0.028, height * 0.002)
     };
@@ -611,11 +614,27 @@ pub fn grow(p: &Project) -> Tree {
     let trunk_height = match p.form.as_str() {
         "fern" => p.stem_diameter.max(0.005),
         "climber" => (height * 0.06).min(0.15),
+        // A space-colonization crown grows from the top of a bare trunk at the crown base.
+        "woody" if p.crown == "colonization" => (height * p.crown_base).max(height * 0.05),
         _ => height,
     };
     let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, trunk_height, 0.0], trunk_radius, trunk_tip);
-    let generic = !crowned && p.form != "climber";
+    let colonized = p.form == "woody" && p.crown == "colonization";
+    let generic = !crowned && p.form != "climber" && !colonized;
     let branch_count = if p.graph.branches == "trunk" && generic { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
+    if colonized && p.graph.branches == "trunk" {
+        if let Some(index) = trunk {
+            // The crown grows from the top of the trunk; segments under pruned IDs are dropped with their children.
+            let top = centerline(&g.segments[index], 1.0);
+            let crown = crate::colonize::crown(p, top, height, trunk_tip, &g.obstacles, &g.shades);
+            for item in crown {
+                let pruned = g.pruned.iter().any(|id| item.id == *id || item.id.starts_with(&format!("{}/", id)));
+                if !pruned {
+                    g.segments.push(item);
+                }
+            }
+        }
+    }
     for i in 0..branch_count {
         let id = format!("branch-{}", i + 1);
         let fraction = i as f64 / 1f64.max(p.branches as f64 - 1.0);

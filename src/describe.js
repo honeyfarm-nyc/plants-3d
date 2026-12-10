@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, fields, forms, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets } from "./project.js";
+import { categories, connections, crowns, crownShapes, defaultGraph, fields, forms, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { seasonNames } from "./season.js";
@@ -39,6 +39,9 @@ const descriptions = {
   fruitSize: "Fruit diameter in metres (e.g. 0.07 apple, 0.015 cherry, 0.06 pine cone).",
   fruitCount: "Fruits per cluster.",
   fruitColor: "Fruit colour, #RRGGBB.",
+  weld: "Welded branch junctions: 0 keeps overlapping tubes (classic); above 0 each child branch starts on its parent's surface with a collar this wide (fraction of its radius), blended normals, continuous bark UVs, and no hidden end cap.",
+  attractors: "Space-colonization crowns: attraction points scattered in the crown envelope (more gives denser, finer crowns; scaled by age).",
+  crownBase: "Space-colonization crowns: where the crown starts, as a fraction of height (the trunk is bare below it).",
   clump: "Grass clump (tuft) diameter in metres: blades rise from random points inside it.",
   supportDiameter: "Diameter in metres of the pole a climber twines around when no wall is set (the pole itself is not generated).",
   leafThickness: "Leaf thickness as a fraction of leaf width, for fleshy succulent leaves (shaped leaves only). 0 is a thin blade.",
@@ -75,6 +78,10 @@ export function catalogue() {
     description: "Growth form. woody: trunk, branches, and twigs (trees, shrubs). stem: soft herbaceous stem with leaves at nodes along the stem and side shoots (branches become side shoots). rosette: leaves radiating from a short basal crown (height = crown height). grass: a clump of strap blades (leaves = blade count, leafSize = blade length, clump = tuft width). fern: arching fronds (branches = fronds, height = frond length, leaves = leaflet pairs per frond, leafSize = longest leaflet). succulent: a rosette of thick leaves stacked along the crown (tall crowns make columns; set leafThickness). bulb: a bulb below ground (stemDiameter = bulb diameter) with strap leaves from its neck. climber: runners (branches) that twine up a pole of supportDiameter, or climb the wall when wall is set, to height metres. rosette, succulent, bulb, and grass flower on stalks; climbers and stems at their shoot tips; ferns never flower. Non-woody forms are usually sized in centimetres: give metres, e.g. --height 0.3." };
   parameters.inflorescence = { flag: "--inflorescence", type: "enum", values: Object.keys(inflorescences), default: "none",
     description: "Flower arrangement at the shoot tips (woody: terminal shoots; stem: every shoot; rosette: one stalk of stalkLength). single: one flower; spike: flowers seated along an axis; raceme: flowers on short stalks along an axis; umbel: rays from one point (e.g. allium, yarrow); head: composite head of ray petals around disc florets (sunflower, daisy). Flowers open from age 0.5 and are hidden in autumn and winter." };
+  parameters.crown = { flag: "--crown", type: "enum", values: Object.keys(crowns), default: "procedural",
+    description: "Woody crown generator. procedural: branches, twigs, and twig levels (the classic generator). colonization: space colonization (Runions 2007) grows branches toward attractors scattered in the crownShape envelope (crown radius = 0.3 x height x spread) above crownBase; deterministic for a seed, avoids walls and obstacles, thins under shade, bends with gravity and light. branches, twigs, twigDepth, and curvature do not apply." };
+  parameters.crownShape = { flag: "--crown-shape", type: "enum", values: Object.keys(crownShapes), default: "ellipsoid",
+    description: "Space-colonization crown envelope: ellipsoid, cone (conifers), dome (flat-bottomed), column (fastigiate), or vase (narrow base, wide top)." };
   parameters.leafShape = { flag: "--leaf-shape", type: "enum", values: Object.keys(leafShapes), default: "card",
     description: "Leaf outline. card is the classic four-point card (cheapest); the others are shaped blades sized by leafSize and leafWidth that support petiole, leafDroop, leafFold, and serration." };
   parameters.leafProfile = { flag: "--leaf-profile", type: "array", items: "number 0-1", minItems: 2, maxItems: 16, default: [],
@@ -126,7 +133,7 @@ export function catalogue() {
     leafShapes,
     phyllotaxes,
     fruitKinds,
-    segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]",
+    segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]; space-colonization crowns number every split (twig-M up to 999, up to 12 levels).",
     export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB.",
       windData: { flag: "--wind-data", values: ["attributes", "uv"], default: "attributes",
         description: "GLB wind data: custom attributes _BRANCH_PIVOT, _WIND_WEIGHT, _BRANCH_LEVEL, _WIND_PHASE (always), plus with uv the same data packed into TEXCOORD_1-3 for engines that drop custom attributes. The layout is in mesh.extras.plants3dWind; see docs/wind.md." },
@@ -178,7 +185,7 @@ export function catalogue() {
 
 const vector = { type: "array", items: { type: "number", minimum: -300, maximum: 300 }, minItems: 3, maxItems: 3 };
 const point = { type: "array", items: { type: "number", minimum: -500, maximum: 500 }, minItems: 3, maxItems: 3 };
-const segment = "^(?:branch-[1-9][0-9]{0,2}(?:/twig-[1-3]){0,4}|trunk(?:/twig-[1-3]){1,4})$";
+const segment = "^(?:branch-[1-9][0-9]{0,2}(?:/twig-[1-9][0-9]{0,2}){0,12}|trunk(?:/twig-[1-9][0-9]{0,2}){1,12})$";
 
 export function schema() {
   const properties = { version: { const: 1 } };
@@ -202,6 +209,8 @@ export function schema() {
     leafScale: { type: "number", minimum: 0.2, maximum: 1.5, default: 1 } } };
   properties.form = { enum: Object.keys(forms), default: "woody", description: "Growth form: woody, stem (soft herbaceous stem), or rosette (basal rosette)." };
   properties.inflorescence = { enum: Object.keys(inflorescences), default: "none", description: "Flower arrangement at the shoot tips." };
+  properties.crown = { enum: Object.keys(crowns), default: "procedural", description: "Woody crown generator." };
+  properties.crownShape = { enum: Object.keys(crownShapes), default: "ellipsoid", description: "Space-colonization crown envelope." };
   properties.leafShape = { enum: Object.keys(leafShapes), default: "card", description: "Leaf outline: card or a shaped blade." };
   properties.leafProfile = { type: "array", items: { type: "number", minimum: 0, maximum: 1 }, maxItems: 16, default: [],
     description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };

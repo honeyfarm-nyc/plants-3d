@@ -45,6 +45,9 @@ export const fields = {
   fruitSize: { label: "Fruit size (m)", min: 0.002, max: 0.5, value: 0.05, step: 0.001 },
   fruitCount: { label: "Fruit per cluster", min: 1, max: 12, value: 1, step: 1 },
   stalks: { label: "Flower stalks", min: 1, max: 32, value: 1, step: 1 },
+  weld: { label: "Junction weld", min: 0, max: 1, value: 0, step: 0.05 },
+  attractors: { label: "Crown attractors", min: 50, max: 5000, value: 800, step: 1 },
+  crownBase: { label: "Crown base (× height)", min: 0, max: 0.95, value: 0.35, step: 0.05 },
   clump: { label: "Clump width (m)", min: 0.005, max: 3, value: 0.15, step: 0.005 },
   supportDiameter: { label: "Support diameter (m)", min: 0.005, max: 1, value: 0.05, step: 0.005 },
   gravity: { label: "Gravity", min: -1, max: 1, value: 0, step: 0.05 },
@@ -101,6 +104,10 @@ export const phyllotaxes = {
   whorled: "Whorls of three"
 };
 
+// Woody crown generators and space-colonization envelopes.
+export const crowns = { procedural: "Procedural branches", colonization: "Space colonization" };
+export const crownShapes = { ellipsoid: "Ellipsoid", cone: "Cone (conifer)", dome: "Dome", column: "Column", vase: "Vase" };
+
 export const fruitKinds = {
   none: "No fruit",
   round: "Round (apple, cherry, berry)",
@@ -116,7 +123,7 @@ export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSi
 export const herbaceousFields = ["stemDiameter", "leafAngle"];
 
 // Settings that only apply to particular growth forms; Studio hides them for other forms.
-export const formFields = { clump: ["grass"], supportDiameter: ["climber"], stalks: ["rosette", "succulent", "bulb", "grass"] };
+export const formFields = { crown: ["woody"], crownShape: ["woody"], attractors: ["woody"], crownBase: ["woody"], clump: ["grass"], supportDiameter: ["climber"], stalks: ["rosette", "succulent", "bulb", "grass"] };
 
 export const connections = {
   branches: { trunk: "Trunk", none: "Disconnected" },
@@ -128,14 +135,15 @@ export const defaultGraph = Object.freeze({ branches: "trunk", twigs: "branches"
 
 export const stages = [
   { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter"] },
-  { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
+  { id: "branches", name: "Branches", fields: ["crown", "crownShape", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
   { name: "Flowers", fields: ["inflorescence", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
-export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-3]){0,4}|trunk(?:\/twig-[1-3]){1,4})$/;
+// Twig numbers above 3 and levels below 4 come from space-colonization crowns.
+export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-9][0-9]{0,2}){0,12}|trunk(?:\/twig-[1-9][0-9]{0,2}){1,12})$/;
 
 // Modelling settings a preset owns. Applying a preset resets them to their defaults before applying its own,
 // so nothing carries over from the previous plant (a birch after an ivy is a tree, not a climber). The seed,
@@ -162,7 +170,7 @@ export function project(data = {}) {
     throw invalid("inflorescence", "Unknown inflorescence " + inflorescence, Object.keys(inflorescences));
   }
   result.inflorescence = inflorescence;
-  for (const [key, table, fallback] of [["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"]]) {
+  for (const [key, table, fallback] of [["crown", crowns, "procedural"], ["crownShape", crownShapes, "ellipsoid"], ["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"]]) {
     const value = data[key] ?? fallback;
     if (!Object.hasOwn(table, value)) throw invalid(key, "Unknown " + key + " " + value, Object.keys(table));
     result[key] = value;
