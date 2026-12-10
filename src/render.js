@@ -41,8 +41,9 @@ function sample(texture, u, v, wrap) {
   return texture.pixels.subarray(i, i + 4);
 }
 
-// Renders one view into an RGBA buffer of size × size.
-function renderView(state, geometry, view, size, background) {
+// Renders one view into an RGBA buffer of size × size. `frame` ({ centerX, centerY, extent } in view units) fixes
+// the framing instead of fitting the plant, so billboard cells line up with their quads.
+function renderView(state, geometry, view, size, background, frame) {
   const project = camera(view);
   const points = geometry.vertices.map(project);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -53,10 +54,10 @@ function renderView(state, geometry, view, size, background) {
   }
   if (!points.length) minX = maxX = minY = maxY = minZ = maxZ = 0;
   const full = size * supersample;
-  const extent = Math.max(maxX - minX, maxY - minY, 1e-6);
-  const scale = full * 0.9 / extent;
-  const offsetX = full / 2 - (minX + maxX) / 2 * scale;
-  const offsetY = full / 2 + (minY + maxY) / 2 * scale;
+  const extent = frame ? frame.extent : Math.max(maxX - minX, maxY - minY, 1e-6);
+  const scale = full * (frame ? 1 : 0.9) / extent;
+  const offsetX = full / 2 - (frame ? frame.centerX : (minX + maxX) / 2) * scale;
+  const offsetY = full / 2 + (frame ? frame.centerY : (minY + maxY) / 2) * scale;
   const toScreen = ([x, y, z]) => [offsetX + x * scale, offsetY - y * scale, z];
   const screen = points.map(toScreen);
 
@@ -174,4 +175,56 @@ export function renderPreview(state, geometry, { views: names = ["front", "side"
     }
   });
   return { png: png({ width, height, pixels }, { deflate }), width, height, views: names };
+}
+
+// Billboard impostor atlas: the plant rendered with a transparent background from `planes` directions evenly spread
+// over 180° (each plane is seen from both sides), cells side by side. Every cell shares one square frame of `extent`
+// metres centred on the trunk axis, so a quad of that size at the plant's origin reproduces the crown silhouette.
+// Transparent texels take their nearest opaque colour so mipmaps keep no dark halo.
+export function billboardAtlas(state, geometry, { planes = 3, size = 512 } = {}) {
+  if (!Number.isInteger(planes) || planes < 1 || planes > 8) throw invalid("billboard.planes", "Billboard planes must be 1-8");
+  if (!Number.isInteger(size) || size < 64 || size > 2048) throw invalid("billboard.size", "Billboard size must be 64-2048 pixels");
+  let radius = 0, bottom = Infinity, top = -Infinity;
+  for (const [x, y, z] of geometry.vertices) {
+    radius = Math.max(radius, Math.hypot(x, z));
+    bottom = Math.min(bottom, y);
+    top = Math.max(top, y);
+  }
+  if (!geometry.vertices.length) bottom = top = 0;
+  const extent = Math.max(2 * radius, top - bottom, 1e-3) * 1.02;
+  const base = Math.min(bottom, 0);
+  const frame = { centerX: 0, centerY: base + extent / 2, extent };
+  const width = size * planes;
+  const pixels = new Uint8Array(width * size * 4);
+  const cells = [];
+  for (let k = 0; k < planes; k++) {
+    const yaw = Math.PI * k / planes;
+    const tile = bleed(renderView(state, geometry, { yaw, pitch: 0 }, size, null, frame), size);
+    for (let y = 0; y < size; y++) pixels.set(tile.subarray(y * size * 4, (y + 1) * size * 4), (y * width + k * size) * 4);
+    cells.push({ yaw, uv: [k / planes, 0, (k + 1) / planes, 1] });
+  }
+  return { width, height: size, pixels, extent, bottom: base, top, radius, cells };
+}
+
+function bleed(tile, size) {
+  const out = Uint8Array.from(tile);
+  for (let pass = 0; pass < 8; pass++) {
+    const source = Uint8Array.from(out);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const o = (y * size + x) * 4;
+        if (source[o + 3] || (source[o] | source[o + 1] | source[o + 2])) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const n = (ny * size + nx) * 4;
+          if (source[n + 3] || (source[n] | source[n + 1] | source[n + 2])) {
+            out.set(source.subarray(n, n + 3), o);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return out;
 }

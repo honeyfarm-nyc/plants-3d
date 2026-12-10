@@ -4,7 +4,7 @@ import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { seasonNames } from "./season.js";
 
-export const cliVersion = "0.3.0";
+export const cliVersion = "0.4.0";
 
 const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
@@ -127,18 +127,38 @@ export function catalogue() {
     phyllotaxes,
     fruitKinds,
     segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]",
-    export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB." },
+    export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB.",
+      windData: { flag: "--wind-data", values: ["attributes", "uv"], default: "attributes",
+        description: "GLB wind data: custom attributes _BRANCH_PIVOT, _WIND_WEIGHT, _BRANCH_LEVEL, _WIND_PHASE (always), plus with uv the same data packed into TEXCOORD_1-3 for engines that drop custom attributes. The layout is in mesh.extras.plants3dWind; see docs/wind.md." },
+      billboard: { flags: ["--billboard", "--billboard-planes 1-8 (default 3)", "--billboard-size 64-2048 (default 512)"],
+        description: "Far-distance impostor GLB: crossed, double-sided quads textured from an atlas of the plant rendered from each plane's direction, alpha-masked so the crown keeps its silhouette. 2 triangles per plane; layout in mesh.extras.plants3dBillboard." } },
     spec: {
       fields: {
         name: "Optional job name used in results.",
         preset: "Optional preset ID applied first.",
         project: "Partial or full project; overrides the preset.",
-        outputs: "[{ path, format?: glb|obj, animation?: none|growth|wind, lod?: 0|1|2 }]; paths are relative to the spec file.",
+        outputs: "[{ path, format?: glb|obj, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
         budget: "{ maxTriangles }: picks the most detailed LOD that fits, else BUDGET_EXCEEDED.",
         preview: "{ path, views?, size?, background? }: PNG preview of the generated plant.",
-        variants: "{ count: 1-1000, seed?: sequential|random }: numbered copies with different seeds."
+        variants: "{ count: 1-1000, seed?: sequential|random }: numbered copies with different seeds.",
+        batch: "{ presets?: [id, ...], seeds?: [int, ...] }: a named batch of every preset with every seed (job names <name>-<preset>-<seed>). Not with variants."
       },
+      pathTemplates: "Output and preview paths may use {name}, {preset}, {seed}, and {index}; without them, multi-job specs number their files.",
       batch: "{ jobs: [spec, ...] } or repeated --spec; batches write manifest.json and exit 3 if any job failed.",
+      manifest: "manifest.json lists every job with the tool version, preset versions, seeds, full projects, stats, and each file's bytes and sha256, with paths relative to the manifest. The same spec and version reproduce it byte for byte.",
+      forest: {
+        fields: {
+          name: "Forest name (scene root and placements).",
+          forest: "{ seed?, area?: [width, depth] m (default [20, 20], centred on the origin), count?: trees (default 10), spacing?: minimum distance m, scale?: [min, max], rotate?: true, lod?: 0|1|2, species: [{ preset?, project?, name?, weight?: 1, variants?: 1 }] }",
+          assets: "Asset path template (default assets/{name}.glb; .glb or .obj). Each species writes `variants` assets named <name>-<n>, once each.",
+          placements: "Required .json: tool version, assets (path relative to this file, preset, presetVersion, seed, project, stats, sha256) and instances (id, asset, position, rotation radians about +Y, scale, height).",
+          scene: "Optional .glb scene: each asset mesh stored once, one node per instance referencing it (glTF instancing), node extras.asset names the asset.",
+          budget: "{ maxTriangles } per asset: picks each asset's most detailed LOD that fits."
+        },
+        example: { name: "mixed-wood", forest: { seed: 7, area: [40, 30], count: 40, spacing: 4, scale: [0.8, 1.2],
+          species: [{ preset: "silver-birch", weight: 2, variants: 3 }, { preset: "scots-pine", variants: 2 }] },
+          placements: "out/forest.json", scene: "out/forest.glb", budget: { maxTriangles: 40000 } }
+      },
       example: { preset: "silver-birch", project: { seed: 7, textures: "procedural" },
         outputs: [{ path: "birch.glb", animation: "wind" }], budget: { maxTriangles: 20000 },
         preview: { path: "birch.png", views: ["front", "side"] } }

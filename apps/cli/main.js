@@ -4,15 +4,15 @@ import { readFile, writeFile } from "node:fs/promises";
 import { applyPreset, categories, connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
 import { mtl, obj } from "../../src/tree.js";
 
-import { exportAges, glb } from "../../src/glb.js";
-import { catalogue, schema } from "../../src/describe.js";
+import { billboardGlb, exportAges, glb, windDataModes } from "../../src/glb.js";
+import { catalogue, cliVersion, schema } from "../../src/describe.js";
 import { errorEnvelope, exitCodeFor, invalid, PlantsError } from "../../src/errors.js";
 import { plantStats } from "../../src/stats.js";
 import { faceGroups } from "../../src/surfaces.js";
-import { renderPreview } from "../../src/render.js";
+import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 import { loadJobs, runJob } from "./spec.js";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 const commands = ["describe", "schema", "presets", "generate", "mcp", "project", "inspect", "timeline", "export", "render"];
 
@@ -53,7 +53,8 @@ const help = `Plants 3D CLI
   --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
   --textures none|procedural --season none|spring|summer|autumn|winter --json
   --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
-  --format obj|glb --animation none|growth|wind --backend js|cpu|auto|cuda
+  --format obj|glb --animation none|growth|wind --wind-data attributes|uv
+  --billboard --billboard-planes 1-8 --billboard-size 64-2048 --backend js|cpu|auto|cuda
   --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID --spine ID=X,Y,Z;X,Y,Z --unspine ID
   Prune, restore, pin, unpin, bend, and unbend flags may be repeated.`;
@@ -80,6 +81,10 @@ export function parse(argv) {
       preset: { type: "string" },
       format: { type: "string" },
       animation: { type: "string" },
+      billboard: { type: "boolean" },
+      "billboard-planes": { type: "string" },
+      "billboard-size": { type: "string" },
+      "wind-data": { type: "string" },
       backend: { type: "string" },
       textures: { type: "string" },
       season: { type: "string" },
@@ -264,8 +269,9 @@ async function run() {
   if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
     throw usage("--frames, --from, and --to are timeline options");
   }
-  if (command !== "export" && (values.format || values.animation)) {
-    throw usage("--format and --animation are export options");
+  if (command !== "export" && (values.format || values.animation || values.billboard ||
+      ["billboard-planes", "billboard-size", "wind-data"].some(key => values[key] !== undefined))) {
+    throw usage("--format, --animation, --wind-data, and --billboard options are export options");
   }
   if (command !== "render" && ["views", "size", "background"].some(key => values[key] !== undefined)) {
     throw usage("--views, --size, and --background are render options");
@@ -320,10 +326,16 @@ async function generate(values) {
   }
   const ok = entries.every(entry => entry.ok);
   let manifest;
-  if (values.manifest || jobs.length > 1) {
+  if (values.manifest || jobs.length > 1 || jobs.some(job => job.kind === "forest")) {
     manifest = resolve(values.manifest ?? resolve(jobs[0].base, "manifest.json"));
-    await write(manifest, JSON.stringify({ tool: "plants-3d", jobs: entries }, null, 2) + "\n");
+    // Reproducible: paths relative to the manifest, checksums, the tool version, and no timestamps.
+    const folder = dirname(manifest);
+    const portable = entry => ({ ...entry,
+      ...(entry.outputs ? { outputs: entry.outputs.map(output => ({ ...output, path: relative(folder, output.path).split(sep).join("/") })) } : {}),
+      ...(entry.preview ? { preview: { ...entry.preview, path: relative(folder, entry.preview.path).split(sep).join("/") } } : {}) });
+    await write(manifest, JSON.stringify({ tool: "plants-3d", version: cliVersion, jobs: entries.map(portable) }, null, 2) + "\n");
   }
+  for (const entry of entries) for (const warning of entry.warnings ?? []) engine.warnings.push(entry.name + ": " + warning);
   const outputs = entries.flatMap(entry => [...entry.outputs ?? [], ...entry.preview ? [entry.preview] : []]);
   if (values.json) {
     process.stdout.write(JSON.stringify({ ok, command: "generate", outputs, jobs: entries,
@@ -331,7 +343,9 @@ async function generate(values) {
   } else {
     for (const warning of engine.warnings) console.error("plants-3d: warning: " + warning);
     for (const entry of entries) {
-      if (entry.ok) console.log(entry.name + ": " + [...entry.outputs, ...entry.preview ? [entry.preview] : []]
+      if (entry.ok && entry.kind === "forest") console.log(entry.name + ": " + entry.placed + " trees from " + entry.assets +
+        " assets, " + entry.outputs.filter(output => !output.asset).map(output => output.path).join(", "));
+      else if (entry.ok) console.log(entry.name + ": " + [...entry.outputs, ...entry.preview ? [entry.preview] : []]
         .map(output => output.path).join(", ") + " (" + entry.stats.triangles + " triangles, LOD " + entry.lod + ")");
       else console.error("plants-3d: " + entry.name + ": " + entry.error.message);
     }
@@ -378,6 +392,18 @@ async function evaluate(command, state, values, json, engine) {
     throw invalid("animation", "Invalid GLB animation", ["none", "growth", "wind"]);
   }
   if (format === "obj" && animation !== "none") throw invalid("animation", "Animation export requires GLB");
+  const windData = values["wind-data"] ?? "attributes";
+  if (!windDataModes.includes(windData)) throw invalid("windData", "Invalid wind data mode", windDataModes);
+  if (format === "obj" && values["wind-data"] !== undefined) throw invalid("windData", "Wind data export requires GLB");
+  if (values.billboard || values["billboard-planes"] !== undefined || values["billboard-size"] !== undefined) {
+    if (format !== "glb") throw invalid("billboard", "Billboard export requires GLB");
+    if (animation !== "none") throw invalid("animation", "Billboards are not animated");
+    const integer = (flag, fallback) => values[flag] === undefined ? fallback : Number(values[flag]);
+    const { trees: [tree], meshes: [surface], backend } = await engine.generate(state, [state.age], true);
+    const atlas = billboardAtlas(state, surface, { planes: integer("billboard-planes", 3), size: integer("billboard-size", 512) });
+    return { backend, format, stats: { ...plantStats(tree, surface), billboard: { planes: atlas.cells.length, size: atlas.height,
+      extent: atlas.extent, triangles: atlas.cells.length * 2 } }, content: billboardGlb(state, atlas, { deflate: deflateSync }) };
+  }
   const ages = exportAges(state.age, animation);
   const { trees, meshes, backend } = await engine.generate(state, ages, true);
   const stats = plantStats(trees[0], meshes[0]);
@@ -387,7 +413,7 @@ async function evaluate(command, state, values, json, engine) {
       ...(materials ? { companion: { name: materials, format: "mtl", content: mtl(state) } } : {}) };
   }
   const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
-  return { backend, stats, format, content: glb(state, { animation, meshAtAge: age => byAge.get(age) }) };
+  return { backend, stats, format, content: glb(state, { animation, windData, meshAtAge: age => byAge.get(age) }) };
 }
 
 run().catch(error => {

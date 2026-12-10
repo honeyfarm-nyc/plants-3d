@@ -43,6 +43,18 @@ Call it from the command line or as an MCP server.
 - `variants: { "count": 10, "seed": "random" }` writes `name-001.glb` to `name-010.glb`.
   `"sequential"` uses seeds `seed`, `seed+1`, and so on.
 - `{ "jobs": [spec, ...] }` runs a batch and writes `manifest.json` next to the spec.
+- `batch: { "presets": ["silver-birch", "boxwood"], "seeds": [1, 2, 3] }` runs every
+  preset with every seed (jobs `<name>-<preset>-<seed>`). Paths may use `{name}`,
+  `{preset}`, `{seed}`, and `{index}`, e.g. `out/{preset}/{name}.glb`.
+- Manifests are reproducible: paths relative to the manifest, a `sha256` per file,
+  the tool version, preset versions, seeds, and full projects, and no timestamps.
+- Forests: `{ "forest": { "seed", "area": [w, d], "count", "spacing", "scale": [min, max],
+  "species": [{ "preset", "weight", "variants" }] }, "placements": "forest.json",
+  "scene": "forest.glb", "assets": "assets/{name}.glb", "budget": {...} }`. Each species
+  writes `variants` assets once; `placements` lists instances (`asset`, `position`,
+  `rotation` radians about +Y, `scale`, `height`) and asset metadata; `scene` is one
+  GLB with each mesh stored once and a node per tree. If spacing leaves no room, fewer
+  trees are placed and the result carries a warning.
 - Relative paths resolve against the spec file. With `--spec -` (stdin) they
   resolve against the working directory.
 
@@ -139,7 +151,11 @@ show `ok: false` for that job, and the exit code is 3.
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip
   branches.
 - **Game assets**: set `textures: "procedural"`, `animation: "wind"`, and a
-  `budget`, and export a far LOD with `"lod": 2`.
+  `budget`, and export a far LOD with `"lod": 2`. Add a far-distance impostor with an
+  output `{ "path": "far.glb", "billboard": true }` (or `{ "planes": 4, "size": 1024 }`).
+  For engine shaders, GLBs carry `_BRANCH_PIVOT`, `_WIND_WEIGHT`, `_BRANCH_LEVEL`, and
+  `_WIND_PHASE`; add `"windData": "uv"` to also pack them into TEXCOORD_1-3 for Unity,
+  Unreal, or Godot. See docs/wind.md.
 
 ## MCP
 

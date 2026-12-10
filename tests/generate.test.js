@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -86,7 +86,11 @@ test("batches and variants write numbered files and a manifest, continuing past 
   for (const name of ["oak-001.glb", "oak-002.glb", "oak-003.glb", "shrub.obj"]) assert.ok(existsSync(join(folder, "forest", name)), name);
   assert.equal(envelope.manifest, join(folder, "manifest.json"));
   const manifest = JSON.parse(readFileSync(envelope.manifest, "utf8"));
-  assert.deepEqual(manifest.jobs, envelope.jobs);
+  // The manifest matches the envelope, with paths relative to the manifest's folder.
+  const relativePaths = job => ({ ...job, ...(job.outputs ? { outputs: job.outputs.map(output =>
+    ({ ...output, path: relative(folder, output.path).split(sep).join("/") })) } : {}) });
+  assert.deepEqual(manifest.jobs, envelope.jobs.map(relativePaths));
+  assert.equal(manifest.jobs[0].outputs[0].path, "forest/oak-001.glb");
   const sequential = JSON.parse(run(["--spec", spec("seq.json", { project: { seed: 10 }, outputs: [{ path: "s.obj" }],
     variants: { count: 2 } }), "--manifest", join(folder, "m.json")]).stdout);
   assert.deepEqual(sequential.jobs.map(job => job.project.seed), [10, 11]);

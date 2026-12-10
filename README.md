@@ -245,6 +245,16 @@ start with [llms.txt](llms.txt), the [agent guide](docs/agents-guide.md), and th
   animation, LOD), an optional `budget.maxTriangles` (lowers LOD automatically),
   a `preview` PNG, and `variants` for numbered copies with different seeds. Use
   `{ "jobs": [...] }` or repeat `--spec` for batches; batches write `manifest.json`.
+  `batch: { presets, seeds }` generates every preset with every seed, and paths may use
+  `{name}`, `{preset}`, `{seed}`, and `{index}`. Manifests list each file's SHA-256, the tool
+  and preset versions, and paths relative to the manifest, so a rerun reproduces them byte for byte.
+- `export --billboard` writes a far-distance impostor: crossed quads textured with the plant rendered from each
+  plane's direction, keeping the crown's silhouette. GLBs carry wind data for engine shaders (pivots, weights,
+  hierarchy levels, phases; `--wind-data uv` packs them into UV channels). See [docs/wind.md](docs/wind.md).
+- A `forest` spec scatters trees over an area with a minimum spacing: each species writes a few
+  reusable asset variants once, `placements` lists every instance (asset, position, rotation, scale,
+  height) with per-asset metadata, and `scene` writes one GLB that stores each asset mesh once and
+  instances it per tree. See `examples/specs/mixed-forest.json`.
 - `node apps/cli/main.js render --preset silver-birch --views front,side,top --output preview.png`
   writes a PNG preview without a browser or GPU so an agent can check its result.
 - `node apps/cli/main.js mcp` runs a Model Context Protocol server on stdio with
@@ -295,7 +305,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 | Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, merged branch junctions, roots, 3D flower shapes (bells, trumpets), climbing on scene geometry, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
-| Runtime assets | Three detail levels, branch pivots, wind weights, and animated wind GLB | Impostors, detail transitions, leaf flutter, and engine integrations |
+| Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |
 | Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ with MTL materials, and GLB validated in Blender | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
 | Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 

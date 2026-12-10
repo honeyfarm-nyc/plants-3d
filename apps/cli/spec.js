@@ -1,17 +1,29 @@
 // One-call asset generation from JSON specs, with batches, variants, triangle budgets, and previews.
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { deflateSync } from "node:zlib";
-import { exportAges, glb } from "../../src/glb.js";
+import { billboardGlb, exportAges, glb, glbScene, windDataModes } from "../../src/glb.js";
+import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
-import { renderPreview } from "../../src/render.js";
+import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { plantStats, triangleCount } from "../../src/stats.js";
 import { mtl, obj } from "../../src/tree.js";
 
 const specError = (field, message, allowed) => new PlantsError("INVALID_SPEC", message, { field, allowed });
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
-const specKeys = ["name", "preset", "project", "outputs", "budget", "preview", "variants"];
+const specKeys = ["name", "preset", "project", "outputs", "budget", "preview", "variants", "batch"];
+const forestKeys = ["name", "forest", "assets", "placements", "scene", "budget"];
+const forestFields = ["seed", "area", "count", "spacing", "scale", "rotate", "species", "lod"];
+const speciesKeys = ["name", "preset", "project", "weight", "variants"];
+export const sha256 = content => createHash("sha256").update(content).digest("hex");
+
+// Output paths may name a job's {name}, {preset}, {seed}, and {index} (1-based, zero-padded to 3 digits).
+function fill(path, values) {
+  return path.replace(/\{(name|preset|seed|index)\}/g, (_, key) => String(values[key]));
+}
+const templated = path => /\{(name|preset|seed|index)\}/.test(path);
 
 async function readStdin() {
   const chunks = [];
@@ -63,6 +75,7 @@ function numbered(path, index) {
 function expand(spec, base, prefix) {
   const at = field => (prefix ? prefix + "." : "") + field;
   if (!record(spec)) throw specError(prefix || "spec", "Each spec must be a JSON object");
+  if (spec.forest !== undefined) return [expandForest(spec, base, at)];
   for (const key of Object.keys(spec)) {
     if (!specKeys.includes(key)) throw specError(at(key), "Unknown spec field " + key, specKeys);
   }
@@ -82,7 +95,19 @@ function expand(spec, base, prefix) {
     if (!["none", "growth", "wind"].includes(animation)) throw specError(field + ".animation", "Invalid animation", ["none", "growth", "wind"]);
     if (format === "obj" && animation !== "none") throw specError(field + ".animation", "Animation export requires GLB");
     if (output.lod !== undefined && ![0, 1, 2].includes(output.lod)) throw specError(field + ".lod", "lod must be 0, 1, or 2", [0, 1, 2]);
-    return { path: output.path, format, animation, lod: output.lod };
+    const windData = output.windData ?? "attributes";
+    if (!windDataModes.includes(windData)) throw specError(field + ".windData", "Invalid wind data mode", windDataModes);
+    if (format === "obj" && output.windData !== undefined) throw specError(field + ".windData", "Wind data export requires GLB");
+    const billboard = output.billboard;
+    if (billboard !== undefined) {
+      if (billboard !== true && (!record(billboard) || Object.keys(billboard).some(key => !["planes", "size"].includes(key)))) {
+        throw specError(field + ".billboard", "billboard is true or { planes?: 1-8, size?: 64-2048 }");
+      }
+      if (format !== "glb") throw specError(field + ".billboard", "Billboard export requires GLB");
+      if (animation !== "none") throw specError(field + ".animation", "Billboards are not animated");
+    }
+    return { path: output.path, format, animation, lod: output.lod, windData,
+      ...(billboard ? { billboard: billboard === true ? {} : billboard } : {}) };
   });
   const maxTriangles = spec.budget?.maxTriangles;
   if (spec.budget !== undefined && (!record(spec.budget) || !Number.isInteger(maxTriangles) || maxTriangles < 1)) {
@@ -96,27 +121,177 @@ function expand(spec, base, prefix) {
       variants.count < 1 || variants.count > 1000 || !["sequential", "random", undefined].includes(variants.seed))) {
     throw specError(at("variants"), "variants needs count 1-1000 and seed sequential or random");
   }
-  const settings = { ...(spec.preset ? applyPreset({}, spec.preset) : {}), ...(spec.project ?? {}) };
-  let state;
-  try {
-    state = project(settings);
-  } catch (error) {
-    if (error instanceof PlantsError) error.field = at("project." + (error.field ?? ""));
-    throw error;
+  // A named batch crosses presets with explicit seeds; variants derive seeds from the project's own.
+  const batch = spec.batch;
+  if (batch !== undefined) {
+    if (!record(batch) || Object.keys(batch).some(key => !["presets", "seeds"].includes(key))) {
+      throw specError(at("batch"), "batch takes presets and seeds", ["presets", "seeds"]);
+    }
+    if (variants !== undefined) throw specError(at("batch"), "Use either batch or variants, not both");
+    if (batch.presets !== undefined && (!Array.isArray(batch.presets) || !batch.presets.length || batch.presets.length > 100)) {
+      throw specError(at("batch.presets"), "batch.presets must list 1-100 preset IDs");
+    }
+    for (const [i, id] of (batch.presets ?? []).entries()) {
+      if (!Object.hasOwn(presets, id)) {
+        throw new PlantsError("UNKNOWN_PRESET", "Unknown preset " + id, { field: at("batch.presets." + i), allowed: Object.keys(presets) });
+      }
+    }
+    if (batch.seeds !== undefined && (!Array.isArray(batch.seeds) || !batch.seeds.length || batch.seeds.length > 1000 ||
+        !batch.seeds.every(seed => Number.isInteger(seed) && seed >= -2147483648 && seed <= 2147483647))) {
+      throw specError(at("batch.seeds"), "batch.seeds must list 1-1000 integer seeds");
+    }
   }
+  const choices = batch?.presets ?? [spec.preset];
+  const states = choices.map(preset => {
+    const settings = { ...(preset ? applyPreset({}, preset) : {}), ...(spec.project ?? {}) };
+    try {
+      return [preset, project(settings)];
+    } catch (error) {
+      if (error instanceof PlantsError) error.field = at("project." + (error.field ?? ""));
+      throw error;
+    }
+  });
   const place = path => isAbsolute(path) ? path : resolve(base, path);
-  const count = variants?.count ?? 1;
-  return Array.from({ length: count }, (_, index) => {
-    const name = (spec.name ?? (spec.preset ?? "plant")) + (variants ? "-" + String(index + 1).padStart(3, "0") : "");
-    const path = p => place(variants ? numbered(p, index) : p);
+  const runs = [];
+  for (const [preset, state] of states) {
+    const seeds = batch?.seeds ?? (variants
+      ? Array.from({ length: variants.count }, (_, index) => seedFor(state.seed, index, variants.seed ?? "sequential"))
+      : [state.seed]);
+    for (const seed of seeds) runs.push({ preset, state: seed === state.seed ? state : project({ ...state, seed }), seed });
+  }
+  const many = runs.length > 1;
+  return runs.map(({ preset, state, seed }, index) => {
+    const stem = spec.name ?? preset ?? "plant";
+    const name = batch ? [stem, ...(batch.presets && spec.name ? [preset] : []), seed].join("-")
+      : stem + (variants ? "-" + String(index + 1).padStart(3, "0") : "");
+    const values = { name, preset: preset ?? "custom", seed, index: String(index + 1).padStart(3, "0") };
+    const path = p => place(templated(p) ? fill(p, values) : many ? numbered(p, index) : p);
     return {
-      name, base,
-      state: variants ? project({ ...state, seed: seedFor(state.seed, index, variants.seed ?? "sequential") }) : state,
+      name, base, preset, state,
       outputs: outputs.map(output => ({ ...output, path: path(output.path) })),
       budget: maxTriangles,
       preview: spec.preview && { ...spec.preview, path: path(spec.preview.path) }
     };
   });
+}
+
+// Mulberry32: a small deterministic generator for forest layouts.
+function generator(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// A forest spec: a few reusable asset variants per species, scattered as instances over a rectangle centred on
+// the origin with a minimum spacing. Writes the assets, a placements JSON, and optionally an instanced scene GLB.
+function expandForest(spec, base, at) {
+  for (const key of Object.keys(spec)) {
+    if (!forestKeys.includes(key)) throw specError(at(key), "Unknown forest spec field " + key, forestKeys);
+  }
+  const forest = spec.forest;
+  if (!record(forest)) throw specError(at("forest"), "forest must be an object");
+  for (const key of Object.keys(forest)) {
+    if (!forestFields.includes(key)) throw specError(at("forest." + key), "Unknown forest field " + key, forestFields);
+  }
+  const number = (value, low, high) => typeof value === "number" && Number.isFinite(value) && value >= low && value <= high;
+  const seed = forest.seed ?? 1;
+  if (!Number.isInteger(seed) || seed < -2147483648 || seed > 2147483647) throw specError(at("forest.seed"), "forest.seed must be an integer");
+  const area = forest.area ?? [20, 20];
+  if (!Array.isArray(area) || area.length !== 2 || !area.every(side => number(side, 0.1, 10000))) {
+    throw specError(at("forest.area"), "forest.area must be [width, depth] in metres (0.1-10000)");
+  }
+  const count = forest.count ?? 10;
+  if (!Number.isInteger(count) || count < 1 || count > 100000) throw specError(at("forest.count"), "forest.count must be 1-100000");
+  const spacing = forest.spacing ?? 0;
+  if (!number(spacing, 0, 1000)) throw specError(at("forest.spacing"), "forest.spacing must be 0-1000 metres");
+  const scale = forest.scale ?? [1, 1];
+  if (!Array.isArray(scale) || scale.length !== 2 || !scale.every(value => number(value, 0.05, 20)) || scale[0] > scale[1]) {
+    throw specError(at("forest.scale"), "forest.scale must be [min, max] between 0.05 and 20");
+  }
+  if (forest.rotate !== undefined && typeof forest.rotate !== "boolean") throw specError(at("forest.rotate"), "forest.rotate must be true or false");
+  if (forest.lod !== undefined && ![0, 1, 2].includes(forest.lod)) throw specError(at("forest.lod"), "lod must be 0, 1, or 2", [0, 1, 2]);
+  if (!Array.isArray(forest.species) || !forest.species.length || forest.species.length > 50) {
+    throw specError(at("forest.species"), "forest.species must list 1-50 species");
+  }
+  const names = new Set();
+  const species = forest.species.map((entry, i) => {
+    const field = at("forest.species." + i);
+    if (!record(entry)) throw specError(field, "Each species must be an object");
+    for (const key of Object.keys(entry)) {
+      if (!speciesKeys.includes(key)) throw specError(field + "." + key, "Unknown species field " + key, speciesKeys);
+    }
+    if (entry.preset !== undefined && !Object.hasOwn(presets, entry.preset)) {
+      throw new PlantsError("UNKNOWN_PRESET", "Unknown preset " + entry.preset, { field: field + ".preset", allowed: Object.keys(presets) });
+    }
+    if (entry.project !== undefined && !record(entry.project)) throw specError(field + ".project", "project must be an object");
+    if (entry.weight !== undefined && !number(entry.weight, 0.001, 1000)) throw specError(field + ".weight", "weight must be 0.001-1000");
+    if (entry.variants !== undefined && (!Number.isInteger(entry.variants) || entry.variants < 1 || entry.variants > 100)) {
+      throw specError(field + ".variants", "variants must be 1-100");
+    }
+    const name = entry.name ?? entry.preset ?? "species-" + (i + 1);
+    if (typeof name !== "string" || !/^[a-z0-9-]{1,64}$/.test(name)) throw specError(field + ".name", "name must be 1-64 of a-z, 0-9, and -");
+    if (names.has(name)) throw specError(field + ".name", "Species names must be unique; set name");
+    names.add(name);
+    let state;
+    try {
+      state = project({ ...(entry.preset ? applyPreset({}, entry.preset) : {}), ...(entry.project ?? {}),
+        ...(forest.lod !== undefined ? { lod: forest.lod } : {}) });
+    } catch (error) {
+      if (error instanceof PlantsError) error.field = field + ".project." + (error.field ?? "");
+      throw error;
+    }
+    return { name, preset: entry.preset, state, weight: entry.weight ?? 1, variants: entry.variants ?? 1 };
+  });
+  const template = spec.assets ?? "assets/{name}.glb";
+  if (typeof template !== "string" || !/\.(glb|obj)$/i.test(template)) throw specError(at("assets"), "assets must be a .glb or .obj path template");
+  if (typeof spec.placements !== "string" || !spec.placements.toLowerCase().endsWith(".json")) {
+    throw specError(at("placements"), "placements needs a .json path");
+  }
+  if (spec.scene !== undefined && (typeof spec.scene !== "string" || !spec.scene.toLowerCase().endsWith(".glb"))) {
+    throw specError(at("scene"), "scene needs a .glb path");
+  }
+  if (spec.scene !== undefined && !template.toLowerCase().endsWith(".glb")) {
+    throw specError(at("scene"), "An instanced scene needs .glb assets");
+  }
+  const maxTriangles = spec.budget?.maxTriangles;
+  if (spec.budget !== undefined && (!record(spec.budget) || !Number.isInteger(maxTriangles) || maxTriangles < 1)) {
+    throw specError(at("budget.maxTriangles"), "budget.maxTriangles must be a positive integer");
+  }
+  const place = path => isAbsolute(path) ? path : resolve(base, path);
+  // Asset variants: each species' seed sequence, named <species>-<n>.
+  const assets = species.flatMap(entry => Array.from({ length: entry.variants }, (_, k) => {
+    const name = entry.name + "-" + (k + 1);
+    const state = k === 0 ? entry.state : project({ ...entry.state, seed: seedFor(entry.state.seed, k, "random") });
+    const path = place(templated(template) ? fill(template, { name, preset: entry.preset ?? "custom", seed: state.seed,
+      index: String(k + 1).padStart(3, "0") }) : numbered(template, k));
+    return { name, species: entry.name, preset: entry.preset, state, path,
+      format: template.toLowerCase().endsWith(".obj") ? "obj" : "glb" };
+  }));
+  // Placements: dart throwing with a minimum spacing, then species by weight, a variant, a turn, and a scale.
+  const random = generator(seed);
+  const points = [];
+  for (let attempt = 0; attempt < count * 30 && points.length < count; attempt++) {
+    const x = (random() - 0.5) * area[0], z = (random() - 0.5) * area[1];
+    if (points.every(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 >= spacing * spacing)) points.push([x, z]);
+  }
+  const total = species.reduce((sum, entry) => sum + entry.weight, 0);
+  const round = value => Math.round(value * 1e4) / 1e4;
+  const instances = points.map(([x, z], i) => {
+    let pick = random() * total;
+    const entry = species.find(item => (pick -= item.weight) < 0) ?? species[species.length - 1];
+    const variant = Math.floor(random() * entry.variants);
+    const rotation = forest.rotate === false ? 0 : random() * 2 * Math.PI;
+    const size = scale[0] + (scale[1] - scale[0]) * random();
+    return { id: "tree-" + String(i + 1).padStart(4, "0"), asset: entry.name + "-" + (variant + 1),
+      position: [round(x), 0, round(z)], rotation: round(rotation), scale: round(size) };
+  });
+  return { kind: "forest", name: spec.name ?? "forest", base, seed, area, count, spacing, assets, instances,
+    placements: place(spec.placements), scene: spec.scene && place(spec.scene), budget: maxTriangles };
 }
 
 async function save(path, content) {
@@ -130,26 +305,39 @@ async function save(path, content) {
 }
 
 // Generates one job; returns its manifest entry. Throws PlantsError on failure.
-export async function runJob(job, engine) {
+// Generates geometry for `state`, cached by LOD and ages, and picks the most detailed LOD (from the project's own)
+// that fits `budget`.
+function geometryFor(engine, base) {
   const cache = new Map();
-  async function geometry(lod, ages) {
+  const geometry = (lod, ages) => {
     const key = lod + ":" + ages.join(",");
-    if (!cache.has(key)) cache.set(key, engine.generate({ ...job.state, lod }, ages, true));
+    if (!cache.has(key)) cache.set(key, engine.generate({ ...base, lod }, ages, true));
     return cache.get(key);
-  }
-  // Pick the most detailed LOD (from the project's own) that fits the budget.
-  let lod = job.state.lod;
-  if (job.budget) {
+  };
+  async function fit(budget) {
+    let lod = base.lod;
+    if (!budget) return lod;
     for (; lod <= 2; lod++) {
-      const { meshes: [surface] } = await geometry(lod, [job.state.age]);
-      if (triangleCount(surface) <= job.budget) break;
+      const { meshes: [surface] } = await geometry(lod, [base.age]);
+      if (triangleCount(surface) <= budget) return lod;
     }
-    if (lod > 2) {
-      const { meshes: [surface] } = await geometry(2, [job.state.age]);
-      throw new PlantsError("BUDGET_EXCEEDED", "Lowest detail has " + triangleCount(surface) +
-        " triangles, over the budget of " + job.budget + ". Reduce branches, twigs, or leaves.", { field: "budget.maxTriangles" });
-    }
+    const { meshes: [surface] } = await geometry(2, [base.age]);
+    throw new PlantsError("BUDGET_EXCEEDED", "Lowest detail has " + triangleCount(surface) +
+      " triangles, over the budget of " + budget + ". Reduce branches, twigs, or leaves.", { field: "budget.maxTriangles" });
   }
+  return { geometry, fit };
+}
+
+// Writes a file and returns its manifest record: bytes and a SHA-256 checksum.
+async function written(path, content) {
+  return { bytes: await save(path, content), sha256: sha256(content) };
+}
+
+// Generates one job; returns its manifest entry. Throws PlantsError on failure.
+export async function runJob(job, engine) {
+  if (job.kind === "forest") return runForest(job, engine);
+  const { geometry, fit } = geometryFor(engine, job.state);
+  const lod = await fit(job.budget);
   const outputs = [];
   let backend;
   for (const output of job.outputs) {
@@ -158,6 +346,19 @@ export async function runJob(job, engine) {
     const ages = exportAges(state.age, output.animation);
     const result = await geometry(level, ages);
     backend = result.backend;
+    if (output.billboard) {
+      let atlas;
+      try {
+        atlas = billboardAtlas(state, result.meshes[0], output.billboard);
+      } catch (error) {
+        if (error instanceof PlantsError) error.field = "outputs." + error.field;
+        throw error;
+      }
+      outputs.push({ path: output.path, format: "glb", billboard: { planes: atlas.cells.length, size: atlas.height,
+        extent: Math.round(atlas.extent * 1e4) / 1e4 }, lod: level, triangles: atlas.cells.length * 2,
+        ...await written(output.path, billboardGlb(state, atlas, { deflate: deflateSync })) });
+      continue;
+    }
     const triangles = triangleCount(result.meshes[0]);
     if (job.budget && triangles > job.budget) {
       throw new PlantsError("BUDGET_EXCEEDED", output.path + " has " + triangles + " triangles at LOD " + level +
@@ -166,23 +367,81 @@ export async function runJob(job, engine) {
     const byAge = new Map(ages.map((age, index) => [age, result.meshes[index]]));
     const materials = output.format === "obj" ? basename(output.path).replace(/\.[^.]*$/, "") + ".mtl" : null;
     const content = output.format === "obj" ? obj(state, result.meshes[0], { materials })
-      : glb(state, { animation: output.animation, meshAtAge: age => byAge.get(age) });
+      : glb(state, { animation: output.animation, windData: output.windData, meshAtAge: age => byAge.get(age) });
     outputs.push({ path: output.path, format: output.format, animation: output.animation, lod: level,
-      triangles, bytes: await save(output.path, content) });
+      ...(output.windData !== "attributes" ? { windData: output.windData } : {}), triangles, ...await written(output.path, content) });
     if (materials) {
       const path = join(dirname(output.path), materials);
-      outputs.push({ path, format: "mtl", bytes: await save(path, mtl(state)) });
+      outputs.push({ path, format: "mtl", ...await written(path, mtl(state)) });
     }
   }
   const main = await geometry(lod, [job.state.age]);
   backend ??= main.backend;
-  const entry = { name: job.name, ok: true, backend, lod, project: { ...job.state, lod },
-    stats: plantStats(main.trees[0], main.meshes[0]), outputs };
+  const entry = { name: job.name, ok: true, backend, lod, ...(job.preset ? { preset: job.preset } : {}),
+    project: { ...job.state, lod }, stats: plantStats(main.trees[0], main.meshes[0]), outputs };
   if (job.preview) {
     const { path, views, size, background } = job.preview;
     const image = renderPreview({ ...job.state, lod }, main.meshes[0], { views, size, background, deflate: deflateSync });
     entry.preview = { path, format: "png", width: image.width, height: image.height, views: image.views,
-      bytes: await save(path, image.png) };
+      ...await written(path, image.png) };
   }
   return entry;
+}
+
+// Forest job: writes each asset variant once, the placements JSON, and the optional instanced scene GLB.
+async function runForest(job, engine) {
+  const records = [];
+  const built = [];
+  let backend;
+  for (const asset of job.assets) {
+    const { geometry, fit } = geometryFor(engine, asset.state);
+    let lod;
+    try {
+      lod = await fit(job.budget);
+    } catch (error) {
+      if (error instanceof PlantsError) error.message = asset.name + ": " + error.message;
+      throw error;
+    }
+    const state = { ...asset.state, lod };
+    const result = await geometry(lod, [state.age]);
+    backend = result.backend;
+    const [tree, surface] = [result.trees[0], result.meshes[0]];
+    const materials = asset.format === "obj" ? basename(asset.path).replace(/\.[^.]*$/, "") + ".mtl" : null;
+    const content = asset.format === "obj" ? obj(state, surface, { materials }) : glb(state);
+    const file = await written(asset.path, content);
+    if (materials) await written(join(dirname(asset.path), materials), mtl(state));
+    const stats = plantStats(tree, surface);
+    const species = asset.preset ? presets[asset.preset] : null;
+    records.push({ name: asset.name, species: asset.species, path: asset.path, format: asset.format,
+      ...(asset.preset ? { preset: asset.preset, presetVersion: species.version, scientificName: species.scientificName } : {}),
+      seed: state.seed, lod, project: state, stats, ...file });
+    built.push({ name: asset.name, state, geometry: surface });
+  }
+  const index = new Map(records.map((record, i) => [record.name, i]));
+  const folder = dirname(job.placements);
+  const portable = path => relative(folder, path).split(sep).join("/");
+  const heights = new Map(records.map(record => [record.name, record.stats.bounds.max[1]]));
+  const instances = job.instances.map(instance => ({ ...instance,
+    height: Math.round(heights.get(instance.asset) * instance.scale * 1e4) / 1e4 }));
+  const placements = {
+    tool: "plants-3d", version: cliVersion, name: job.name, units: "metres, Y-up", seed: job.seed,
+    area: job.area, spacing: job.spacing, requested: job.count, placed: instances.length,
+    assets: records.map(({ path, ...record }) => ({ ...record, path: portable(path) })),
+    instances
+  };
+  const outputs = [{ path: job.placements, format: "json", ...await written(job.placements, JSON.stringify(placements, null, 2) + "\n") }];
+  if (job.scene) {
+    const scene = glbScene(built.map(asset => ({ ...asset, extras: { asset: asset.name } })), instances.map(instance => ({
+      name: instance.id, asset: index.get(instance.asset), position: instance.position, rotation: instance.rotation,
+      scale: instance.scale, extras: { asset: instance.asset } })), { name: job.name });
+    outputs.push({ path: job.scene, format: "glb", ...await written(job.scene, scene) });
+  }
+  outputs.push(...records.map(record => ({ path: record.path, format: record.format, asset: record.name,
+    triangles: record.stats.triangles, bytes: record.bytes, sha256: record.sha256 })));
+  const warnings = instances.length < job.count
+    ? ["Placed " + instances.length + " of " + job.count + " trees; reduce forest.spacing or enlarge forest.area."] : [];
+  return { name: job.name, ok: true, kind: "forest", backend, seed: job.seed, placed: instances.length,
+    requested: job.count, assets: records.length,
+    triangles: instances.reduce((sum, instance) => sum + records[index.get(instance.asset)].stats.triangles, 0),
+    outputs, ...(warnings.length ? { warnings } : {}) };
 }
