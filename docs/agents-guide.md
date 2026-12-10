@@ -130,10 +130,14 @@ show `ok: false` for that job, and the exit code is 3.
   is one flower's (or a whole head's) diameter in metres; `florets` is flowers per
   spike/raceme/umbel or disc florets per head; `floretSpacing` spaces them along a
   spike or raceme; `flowerAngle` 90 faces up, 0 outward, −45 nods (pass as
-  `--flower-angle=-45`). Colour with `flowerColor` and `centerColor`. Flowers need
+  `--flower-angle=-45`). `flowerShape` gives a 3D corolla: `cup` (tulip), `bell`
+  (foxglove), `trumpet` (lily), `tube` (fuchsia), `corona` (daffodil) or `flat`
+  (default); `petals` is then the lobe count, `flowerDepth` stretches it and
+  `flowerFlare` (0–1) turns the rim out. Colour with `flowerColor` and `centerColor`. Flowers need
   `age` ≥ 0.5 and are hidden in autumn and winter. Many flowers on a big tree add up
   quickly, so keep `florets` low there or set a `budget`. See the `common-sunflower`,
-  `oxeye-daisy`, `common-foxglove`, `giant-allium`, and `english-lavender` presets.
+  `oxeye-daisy`, `common-foxglove`, `giant-allium`, `english-lavender`, `garden-tulip`,
+  `regal-lily`, and `wild-daffodil` presets.
 - **Leaves**: `"leafShape"` swaps the leaf card for a shaped blade (`ovate`,
   `lanceolate`, `cordate`, `lobed`, `linear`, `needle`, …) or give `"leafProfile"`
   half-widths base to tip (`--leaf-profile 0.2,0.9,1,0.6,0`). Add `petiole` (stalk,

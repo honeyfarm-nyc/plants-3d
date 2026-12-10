@@ -39,6 +39,7 @@ const help = `Plants 3D CLI
 
   --form woody|stem|rosette|grass|fern|succulent|bulb|climber --stem-diameter N --leaf-width N --leaf-angle N
   --inflorescence none|single|spike|raceme|umbel|head --flower-size N --petals N --florets N
+  --flower-shape flat|cup|bell|trumpet|tube|corona --flower-depth N --flower-flare N
   --floret-spacing N --flower-angle N --stalk-length N --flower-color '#RRGGBB' --center-color '#RRGGBB'
   --leaf-shape card|elliptic|ovate|obovate|lanceolate|linear|needle|round|cordate|lobed --leaf-profile W,W,...|none
   --petiole N --leaf-droop N --leaf-fold N --serration N --phyllotaxis spiral|alternate|opposite|whorled
@@ -95,6 +96,7 @@ export function parse(argv) {
       "leaf-profile": { type: "string" },
       phyllotaxis: { type: "string" },
       fruit: { type: "string" },
+      "flower-shape": { type: "string" },
       views: { type: "string" },
       size: { type: "string" },
       background: { type: "string" },
@@ -156,6 +158,7 @@ export async function buildProject(values) {
   if (values["leaf-shape"] !== undefined) data.leafShape = values["leaf-shape"];
   if (values.phyllotaxis !== undefined) data.phyllotaxis = values.phyllotaxis;
   if (values.fruit !== undefined) data.fruit = values.fruit;
+  if (values["flower-shape"] !== undefined) data.flowerShape = values["flower-shape"];
   if (values["leaf-profile"] !== undefined) {
     const text = values["leaf-profile"].trim();
     data.leafProfile = text === "" || text === "none" ? [] : text.split(",").map(value => value.trim() === "" ? NaN : Number(value));

@@ -24,7 +24,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/errors.js` | Structured error codes and exit codes shared by the CLI and agent tools |
 | `src/describe.js` | Agent-facing parameter catalogue (`describe`) and project JSON Schema (`schema`) |
 | `src/render.js` | Software renderer for PNG previews (`render` command) and billboard atlases; matches the Studio camera and shading |
-| `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets, fruit) and their materials, shared by every exporter and renderer |
+| `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets, fruit, corolla) and their materials, shared by every exporter and renderer |
 | `src/stats.js` | Triangle counts, bounds, and other result statistics |
 | `src/index.js`, `packages/plants-3d/`, `docs/library.md` | Public API and manifest of the `@honeyfarm-nyc/plants-3d` npm package; `npm run pack:library` assembles it in `dist/library`. Changing an export or the project format follows the compatibility policy in `docs/library.md`; document new exports there |
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |
