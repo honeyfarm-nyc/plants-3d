@@ -1,6 +1,7 @@
 import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
 import { faceGroups, materialColors } from "./core/surfaces.js";
 import { texturePixels } from "./core/textures.js";
+import { applyNodePreset, captureNodePreset, nodePresets } from "./core/node-presets.js";
 import { imageSlots, isEmbedded } from "./core/images.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 import { usda } from "./core/usd.js";
@@ -448,7 +449,77 @@ function showStage(index) {
     label.append(select);
     controls.unshift(label);
   }
+  controls.push(nodePresetControls(node.name.toLowerCase()));
   element("parameters").replaceChildren(...controls);
+}
+
+// User node presets live in the browser's storage (kept across restarts in the desktop app), keyed by name.
+const userPresetKey = "plants3d.nodePresets";
+function userNodePresets() {
+  try {
+    return JSON.parse(localStorage.getItem(userPresetKey) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+function saveUserNodePresets(presets) {
+  try {
+    localStorage.setItem(userPresetKey, JSON.stringify(presets));
+  } catch (error) {
+    status("Could not save the preset: " + error.message);
+  }
+}
+
+// Node presets panel: apply a built-in or saved preset that includes this node, or save this node's settings.
+function nodePresetControls(nodeId) {
+  const box = document.createElement("div");
+  box.className = "node-presets";
+  const title = document.createElement("span");
+  title.className = "field";
+  title.textContent = "Node preset";
+  const select = document.createElement("select");
+  select.id = "node-preset";
+  const saved = userNodePresets();
+  const options = [
+    ...Object.entries(nodePresets).filter(([, preset]) => preset.nodes.includes(nodeId)).map(([id, preset]) => new Option(preset.label, "builtin:" + id)),
+    ...Object.entries(saved).filter(([, preset]) => preset.nodes.includes(nodeId)).map(([name, preset]) => new Option((preset.label ?? name) + " (saved)", "user:" + name))
+  ];
+  select.replaceChildren(new Option(options.length ? "Choose a preset…" : "No presets for this node yet", ""), ...options);
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.id = "node-preset-apply";
+  apply.textContent = "Apply";
+  apply.onclick = () => {
+    const [kind, id] = select.value.split(/:(.*)/s);
+    if (!kind) return;
+    try {
+      setProject(applyNodePreset(state, kind === "builtin" ? id : saved[id]));
+      showStage(stage);
+      status("Applied " + (kind === "builtin" ? nodePresets[id].label : id));
+    } catch (error) {
+      status(error.message);
+    }
+  };
+  const name = document.createElement("input");
+  name.id = "node-preset-name";
+  name.placeholder = "new-preset-name";
+  const save = document.createElement("button");
+  save.type = "button";
+  save.id = "node-preset-save";
+  save.textContent = "Save node";
+  save.onclick = () => {
+    try {
+      const preset = captureNodePreset(state, [nodeId], { name: name.value.trim() });
+      if (!preset.name) throw new Error("Name the preset first (lowercase letters, digits, hyphens)");
+      saveUserNodePresets({ ...userNodePresets(), [preset.name]: preset });
+      showStage(stage);
+      status("Saved node preset " + preset.name);
+    } catch (error) {
+      status(error.message);
+    }
+  };
+  box.append(title, select, apply, name, save);
+  return box;
 }
 
 function playing() {

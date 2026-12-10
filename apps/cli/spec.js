@@ -1,4 +1,5 @@
 // One-call asset generation from JSON specs, with batches, variants, triangle budgets, and previews.
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -9,6 +10,7 @@ import { billboardGlb, drawCalls, exportAges, glb, glbScene, instancingModes, wi
 import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
+import { applyNodePreset, nodePresets, validNodePreset } from "../../src/node-presets.js";
 import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { plantStats, triangleCount } from "../../src/stats.js";
 import { mtl, obj } from "../../src/tree.js";
@@ -16,7 +18,7 @@ import { usda } from "../../src/usd.js";
 
 const specError = (field, message, allowed) => new PlantsError("INVALID_SPEC", message, { field, allowed });
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
-const specKeys = ["name", "preset", "project", "outputs", "budget", "preview", "variants", "batch"];
+const specKeys = ["name", "preset", "nodePresets", "project", "outputs", "budget", "preview", "variants", "batch"];
 const forestKeys = ["name", "forest", "assets", "placements", "scene", "instancing", "quantize", "budget"];
 const forestFields = ["seed", "area", "count", "spacing", "scale", "rotate", "species", "lod"];
 const speciesKeys = ["name", "preset", "project", "weight", "variants"];
@@ -128,6 +130,29 @@ function expand(spec, base, prefix) {
       variants.count < 1 || variants.count > 1000 || !["sequential", "random", undefined].includes(variants.seed))) {
     throw specError(at("variants"), "variants needs count 1-1000 and seed sequential or random");
   }
+  // Node presets: built-in IDs, preset objects, or .json preset files relative to the spec.
+  if (spec.nodePresets !== undefined && (!Array.isArray(spec.nodePresets) || spec.nodePresets.length > 20)) {
+    throw specError(at("nodePresets"), "nodePresets must be a list of up to 20 node presets");
+  }
+  const nodePresetList = (spec.nodePresets ?? []).map((reference, i) => {
+    const field = at("nodePresets." + i);
+    if (typeof reference === "string" && /\.json$/i.test(reference) && !Object.hasOwn(nodePresets, reference)) {
+      let data;
+      try {
+        data = JSON.parse(readFileSync(resolve(base, reference), "utf8"));
+      } catch (error) {
+        throw new PlantsError("READ_FAILED", "Could not read node preset " + reference + ": " + error.message, { field });
+      }
+      return validNodePreset(data, field);
+    }
+    if (typeof reference === "string") {
+      if (!Object.hasOwn(nodePresets, reference)) {
+        throw new PlantsError("UNKNOWN_PRESET", "Unknown node preset " + reference, { field, allowed: Object.keys(nodePresets) });
+      }
+      return nodePresets[reference];
+    }
+    return validNodePreset(reference, field);
+  });
   // A named batch crosses presets with explicit seeds; variants derive seeds from the project's own.
   const batch = spec.batch;
   if (batch !== undefined) {
@@ -150,7 +175,9 @@ function expand(spec, base, prefix) {
   }
   const choices = batch?.presets ?? [spec.preset];
   const states = choices.map(preset => {
-    const settings = { ...(preset ? applyPreset({}, preset) : {}), ...(spec.project ?? {}) };
+    let base = preset ? applyPreset({}, preset) : {};
+    for (const preset of nodePresetList) base = applyNodePreset(project(base), preset);
+    const settings = { ...base, ...(spec.project ?? {}) };
     try {
       const state = project(settings);
       // Image paths in a spec are relative to the spec file.
