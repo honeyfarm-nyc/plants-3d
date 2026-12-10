@@ -33,7 +33,8 @@ picks the format.
 
 - **GLB**: File › Import › glTF 2.0. Blender converts Y-up to its Z-up, keeps meters, and imports the textures,
   vertex colours, morph targets (growth or wind sway, under Shape Keys) and the custom wind attributes (as mesh
-  attributes `_WIND_WEIGHT` and so on).
+  attributes `_WIND_WEIGHT` and so on; the per-part values are in x, see [wind.md](wind.md)). CI imports every
+  default export with Blender 4.2 and 4.5 (`npm run verify:blender` locally, with the `bpy` module installed).
 - **USD**: File › Import › Universal Scene Description. Blender reads `upAxis` and `metersPerUnit` and builds
   Principled BSDF materials from the UsdPreviewSurface colours.
 

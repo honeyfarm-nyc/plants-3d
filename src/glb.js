@@ -102,12 +102,12 @@ function partLevels(parts) {
 // Engine-facing description of the wind vertex data, stored in the mesh's extras (see docs/wind.md).
 export function windMetadata(state, maxLevel, windData) {
   return {
-    version: 1, units: "metres, Y-up", height: state.height, maxLevel,
+    version: 2, units: "metres, Y-up", height: state.height, maxLevel,
     attributes: {
       _BRANCH_PIVOT: "VEC3: where the vertex's part attaches (segment base, leaf base, flower or fruit centre); rotate around it",
-      _WIND_WEIGHT: "SCALAR 0-1: bend amount, (height above ground / plant height)^2",
-      _BRANCH_LEVEL: "SCALAR: hierarchy level (0 trunk, 1 branch, 2+ twigs; leaves, flowers, fruit one below their shoot)",
-      _WIND_PHASE: "SCALAR 0-1: per-part phase offset, stable across exports"
+      _WIND_WEIGHT: "VEC3, value in x (y, z are 0): bend amount 0-1, (height above ground / plant height)^2",
+      _BRANCH_LEVEL: "VEC3, value in x (y, z are 0): hierarchy level (0 trunk, 1 branch, 2+ twigs; leaves, flowers, fruit one below their shoot)",
+      _WIND_PHASE: "VEC3, value in x (y, z are 0): per-part phase offset 0-1, stable across exports"
     },
     ...(windData === "uv" ? { uv: { TEXCOORD_1: "[weight, phase]", TEXCOORD_2: "[pivot.x, pivot.y]", TEXCOORD_3: "[pivot.z, level]" } } : {})
   };
@@ -188,9 +188,13 @@ function plantMesh(out, materials, textures, state, geometry, { windData = "attr
     }
   }
   attributes._BRANCH_PIVOT = out.accessor(pivots, 3, 5126, { target: 34962 });
-  attributes._WIND_WEIGHT = out.accessor(weights, 1, 5126, { target: 34962 });
-  attributes._BRANCH_LEVEL = out.accessor(levels, 1, 5126, { target: 34962 });
-  attributes._WIND_PHASE = out.accessor(phases, 1, 5126, { target: 34962 });
+  // The scalars are stored as VEC3 (value in x): Blender 4.2-5.1's glTF importer fails at random on custom attributes
+  // of different widths (it fills them in hash-set order), and VEC3 matches _BRANCH_PIVOT. A shader that declares
+  // them as float still reads x. Wind metadata version 2 records this.
+  const padded = values => values.flatMap(value => [value, 0, 0]);
+  attributes._WIND_WEIGHT = out.accessor(padded(weights), 3, 5126, { target: 34962 });
+  attributes._BRANCH_LEVEL = out.accessor(padded(levels), 3, 5126, { target: 34962 });
+  attributes._WIND_PHASE = out.accessor(padded(phases), 3, 5126, { target: 34962 });
   if (windData === "uv") {
     attributes.TEXCOORD_1 = out.accessor(weights.flatMap((weight, i) => [weight, phases[i]]), 2, 5126, { target: 34962 });
     attributes.TEXCOORD_2 = out.accessor(levels.flatMap((_, i) => [pivots[i * 3], pivots[i * 3 + 1]]), 2, 5126, { target: 34962 });

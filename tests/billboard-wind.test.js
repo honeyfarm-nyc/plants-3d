@@ -67,7 +67,16 @@ test("GLBs carry engine-ready wind pivots, weights, levels, and phases, optional
   const { gltf, read } = parse(Buffer.from(glb(state)));
   const attributes = gltf.meshes[0].primitives[0].attributes;
   for (const name of ["_BRANCH_PIVOT", "_WIND_WEIGHT", "_BRANCH_LEVEL", "_WIND_PHASE"]) assert.ok(name in attributes, name);
-  const levels = read(attributes._BRANCH_LEVEL), phases = read(attributes._WIND_PHASE), pivots = read(attributes._BRANCH_PIVOT);
+  // Every custom attribute is VEC3 (Blender 4.2-5.1 fail on mixed widths); the per-part scalars live in x.
+  for (const name of ["_BRANCH_PIVOT", "_WIND_WEIGHT", "_BRANCH_LEVEL", "_WIND_PHASE"]) {
+    assert.equal(gltf.accessors[attributes[name]].type, "VEC3", name);
+  }
+  const x = (values, name) => {
+    assert.ok(values.every((value, i) => i % 3 === 0 || value === 0), name + " pads y and z with 0");
+    return Float32Array.from(values.filter((_, i) => i % 3 === 0));
+  };
+  const levels = x(read(attributes._BRANCH_LEVEL), "level"), phases = x(read(attributes._WIND_PHASE), "phase");
+  const pivots = read(attributes._BRANCH_PIVOT);
   assert.equal(levels.length, geometry.vertices.length);
   const level = id => levels[geometry.parts.find(part => part.id === id).first];
   assert.deepEqual([level("trunk"), level("branch-1"), level("branch-1/twig-1"), level("branch-1/twig-1/leaf-0")], [0, 1, 2, 3]);
@@ -77,14 +86,14 @@ test("GLBs carry engine-ready wind pivots, weights, levels, and phases, optional
   assert.equal(new Set(phases.subarray(leaf.first, leaf.first + leaf.count)).size, 1, "a part shares one phase");
   assert.notEqual(phases[leaf.first], phases[geometry.parts.find(part => part.id === "branch-2/twig-1/leaf-1").first]);
   const wind = gltf.meshes[0].extras.plants3dWind;
-  assert.equal(wind.version, 1);
+  assert.equal(wind.version, 2);
   assert.equal(wind.maxLevel, 3);
   assert.equal(gltf.meshes[0].primitives[0].attributes.TEXCOORD_1, undefined, "UV packing is opt-in");
 
   const packed = parse(Buffer.from(glb(state, { windData: "uv" })));
   const uv = packed.gltf.meshes[0].primitives[0].attributes;
   const [weightPhase, pivotXY, pivotZLevel] = [uv.TEXCOORD_1, uv.TEXCOORD_2, uv.TEXCOORD_3].map(packed.read);
-  const weights = read(attributes._WIND_WEIGHT);
+  const weights = x(read(attributes._WIND_WEIGHT), "weight");
   for (const i of [0, Math.floor(levels.length / 2), levels.length - 1]) {
     assert.deepEqual([weightPhase[i * 2], weightPhase[i * 2 + 1]], [weights[i], phases[i]]);
     assert.deepEqual([pivotXY[i * 2], pivotXY[i * 2 + 1], pivotZLevel[i * 2]], [pivots[i * 3], pivots[i * 3 + 1], pivots[i * 3 + 2]]);

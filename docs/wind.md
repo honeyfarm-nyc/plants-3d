@@ -10,9 +10,14 @@ Every GLB plant mesh has these per-vertex attributes (glTF application-specific 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
 | `_BRANCH_PIVOT` | VEC3 | Where the vertex's part attaches: a segment's base, a leaf's base, or a flower's or fruit's centre. Rotate the vertex around it. |
-| `_WIND_WEIGHT` | SCALAR 0–1 | Bend amount: (height above ground / plant height)². 0 at the root, 1 at the top. |
-| `_BRANCH_LEVEL` | SCALAR | Hierarchy level: 0 trunk, 1 branch, 2 and deeper twigs. Leaves, flowers, and fruit are one level below the shoot that carries them. |
-| `_WIND_PHASE` | SCALAR 0–1 | Per-part phase offset, stable across exports, so neighbouring branches do not sway in step. |
+| `_WIND_WEIGHT` | VEC3, value in x | Bend amount 0–1: (height above ground / plant height)². 0 at the root, 1 at the top. |
+| `_BRANCH_LEVEL` | VEC3, value in x | Hierarchy level: 0 trunk, 1 branch, 2 and deeper twigs. Leaves, flowers, and fruit are one level below the shoot that carries them. |
+| `_WIND_PHASE` | VEC3, value in x | Per-part phase offset 0–1, stable across exports, so neighbouring branches do not sway in step. |
+
+The three per-part values are single numbers stored in the x component of a VEC3 (y and z are 0). All four custom
+attributes have the same width because Blender 4.2 to 5.1 import mixed-width custom attributes in a random order and
+fail about half the time. A shader that declares them as `float` reads x, so the example below works unchanged.
+Metadata `version` 1 exports (before December 2026) stored them as SCALAR.
 
 Every vertex of one part (a segment, leaf, flower, or fruit) shares its pivot, level, and phase. The layout is also
 recorded in `meshes[n].extras.plants3dWind` (`version`, `height`, `maxLevel`, and attribute descriptions).
