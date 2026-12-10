@@ -133,6 +133,19 @@ const species = [
       weld: 0.5, leaves: 20, leafSize: 0.4, barkColor: "#8c8a84", leafColor: "#5f8f3f" }
   },
   {
+    id: "coconut-palm", category: "tree", label: "Coconut palm", scientificName: "Cocos nucifera", version: 1,
+    description: "Slender, leaning trunk under a crown of arching feather fronds, with a cluster of coconuts.",
+    settings: { form: "palm", height: 9, stemDiameter: 0.35, curvature: 0.2, branches: 20, frondType: "pinnate", frondLength: 4,
+      leaves: 40, leafSize: 0.8, leafWidth: 0.08, leafAngle: 65, gravity: 0.5, fruit: "round", fruitSize: 0.25, fruitCount: 6,
+      barkColor: "#8a7a64", leafColor: "#5d8f3a", fruitColor: "#6f7f2e" }
+  },
+  {
+    id: "mexican-fan-palm", category: "tree", label: "Mexican fan palm", scientificName: "Washingtonia robusta", version: 1,
+    description: "Tall, straight trunk topped by a compact head of round, fan-shaped leaves on long stalks.",
+    settings: { form: "palm", height: 12, stemDiameter: 0.45, branches: 24, frondType: "fan", frondLength: 2, leaves: 36,
+      leafSize: 1.1, leafWidth: 0.1, leafAngle: 55, gravity: 0.3, barkColor: "#7a6a58", leafColor: "#4f8040" }
+  },
+  {
     id: "feather-reed-grass", category: "grass", label: "Feather reed grass", scientificName: "Calamagrostis × acutiflora", version: 1,
     description: "Upright clump of narrow, arching blades with tall, wheat-coloured seed spikes.",
     settings: { form: "grass", height: 0.01, stemDiameter: 0.01, clump: 0.25, leaves: 80, leafSize: 0.6, leafWidth: 0.03, leafAngle: 70,

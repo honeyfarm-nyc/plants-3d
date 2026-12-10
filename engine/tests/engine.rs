@@ -623,3 +623,32 @@ fn bark_tiling_scales_and_offsets_only_the_bark_uvs() {
     let leaves: Vec<usize> = plain.foliage.iter().flatten().map(|&i| i - 1).collect();
     assert!(leaves.iter().all(|&i| plain.uv[i] == tiled.uv[i]), "leaf UVs are unchanged");
 }
+
+#[test]
+fn palms_grow_an_unbranched_trunk_with_a_crown_of_fronds() {
+    for frond_type in ["pinnate", "fan"] {
+        let p = project(json!({ "form": "palm", "height": 8, "stemDiameter": 0.3, "branches": 12, "frondType": frond_type,
+            "frondLength": 3, "leaves": 20, "leafSize": 0.7, "fruit": "round", "fruitCount": 5, "fruitSize": 0.2 }));
+        let tree = grow(&p);
+        let trunk = &tree.segments[0];
+        assert!((trunk.end[1] - 8.0).abs() < 1e-6 && (trunk.radius - 0.15).abs() < 1e-9, "{frond_type}: trunk height and radius");
+        let fronds: Vec<_> = tree.segments.iter().filter(|s| s.parent.as_deref() == Some("trunk")).collect();
+        assert_eq!(fronds.len(), 12, "{frond_type}: one segment per frond");
+        assert_eq!(tree.segments.len(), 13, "{frond_type}: no branches or twigs");
+        assert!(fronds.iter().all(|f| f.start[1] > 7.5), "{frond_type}: fronds leave the top of the trunk");
+        assert!(fronds.iter().any(|f| f.end[1] > f.start[1]) && fronds.iter().any(|f| f.end[1] < f.start[1]),
+            "{frond_type}: new fronds rise, old ones droop");
+        assert_eq!(tree.leaves.len(), 12 * if frond_type == "fan" { 20 } else { 40 });
+        if frond_type == "fan" {
+            // Every fan segment starts at its frond's tip.
+            for leaf in &tree.leaves {
+                let frond = fronds.iter().find(|f| f.id == leaf.parent).unwrap();
+                assert!(plants_engine::grow::hypot(plants_engine::grow::subtract(leaf.points[0], frond.end)) < 1e-9);
+            }
+        }
+        assert_eq!(tree.fruit.len(), 5, "{frond_type}: fruit at the crown");
+        assert!(tree.fruit.iter().all(|f| f.center[1] < 8.0 && f.center[1] > 7.0 && f.center[0].hypot(f.center[2]) > 0.1));
+        let m = mesh(&p, &tree);
+        assert!(m.vertices.iter().flatten().all(|v| v.is_finite()));
+    }
+}

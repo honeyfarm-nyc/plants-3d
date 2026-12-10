@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, leafSources, fields, forms, flowerShapes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { categories, connections, defaultGraph, leafSources, fields, forms, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { imageSlots } from "./images.js";
@@ -9,7 +9,7 @@ import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.4.0";
 
-const units = { barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { frondLength: "m", barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -44,6 +44,7 @@ const descriptions = {
   fruitSize: "Fruit diameter in metres (e.g. 0.07 apple, 0.015 cherry, 0.06 pine cone).",
   fruitCount: "Fruits per cluster.",
   fruitColor: "Fruit colour, #RRGGBB.",
+  frondLength: "Palms only: frond length in metres at maturity (young palms have shorter fronds).",
   weld: "Welded branch junctions: 0 keeps overlapping tubes (classic); above 0 each child branch starts on its parent's surface with a collar this wide (fraction of its radius), blended normals, continuous bark UVs, and no hidden end cap.",
   attractors: "Space-colonization crowns: attraction points scattered in the crown envelope (more gives denser, finer crowns; scaled by age).",
   crownBase: "Space-colonization crowns: where the crown starts, as a fraction of height (the trunk is bare below it).",
@@ -86,7 +87,7 @@ export function catalogue() {
       default: spec.value, description: descriptions[key] };
   }
   parameters.form = { flag: "--form", type: "enum", values: Object.keys(forms), default: "woody",
-    description: "Growth form. woody: trunk, branches, and twigs (trees, shrubs). stem: soft herbaceous stem with leaves at nodes along the stem and side shoots (branches become side shoots). rosette: leaves radiating from a short basal crown (height = crown height). grass: a clump of strap blades (leaves = blade count, leafSize = blade length, clump = tuft width). fern: arching fronds (branches = fronds, height = frond length, leaves = leaflet pairs per frond, leafSize = longest leaflet). succulent: a rosette of thick leaves stacked along the crown (tall crowns make columns; set leafThickness). bulb: a bulb below ground (stemDiameter = bulb diameter) with strap leaves from its neck. climber: runners (branches) that twine up a pole of supportDiameter, or climb the wall when wall is set, to height metres. rosette, succulent, bulb, and grass flower on stalks; climbers and stems at their shoot tips; ferns never flower. Non-woody forms are usually sized in centimetres: give metres, e.g. --height 0.3." };
+    description: "Growth form. woody: trunk, branches, and twigs (trees, shrubs). stem: soft herbaceous stem with leaves at nodes along the stem and side shoots (branches become side shoots). rosette: leaves radiating from a short basal crown (height = crown height). grass: a clump of strap blades (leaves = blade count, leafSize = blade length, clump = tuft width). fern: arching fronds (branches = fronds, height = frond length, leaves = leaflet pairs per frond, leafSize = longest leaflet). succulent: a rosette of thick leaves stacked along the crown (tall crowns make columns; set leafThickness). bulb: a bulb below ground (stemDiameter = bulb diameter) with strap leaves from its neck. climber: runners (branches) that twine up a pole of supportDiameter, or climb the wall when wall is set, to height metres. palm: an unbranched trunk of height metres and stemDiameter thick, crowned by branches fronds of frondLength (frondType pinnate or fan; leaves = leaflet pairs or fan segments, leafSize = longest leaflet); flowers and fruit (coconuts, dates) grow at the crown; palms stay in metres. rosette, succulent, bulb, and grass flower on stalks; climbers and stems at their shoot tips; ferns never flower. Non-woody forms are usually sized in centimetres: give metres, e.g. --height 0.3." };
   parameters.inflorescence = { flag: "--inflorescence", type: "enum", values: Object.keys(inflorescences), default: "none",
     description: "Flower arrangement at the shoot tips (woody: terminal shoots; stem: every shoot; rosette: one stalk of stalkLength). single: one flower; spike: flowers seated along an axis; raceme: flowers on short stalks along an axis; umbel: rays from one point (e.g. allium, yarrow); head: composite head of ray petals around disc florets (sunflower, daisy). Flowers open from age 0.5 and are hidden in autumn and winter." };
   parameters.crown = { flag: "--crown", type: "enum", values: Object.keys(crowns), default: "procedural",
@@ -99,6 +100,8 @@ export function catalogue() {
     description: "Custom leaf outline: blade half-widths from base to tip, evenly spaced (CLI: comma-separated, or none). Overrides leafShape." };
   parameters.phyllotaxis = { flag: "--phyllotaxis", type: "enum", values: Object.keys(phyllotaxes), default: "spiral",
     description: "Leaf arrangement along stems and shoots: spiral (golden angle), alternate, opposite (decussate pairs), or whorled (threes). Rosettes always spiral." };
+  parameters.frondType = { flag: "--frond-type", type: "enum", values: Object.keys(frondTypes), default: "pinnate",
+    description: "Palms only: pinnate (feather) fronds carry leaves leaflet pairs along their length (coconut, date); fan fronds are a bare stalk ending in a fan of leaves strap segments (Washingtonia, Chamaerops)." };
   parameters.flowerShape = { flag: "--flower-shape", type: "enum", values: Object.keys(flowerShapes), default: "flat",
     description: "Flower shape for single, spike, raceme and umbel flowers (composite heads ignore it). flat: open petals; cup: tulip; bell: foxglove, bluebell; trumpet: lily; tube: fuchsia, honeysuckle; corona: flat petals around a short trumpet (daffodil). Shaped corollas have petals lobes (minimum 3), stamens and a pistil in centerColor, and use flowerDepth and flowerFlare." };
   parameters.fruit = { flag: "--fruit", type: "enum", values: Object.keys(fruitKinds), default: "none",
@@ -154,6 +157,7 @@ export function catalogue() {
     phyllotaxes,
     fruitKinds,
     flowerShapes,
+    frondTypes,
     segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]; space-colonization crowns number every split (twig-M up to 999, up to 12 levels).",
     export: { formats: ["glb", "obj", "usda"], animations: ["none", "growth", "wind"], note: "Animations, wind data, billboards and textures require GLB; USDA (OpenUSD text) carries geometry, normals, UVs and UsdPreviewSurface colours.",
       windData: { flag: "--wind-data", values: ["attributes", "uv"], default: "attributes",
@@ -239,6 +243,7 @@ export function schema() {
   properties.leafProfile = { type: "array", items: { type: "number", minimum: 0, maximum: 1 }, maxItems: 16, default: [],
     description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };
   properties.phyllotaxis = { enum: Object.keys(phyllotaxes), default: "spiral", description: "Leaf arrangement along shoots." };
+  properties.frondType = { enum: Object.keys(frondTypes), default: "pinnate", description: "Palm frond type." };
   properties.flowerShape = { enum: Object.keys(flowerShapes), default: "flat", description: "Flower shape: flat petals or a lofted corolla." };
   properties.fruit = { enum: Object.keys(fruitKinds), default: "none", description: "Fruit kind." };
   properties.season = { enum: [...seasonNames, null], default: null, description: "Selected season; omit for plain foliage." };

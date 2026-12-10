@@ -85,6 +85,14 @@ fn flat_flower() -> String {
     "flat".into()
 }
 
+fn pinnate() -> String {
+    "pinnate".into()
+}
+
+fn frond_length() -> f64 {
+    3.0
+}
+
 fn one_f64() -> f64 {
     1.0
 }
@@ -229,6 +237,12 @@ pub struct Project {
     /// with a collar this wide (fraction of their radius), blended normals, and continuous bark UVs.
     #[serde(default)]
     pub weld: f64,
+    /// Palms: "pinnate" (feather) fronds with leaflet pairs, or "fan" (palmate) fronds with a fan of segments at the
+    /// end of a bare stalk; frond length in metres.
+    #[serde(default = "pinnate")]
+    pub frond_type: String,
+    #[serde(default = "frond_length")]
+    pub frond_length: f64,
     /// Woody crown generator: "procedural" (the classic branches and twigs) or "colonization" (space colonization).
     #[serde(default = "procedural")]
     pub crown: String,
