@@ -56,7 +56,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js tests/library.test.js tests/usd.test.js tests/crown.test.js tests/light.test.js tests/roots.test.js tests/palms.test.js tests/cacti.test.js tests/images.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js tests/library.test.js tests/usd.test.js tests/crown.test.js tests/light.test.js tests/roots.test.js tests/palms.test.js tests/cacti.test.js tests/colliders.test.js tests/images.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

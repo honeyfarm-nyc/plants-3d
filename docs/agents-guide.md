@@ -166,6 +166,10 @@ show `ok: false` for that job, and the exit code is 3.
   `ribs`, `ribDepth`, `spineLength` and `spineColor`. `branches` is arms, offsets or
   pads; `stemDiameter` the stem or pad width. Presets: `saguaro`,
   `golden-barrel-cactus`, `prickly-pear` (category `cactus`).
+- **Colliders**: `colliders` (0–64, default 0) adds capsules for the thickest
+  wood (at least `colliderMin` × trunk radius), largest first, named after their
+  segment (`branch-3#2` for the second span of a curved branch). GLB: static
+  `KHR_physics_rigid_bodies` nodes; USD: `UsdPhysics` capsules.
 - **Roots** (woody only): `rootFlare` (0–1) flares the trunk base, `roots` (0–16)
   adds surface roots `root-1` … `root-N` sized by `rootSize` (× trunk radius) and
   `rootSpread` (× default length), and `buttress` (0–1) makes them tall planks.

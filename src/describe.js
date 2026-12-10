@@ -9,7 +9,7 @@ import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.4.0";
 
-const units = { ribDepth: "fraction of stem radius", spineLength: "m", frondLength: "m", rootFlare: "fraction 0-1", rootSize: "fraction of trunk radius", rootSpread: "multiple of default length", buttress: "fraction 0-1", barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { colliderMin: "fraction of trunk radius", ribDepth: "fraction of stem radius", spineLength: "m", frondLength: "m", rootFlare: "fraction 0-1", rootSize: "fraction of trunk radius", rootSpread: "multiple of default length", buttress: "fraction 0-1", barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -54,6 +54,8 @@ const descriptions = {
   rootSize: "Root base radius as a fraction of the trunk radius.",
   rootSpread: "Root length as a multiple of the default (about 9 trunk radii at maturity).",
   buttress: "Buttress roots (0-1): roots start higher on the trunk and are tall, narrow planks near it, as on figs and kapok trees.",
+  colliders: "Collision capsules for game engines (0 none, up to 64): the thickest wood spans, largest first. GLB adds them as static KHR_physics_rigid_bodies nodes with KHR_implicit_shapes capsules (plus mesh extras plants3dColliders); USD as UsdPhysics Capsule prims under /<name>/Colliders. Studio outlines them.",
+  colliderMin: "Thinnest wood that gets a collider, as a fraction of the trunk's base radius.",
   weld: "Welded branch junctions: 0 keeps overlapping tubes (classic); above 0 each child branch starts on its parent's surface with a collar this wide (fraction of its radius), blended normals, continuous bark UVs, and no hidden end cap.",
   attractors: "Space-colonization crowns: attraction points scattered in the crown envelope (more gives denser, finer crowns; scaled by age).",
   crownBase: "Space-colonization crowns: where the crown starts, as a fraction of height (the trunk is bare below it).",

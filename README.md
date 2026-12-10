@@ -125,6 +125,14 @@ plant from sapling to maturity and interpolates those samples over five seconds.
   Canvas 2D painter when neither is available. The status bar names the renderer.
   Add `?renderer=webgl2` or `?renderer=canvas` to the Studio URL to force a path.
 
+### Colliders for game engines
+
+Set **Colliders** on the Output node (`colliders`, up to 64) to add collision capsules for the thickest wood; **Collider
+min thickness** (`colliderMin`) sets the thinnest branch that gets one, as a fraction of the trunk. Studio outlines
+them in blue. GLB exports add them as static `KHR_physics_rigid_bodies` capsule nodes named after their segments (and
+list them in the plant node's `plants3dColliders` extras); USD exports add `UsdPhysics` capsules. For example,
+`node apps/cli/main.js export --preset english-oak --colliders 24 --output oak.glb`.
+
 ### Roots
 
 Trees no longer stop abruptly at the ground. On the **Roots** node (woody plants), **Trunk flare** (`rootFlare`)

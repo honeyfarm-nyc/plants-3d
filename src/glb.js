@@ -332,7 +332,40 @@ export function glb(input, { animation = "none", meshAtAge, windData = "attribut
     });
     animate("Wind", [0, 1, 2, 3, 4], [displacement], [0, 1, 0, -1, 0]);
   }
+  addColliders(data, geometry.colliders);
   return out.finish(data);
+}
+
+// Unit quaternion [x, y, z, w] turning +Y onto the unit vector `to`.
+function rotationFromY([x, y, z]) {
+  if (y < -0.999999) return [1, 0, 0, 0];
+  const w = 1 + y, length = Math.hypot(z, w, x);
+  return [z / length, 0, -x / length, w / length];
+}
+
+// Static collision capsules as child nodes of the plant (KHR_implicit_shapes + KHR_physics_rigid_bodies, neither
+// required), each named after its segment and also listed in the plant node's extras for engines without them.
+function addColliders(data, colliders = []) {
+  if (!colliders.length) return;
+  const shapes = [], children = [];
+  for (const { id, start, end, radius } of colliders) {
+    const axis = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
+    const height = Math.hypot(...axis);
+    shapes.push({ type: "capsule", capsule: { height, radiusTop: radius, radiusBottom: radius } });
+    children.push(data.nodes.length);
+    data.nodes.push({
+      name: "Collider " + id,
+      translation: start.map((value, i) => value + axis[i] / 2),
+      rotation: rotationFromY(axis.map(value => value / (height || 1))),
+      extensions: { KHR_physics_rigid_bodies: { collider: { geometry: { shape: shapes.length - 1 } } } },
+      extras: { segment: id.replace(/#\d+$/, "") }
+    });
+  }
+  data.nodes[0].children = children;
+  data.nodes[0].extras = { ...data.nodes[0].extras, plants3dColliders: colliders.map(({ id, start, end, radius }) =>
+    ({ id, start, end, radius })) };
+  data.extensions = { ...data.extensions, KHR_implicit_shapes: { shapes } };
+  data.extensionsUsed = [...new Set([...data.extensionsUsed ?? [], "KHR_implicit_shapes", "KHR_physics_rigid_bodies"])];
 }
 
 // A scene of instanced plants: each asset ({ name, state, geometry, extras? }) becomes one mesh stored once, and each
