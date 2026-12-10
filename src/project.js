@@ -5,7 +5,9 @@ import { deciduousSeasons, seasonNames, validateSeasons } from "./season.js";
 
 export const materials = {
   barkColor: { label: "Bark color", value: "#88674b" },
-  leafColor: { label: "Leaf color", value: "#81aa52" }
+  leafColor: { label: "Leaf color", value: "#81aa52" },
+  flowerColor: { label: "Flower color", value: "#f2c94c" },
+  centerColor: { label: "Flower center color", value: "#7a5a1e" }
 };
 
 export { applyPreset, categories, presets, speciesRecord } from "./presets.js";
@@ -26,6 +28,12 @@ export const fields = {
   leafSize: { label: "Leaf length (m)", min: 0.005, max: 2, value: 0.24, step: 0.005 },
   leafWidth: { label: "Leaf width (× length)", min: 0.05, max: 1.5, value: 0.48, step: 0.01 },
   leafAngle: { label: "Leaf angle (°)", min: 0, max: 90, value: 30, step: 5 },
+  flowerSize: { label: "Flower size (m)", min: 0.002, max: 0.6, value: 0.04, step: 0.001 },
+  petals: { label: "Petals", min: 0, max: 40, value: 5, step: 1 },
+  florets: { label: "Florets", min: 1, max: 300, value: 12, step: 1 },
+  floretSpacing: { label: "Floret spacing (m)", min: 0.001, max: 0.3, value: 0.015, step: 0.001 },
+  flowerAngle: { label: "Flower angle (°)", min: -90, max: 90, value: 60, step: 5 },
+  stalkLength: { label: "Flower stalk (m)", min: 0, max: 3, value: 0.25, step: 0.005 },
   gravity: { label: "Gravity", min: -1, max: 1, value: 0, step: 0.05 },
   phototropism: { label: "Light seeking", min: 0, max: 1, value: 0, step: 0.05 },
   lightAzimuth: { label: "Light azimuth (°)", min: 0, max: 360, value: 0, step: 5 },
@@ -43,8 +51,18 @@ export const forms = {
   rosette: "Basal rosette"
 };
 
+// Flower arrangements. Composite heads (sunflowers, daisies) are one head of ray petals around disc florets.
+export const inflorescences = {
+  none: "No flowers",
+  single: "Single flower",
+  spike: "Spike (flowers on the axis)",
+  raceme: "Raceme (flowers on stalks)",
+  umbel: "Umbel (rays from one point)",
+  head: "Composite head"
+};
+
 // Settings in metres that Studio shows in centimetres for herbaceous forms.
-export const centimetreFields = ["height", "stemDiameter", "leafSize"];
+export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSize", "floretSpacing", "stalkLength"];
 
 // Settings that only affect herbaceous forms.
 export const herbaceousFields = ["stemDiameter", "leafAngle"];
@@ -62,6 +80,7 @@ export const stages = [
   { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "season"] },
+  { name: "Flowers", fields: ["inflorescence", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "flowerColor", "centerColor"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
@@ -74,6 +93,11 @@ export function project(data = {}) {
   const form = data.form ?? "woody";
   if (!Object.hasOwn(forms, form)) throw invalid("form", "Unknown growth form " + form, Object.keys(forms));
   result.form = form;
+  const inflorescence = data.inflorescence ?? "none";
+  if (!Object.hasOwn(inflorescences, inflorescence)) {
+    throw invalid("inflorescence", "Unknown inflorescence " + inflorescence, Object.keys(inflorescences));
+  }
+  result.inflorescence = inflorescence;
   for (const [key, spec] of Object.entries(fields)) {
     const value = Object.hasOwn(data, key) ? data[key] : spec.value;
     if (key === "wall" && value === null) {

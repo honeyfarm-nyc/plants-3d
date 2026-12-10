@@ -162,8 +162,23 @@ app.whenReady().then(async () => {
       return { height, volumes, bark };
     })()`);
     assert.deepEqual(authoring, { height: "13", volumes: 2, bark: "#cdc6b3" });
+    const flowers = await window.webContents.executeJavaScript(`(() => {
+      const preset = document.querySelector("#preset");
+      preset.value = "common-sunflower";
+      preset.dispatchEvent(new Event("change"));
+      const node = [...document.querySelectorAll("#nodes button")].find(button => button.textContent.includes("Flowers"));
+      node.click();
+      const arrangement = document.querySelector("#inflorescence").value;
+      const size = document.querySelector("#parameters input[data-field=flowerSize]");
+      const shown = size.value;
+      size.value = "20";
+      size.dispatchEvent(new Event("input"));
+      return { arrangement, shown, label: size.parentElement.textContent };
+    })()`);
+    await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
+    assert.deepEqual(flowers, { arrangement: "head", shown: "30", label: "Flower size (cm)" });
     await verifyDownload(window);
-    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, and GLB download.");
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, and GLB download.");
     app.exit(0);
   } catch (error) {
     console.error(error);

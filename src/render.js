@@ -2,7 +2,8 @@
 // Uses the Studio viewport's orthographic camera and shading so previews match the editor.
 import { materialTextures, png } from "./textures.js";
 import { invalid } from "./errors.js";
-import { foliageColor, foliageTints } from "./season.js";
+import { foliageTints } from "./season.js";
+import { faceGroups, surfaceColors, surfaces } from "./surfaces.js";
 
 export const views = {
   front: { yaw: 0, pitch: 0 },
@@ -88,9 +89,10 @@ function renderView(state, geometry, view, size, background) {
   const textured = state.textures === "procedural";
   const { bark, leaf } = materialTextures();
   const palette = foliageTints(state, geometry);
-  const tints = [state.barkColor, palette ? "#ffffff" : foliageColor(state)].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
-  [geometry.wood, geometry.foliage].forEach((faces, group) => {
-    const texture = group ? leaf : bark;
+  const tints = surfaceColors(state, Boolean(palette)).map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  faceGroups(geometry).forEach((faces, group) => {
+    const surface = surfaces[group];
+    const texture = surface.texture === "bark" ? bark : surface.texture ? leaf : null;
     for (const face of faces) {
       for (let k = 1; k + 1 < face.length; k++) {
         const ids = [face[0] - 1, face[k] - 1, face[k + 1] - 1];
@@ -114,11 +116,11 @@ function renderView(state, geometry, view, size, background) {
             const index = y * full + x;
             if (z <= depth[index]) continue;
             let texel = null;
-            if (textured) {
+            if (textured && texture) {
               const u = w0 * uvs[0][0] + w1 * uvs[1][0] + w2 * uvs[2][0];
               const v = w0 * uvs[0][1] + w1 * uvs[1][1] + w2 * uvs[2][1];
               texel = sample(texture, u, v, group === 0);
-              if (group === 1 && texel[3] < 128) continue;
+              if (surface.cutout && texel[3] < 128) continue;
             }
             const nx = w0 * normals[0][0] + w1 * normals[1][0] + w2 * normals[2][0];
             const ny = w0 * normals[0][1] + w1 * normals[1][1] + w2 * normals[2][1];

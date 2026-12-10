@@ -33,7 +33,14 @@ export const parityInputs = [
     leafAngle: 20, gravity: 0.3, curvature: 0.2 },
   { form: "rosette", height: 0.02, stemDiameter: 0.02, leaves: 24, leafSize: 0.2, leafWidth: 0.3, leafAngle: 10,
     season: "autumn", lod: 1 },
-  { leafWidth: 0.2, leaves: 4 }
+  { leafWidth: 0.2, leaves: 4 },
+  { form: "stem", height: 0.6, stemDiameter: 0.005, branches: 3, twigs: 0, leaves: 3, inflorescence: "head", petals: 13,
+    florets: 40, flowerSize: 0.06, flowerAngle: 20 },
+  { form: "rosette", height: 0.02, leaves: 6, inflorescence: "raceme", florets: 7, floretSpacing: 0.02, flowerAngle: -40,
+    stalkLength: 0.3, age: 0.8 },
+  { form: "stem", height: 0.4, branches: 2, twigs: 0, inflorescence: "spike", florets: 9, lod: 1 },
+  { branches: 4, twigs: 2, inflorescence: "umbel", florets: 5, petals: 0, volumes: [{ kind: "obstacle", min: [1, 0, -2], max: [3, 9, 2] }] },
+  { branches: 3, twigs: 1, inflorescence: "single", season: "autumn" }
 ];
 
 function near(actual, expected, path = "$") {

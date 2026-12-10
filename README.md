@@ -97,8 +97,8 @@ plant from sapling to maturity and interpolates those samples over five seconds.
 ### Species library
 
 Run `node apps/cli/main.js presets` to list the library, or `presets --category shrub --json`.
-Small plants use the herbaceous growth forms below. Flowers will join as the flower
-generators land (#7, #8). Regenerate these previews with `npm run thumbnails`.
+Small plants and flowers use the herbaceous growth forms and flowers described below.
+Regenerate these previews with `npm run thumbnails`.
 
 | Preview | Preset | Species | Type |
 | --- | --- | --- | --- |
@@ -112,7 +112,12 @@ generators land (#7, #8). Regenerate these previews with `npm run thumbnails`.
 | ![Apple tree](docs/images/presets/apple-tree.png) | `apple-tree` | Apple tree (*Malus domestica*). Small orchard tree with a low, open, spreading crown. | Trees |
 | ![Windswept pine](docs/images/presets/windswept-pine.png) | `windswept-pine` | Windswept pine (*Pinus thunbergii*). Coastal pine leaning toward the light with gnarled, swept limbs. | Trees |
 | ![Boxwood](docs/images/presets/boxwood.png) | `boxwood` | Boxwood (*Buxus sempervirens*). Compact, dense evergreen shrub with tiny leaves. | Shrubs |
-| ![Rhododendron](docs/images/presets/rhododendron.png) | `rhododendron` | Rhododendron (*Rhododendron ponticum*). Rounded flowering shrub with large, leathery leaves. | Shrubs |
+| ![Rhododendron](docs/images/presets/rhododendron.png) | `rhododendron` | Rhododendron (*Rhododendron ponticum*). Rounded flowering shrub with large, leathery leaves and rounded trusses of mauve flowers. | Shrubs |
+| ![Common sunflower](docs/images/presets/common-sunflower.png) | `common-sunflower` | Common sunflower (*Helianthus annuus*). Tall single stem with broad leaves and one large, sideways-facing composite head. | Flowers |
+| ![Oxeye daisy](docs/images/presets/oxeye-daisy.png) | `oxeye-daisy` | Oxeye daisy (*Leucanthemum vulgare*). Slender branching stems topped by white-rayed daisies with yellow centres. | Flowers |
+| ![Common foxglove](docs/images/presets/common-foxglove.png) | `common-foxglove` | Common foxglove (*Digitalis purpurea*). Leafy rosette sending up a tall raceme of nodding purple bells. | Flowers |
+| ![Giant allium](docs/images/presets/giant-allium.png) | `giant-allium` | Giant allium (*Allium giganteum*). Strap-leaved bulb with a tall bare stalk and a round umbel of small violet stars. | Flowers |
+| ![English lavender](docs/images/presets/english-lavender.png) | `english-lavender` | English lavender (*Lavandula angustifolia*). Clump of upright grey-green shoots, each ending in a slim spike of purple flowers. | Flowers |
 | ![Sweet basil](docs/images/presets/sweet-basil.png) | `sweet-basil` | Sweet basil (*Ocimum basilicum*). Bushy herb on a soft green stem with paired side shoots and broad, glossy leaves. | Small plants |
 | ![Romaine lettuce](docs/images/presets/romaine-lettuce.png) | `romaine-lettuce` | Romaine lettuce (*Lactuca sativa var. longifolia*). Upright head of long, crisp leaves rising from a short crown. | Small plants |
 | ![Hosta](docs/images/presets/hosta.png) | `hosta` | Hosta (*Hosta sieboldiana*). Low, spreading clump of large, broad, blue-green leaves. | Small plants |
@@ -132,6 +137,26 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
 few centimetres to a metre tall, so Studio shows their height, stem diameter, and leaf length in centimetres.
 Projects, the CLI, and exports stay in metres, for example
 `node apps/cli/main.js export --form rosette --height 0.02 --leaves 24 --leaf-size 0.15 --output rosette.glb`.
+
+### Flowers
+
+The **Flowers** node (`--inflorescence`, `"inflorescence"` in a project) adds flowers at the shoot tips: every
+shoot of a soft stem, the terminal shoots of a woody plant, or a flowering stalk (`stalkLength`) that rises from a
+rosette.
+
+| Arrangement | What it makes | Example presets |
+| --- | --- | --- |
+| `single` | One flower per tip | — |
+| `spike` | Flowers seated along an axis | `english-lavender` |
+| `raceme` | Flowers on short stalks along an axis | `common-foxglove` |
+| `umbel` | Rays from one point, each ending in a flower | `giant-allium`, `rhododendron` |
+| `head` | Composite head: ray petals around a spiral disc of florets | `common-sunflower`, `oxeye-daisy` |
+
+`petals`, `florets` (flowers per spike, raceme, or umbel; disc florets in a head), `floretSpacing`, `flowerSize`,
+and `flowerAngle` (90 faces up, 0 outward, negative nods down) shape them, and `flowerColor` and `centerColor`
+colour them. Flowers open from maturity 0.5, rest in autumn and winter, and export as separate **Petals** and
+**Flower centres** materials (OBJ groups `Petals` and `Florets`). Each flower is its own part, so growth and wind
+animation and pruning keep working.
 
 ### Studio walkthrough
 
@@ -232,7 +257,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems and basal rosettes at centimetre scale, and a species library of trees, shrubs, and small plants | Reusable node groups, merged branch junctions, roots, flowers, fruit, grasses and ferns, and more species |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems and basal rosettes at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, merged branch junctions, roots, fruit, flower and leaf shapes, grasses and ferns, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, branch pivots, wind weights, and animated wind GLB | Impostors, detail transitions, leaf flutter, and engine integrations |
