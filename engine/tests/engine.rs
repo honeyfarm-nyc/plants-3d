@@ -815,3 +815,42 @@ fn bark_relief_keeps_tubes_closed_at_the_seam() {
         assert!((0.0..=1.0).contains(&h));
     }
 }
+
+#[test]
+fn climbers_climb_obstacle_boxes_without_entering_them() {
+    use plants_engine::grow::{centerline, overlaps_card};
+    let building = json!({ "kind": "obstacle", "min": [0.3, 0.0, -2.0], "max": [3.3, 4.0, 2.0] });
+    let pergola = json!([
+        { "kind": "obstacle", "min": [0.2, 0.0, -0.06], "max": [0.32, 2.4, 0.06] },
+        { "kind": "obstacle", "min": [0.0, 2.4, -0.1], "max": [3.12, 2.6, 0.1] },
+        { "kind": "obstacle", "min": [0.4, 2.6, -0.3], "max": [0.5, 2.7, 2.8] } ]);
+    for (volumes, top) in [(json!([building]), 4.0), (pergola, 2.4)] {
+        let p = project(json!({ "form": "climber", "height": 5, "branches": 6, "spread": 1, "leaves": 80, "volumes": volumes }));
+        let tree = grow(&p);
+        let runners: Vec<_> = tree.segments.iter().filter(|s| s.id.starts_with("branch-") && !s.id.contains('/')).collect();
+        assert_eq!(runners.len(), 6);
+        let mut climbed = 0;
+        for runner in &runners {
+            let points: Vec<Vec3> = (0..=100).map(|k| centerline(runner, k as f64 / 100.0)).collect();
+            for point in &points {
+                for v in &p.volumes {
+                    let inside = (0..3).all(|a| point[a] > v.min[a] + 1e-3 && point[a] < v.max[a] - 1e-3);
+                    assert!(!inside, "{} passes through a box at {:?} nodes {}", runner.id, point, runner.nodes.as_ref().map_or(0, |n| n.len()));
+                }
+            }
+            if points.iter().any(|q| q[1] > top) {
+                climbed += 1;
+            }
+        }
+        assert!(climbed >= 4, "most runners reach the top ({climbed})");
+        assert!(tree.leaves.len() > 50);
+        for leaf in &tree.leaves {
+            assert!(!p.volumes.iter().any(|v| overlaps_card(&leaf.points, v)), "{} is inside a box", leaf.id);
+        }
+        // Deterministic, and pruning a runner removes it.
+        assert_eq!(serde_json::to_string(&grow(&p)).unwrap(), serde_json::to_string(&tree).unwrap());
+        let mut pruned = p.clone();
+        pruned.pruned = vec!["branch-2".into()];
+        assert!(!grow(&pruned).segments.iter().any(|s| s.id == "branch-2"));
+    }
+}

@@ -252,7 +252,11 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
 - `bulb`: an onion-shaped bulb just below ground (`stemDiameter` is the bulb's diameter) with strap leaves from its
   neck and flower `stalks`.
 - `climber`: `branches` runners that twine up a pole of `supportDiameter` to `height` metres, or, when `wall` is set,
-  spread across the wall with their leaves held flat against it (like ivy). The support itself is not generated.
+  spread across the wall with their leaves held flat against it (like ivy). With obstacle boxes in the scene and no
+  `wall`, the runners crawl to the nearest box and climb it instead: up its faces (fanned out by `spread`), across
+  its top (following a beam or rail along its length), and down the far side or trailing off edges where nothing holds
+  them, with leaves laid flat on the faces. A box "building" or posts and beams make a wall or a pergola; see
+  `examples/specs/ivy-building.json` and `ivy-pergola.json`. The support itself is not generated.
 - `palm`: an unbranched trunk (`stemDiameter` thick, up to 1 m) crowned by `branches` fronds of `frondLength`
   metres. `frondType` is `pinnate` (feather fronds with `leaves` leaflet pairs, like coconut and date palms) or `fan`
   (a fan of `leaves` segments at the end of a bare stalk, like Washingtonia). Fruit hangs around the crown. Palms
@@ -447,7 +451,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, roots and buttresses, palms, cacti, bamboo, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, climbing on scene geometry, and more species |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, roots and buttresses, palms, cacti, bamboo, and a species library of trees, shrubs, flowers, and small plants | Fully merged (manifold) branch junctions, climbing imported meshes (climbers follow obstacle boxes today), and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, spatial shade boxes, stepped light competition (self-shading and neighbouring crowns, with shedding of shaded branches), and dated pruning with regrowth | Shade-avoidance stretching, root competition, and full light simulation across a whole forest |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |
