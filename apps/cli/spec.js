@@ -10,6 +10,7 @@ import { applyPreset, presets, project } from "../../src/project.js";
 import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { plantStats, triangleCount } from "../../src/stats.js";
 import { mtl, obj } from "../../src/tree.js";
+import { usda } from "../../src/usd.js";
 
 const specError = (field, message, allowed) => new PlantsError("INVALID_SPEC", message, { field, allowed });
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -89,15 +90,15 @@ function expand(spec, base, prefix) {
   const outputs = (spec.outputs ?? []).map((output, i) => {
     const field = at("outputs." + i);
     if (!record(output) || typeof output.path !== "string" || !output.path) throw specError(field + ".path", "Each output needs a path");
-    const format = output.format ?? (output.path.toLowerCase().endsWith(".glb") ? "glb" : output.path.toLowerCase().endsWith(".obj") ? "obj" : null);
-    if (!["glb", "obj"].includes(format)) throw specError(field + ".format", "Use a .glb or .obj path, or set format", ["glb", "obj"]);
+    const format = output.format ?? output.path.toLowerCase().match(/\.(glb|obj|usda)$/)?.[1] ?? null;
+    if (!["glb", "obj", "usda"].includes(format)) throw specError(field + ".format", "Use a .glb, .obj or .usda path, or set format", ["glb", "obj", "usda"]);
     const animation = output.animation ?? "none";
     if (!["none", "growth", "wind"].includes(animation)) throw specError(field + ".animation", "Invalid animation", ["none", "growth", "wind"]);
-    if (format === "obj" && animation !== "none") throw specError(field + ".animation", "Animation export requires GLB");
+    if (format !== "glb" && animation !== "none") throw specError(field + ".animation", "Animation export requires GLB");
     if (output.lod !== undefined && ![0, 1, 2].includes(output.lod)) throw specError(field + ".lod", "lod must be 0, 1, or 2", [0, 1, 2]);
     const windData = output.windData ?? "attributes";
     if (!windDataModes.includes(windData)) throw specError(field + ".windData", "Invalid wind data mode", windDataModes);
-    if (format === "obj" && output.windData !== undefined) throw specError(field + ".windData", "Wind data export requires GLB");
+    if (format !== "glb" && output.windData !== undefined) throw specError(field + ".windData", "Wind data export requires GLB");
     const billboard = output.billboard;
     if (billboard !== undefined) {
       if (billboard !== true && (!record(billboard) || Object.keys(billboard).some(key => !["planes", "size"].includes(key)))) {
@@ -367,6 +368,7 @@ export async function runJob(job, engine) {
     const byAge = new Map(ages.map((age, index) => [age, result.meshes[index]]));
     const materials = output.format === "obj" ? basename(output.path).replace(/\.[^.]*$/, "") + ".mtl" : null;
     const content = output.format === "obj" ? obj(state, result.meshes[0], { materials })
+      : output.format === "usda" ? usda(state, result.meshes[0], { name: basename(output.path).replace(/\.[^.]*$/, "") })
       : glb(state, { animation: output.animation, windData: output.windData, meshAtAge: age => byAge.get(age) });
     outputs.push({ path: output.path, format: output.format, animation: output.animation, lod: level,
       ...(output.windData !== "attributes" ? { windData: output.windData } : {}), triangles, ...await written(output.path, content) });

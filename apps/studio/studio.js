@@ -1,6 +1,7 @@
 import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages } from "./core/project.js";
 import { faceGroups, surfaceColors } from "./core/surfaces.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
+import { usda } from "./core/usd.js";
 
 import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
 import { exportAges, glb } from "./core/glb.js";
@@ -691,6 +692,8 @@ async function exportTree(format) {
     const byAge = generated && new Map(ages.map((age, i) => [age, generated.meshes[i]]));
     if (format === "obj") {
       await save("tree.obj", "text/plain", obj(snapshot, byAge?.get(snapshot.age)));
+    } else if (format === "usda") {
+      await save("tree.usda", "model/vnd.usda", usda(snapshot, byAge?.get(snapshot.age), { name: "tree" }));
     } else {
       await save("tree.glb", "model/gltf-binary", glb(snapshot, { animation, meshAtAge: age => byAge?.get(age) }));
     }
@@ -701,6 +704,7 @@ async function exportTree(format) {
 }
 element("export").onclick = () => exportTree("obj");
 element("export-glb").onclick = () => exportTree("glb");
+element("export-usd").onclick = () => exportTree("usda");
 const preset = element("preset");
 const presetCategory = element("preset-category");
 presetCategory.replaceChildren(new Option("All plant types", ""),

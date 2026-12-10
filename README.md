@@ -3,7 +3,7 @@
 Plants 3D Studio is a procedural vegetation authoring tool for artists and
 technical users who need editable plants for environments, games, animation,
 or architectural visualization. Generate a tree, adjust its trunk, branches,
-twigs, and leaves, then save the editable project or export a Y-up OBJ or GLB in meters.
+twigs, and leaves, then save the editable project or export a Y-up OBJ, GLB, or USD in meters.
 Generators, scene inputs, and individual branch edits share one project format
 across desktop, mobile, and automated production workflows.
 
@@ -328,7 +328,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, spatial shade boxes, stepped light competition (self-shading and neighbouring crowns, with shedding of shaded branches), and dated pruning with regrowth | Shade-avoidance stretching, root competition, and full light simulation across a whole forest |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |
-| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ with MTL materials, and GLB validated in Blender | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
+| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ with MTL materials, OpenUSD (`.usda`) validated with OpenUSD, GLB validated in Blender, and [engine import guides](docs/engines.md) | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
 | Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, an npm package of the engine and exporters, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 
 The same project format and engine will remain the basis for both interactive

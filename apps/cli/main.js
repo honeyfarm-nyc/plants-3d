@@ -3,6 +3,7 @@ import { deflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
 import { applyPreset, categories, connections, fields, forms, leafSourceAfter, materials, presets, project, segmentId } from "../../src/project.js";
 import { mtl, obj } from "../../src/tree.js";
+import { usda } from "../../src/usd.js";
 
 import { billboardGlb, exportAges, glb, windDataModes } from "../../src/glb.js";
 import { catalogue, cliVersion, schema } from "../../src/describe.js";
@@ -53,7 +54,7 @@ const help = `Plants 3D CLI
   --volume shade|neighbor:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
   --textures none|procedural --season none|spring|summer|autumn|winter --json
   --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
-  --format obj|glb --animation none|growth|wind --wind-data attributes|uv
+  --format obj|glb|usda --animation none|growth|wind --wind-data attributes|uv
   --billboard --billboard-planes 1-8 --billboard-size 64-2048 --backend js|cpu|auto|cuda
   --prune ID[@AGE] --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID --spine ID=X,Y,Z;X,Y,Z --unspine ID
@@ -402,16 +403,17 @@ async function evaluate(command, state, values, json, engine) {
     return { backend, format: "png", stats: { ...plantStats(tree, geometry),
       image: { width: preview.width, height: preview.height, views: preview.views } }, content: preview.png };
   }
-  const format = values.format ?? (values.output?.toLowerCase().endsWith(".glb") ? "glb" : "obj");
+  const extension = values.output?.toLowerCase().match(/\.(glb|usda)$/)?.[1];
+  const format = values.format ?? extension ?? "obj";
   const animation = values.animation ?? "none";
-  if (!["glb", "obj"].includes(format)) throw invalid("format", "Unknown export format " + format, ["glb", "obj"]);
+  if (!["glb", "obj", "usda"].includes(format)) throw invalid("format", "Unknown export format " + format, ["glb", "obj", "usda"]);
   if (!["none", "growth", "wind"].includes(animation)) {
     throw invalid("animation", "Invalid GLB animation", ["none", "growth", "wind"]);
   }
-  if (format === "obj" && animation !== "none") throw invalid("animation", "Animation export requires GLB");
+  if (format !== "glb" && animation !== "none") throw invalid("animation", "Animation export requires GLB");
   const windData = values["wind-data"] ?? "attributes";
   if (!windDataModes.includes(windData)) throw invalid("windData", "Invalid wind data mode", windDataModes);
-  if (format === "obj" && values["wind-data"] !== undefined) throw invalid("windData", "Wind data export requires GLB");
+  if (format !== "glb" && values["wind-data"] !== undefined) throw invalid("windData", "Wind data export requires GLB");
   if (values.billboard || values["billboard-planes"] !== undefined || values["billboard-size"] !== undefined) {
     if (format !== "glb") throw invalid("billboard", "Billboard export requires GLB");
     if (animation !== "none") throw invalid("animation", "Billboards are not animated");
@@ -428,6 +430,10 @@ async function evaluate(command, state, values, json, engine) {
     const materials = values.output ? basename(values.output).replace(/\.[^.]*$/, "") + ".mtl" : undefined;
     return { backend, stats, format, content: obj(state, meshes[0], { materials: materials ?? true }),
       ...(materials ? { companion: { name: materials, format: "mtl", content: mtl(state) } } : {}) };
+  }
+  if (format === "usda") {
+    const name = values.output ? basename(values.output).replace(/\.[^.]*$/, "") : "Plant";
+    return { backend, stats, format, content: usda(state, meshes[0], { name }) };
   }
   const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
   return { backend, stats, format, content: glb(state, { animation, windData, meshAtAge: age => byAge.get(age) }) };
