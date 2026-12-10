@@ -722,3 +722,28 @@ fn cacti_grow_ribbed_stems_arms_pads_and_spines() {
     assert_eq!(barrel.segments.len(), 3);
     assert!(barrel.segments[1..].iter().all(|s| s.end[1] < 0.5 && s.start[1] < 0.1), "offsets cluster at the base");
 }
+
+#[test]
+fn bamboo_grows_ringed_culms_with_side_branches_and_leaf_sprays() {
+    let p = project(json!({ "form": "bamboo", "height": 6, "stemDiameter": 0.06, "branches": 8, "clump": 0.6, "internodes": 12,
+        "leaves": 5 }));
+    let tree = grow(&p);
+    let culms: Vec<_> = tree.segments.iter().filter(|s| s.parent.as_deref() == Some("trunk")).collect();
+    assert_eq!(culms.len(), 8);
+    assert!(culms.iter().all(|c| c.end[1] > 6.0 * 0.6 && c.start[0].hypot(c.start[2]) <= 0.3 + 1e-9), "tall culms from the clump");
+    let twigs: Vec<_> = tree.segments.iter().filter(|s| s.id.contains("/twig-")).collect();
+    assert_eq!(twigs.len(), 8 * (12 - 4), "side branches from the upper two thirds of the nodes");
+    assert!(twigs.iter().all(|t| t.start[1] > 1.0), "no side branches low on the culms");
+    assert_eq!(tree.leaves.len(), twigs.len() * 5);
+    assert!(tree.leaves.iter().all(|leaf| leaf.parent.contains("/twig-")));
+    // Node rings: the culm is wider at each node than between nodes.
+    let culm = culms[0];
+    let at_node = plants_engine::mesh::radius_at(&p, culm, 6.0 / 12.0);
+    let between = plants_engine::mesh::radius_at(&p, culm, 6.5 / 12.0);
+    assert!(at_node > between * 1.05, "node ring {at_node} vs {between}");
+    let running = grow(&project(json!({ "form": "bamboo", "bambooHabit": "running", "branches": 8, "clump": 0.6 })));
+    let reach = |tree: &plants_engine::grow::Tree| tree.segments.iter().filter(|s| s.parent.as_deref() == Some("trunk"))
+        .map(|s| s.start[0].hypot(s.start[2])).fold(0.0, f64::max);
+    assert!(reach(&running) > reach(&tree) * 2.0, "running bamboo spreads wider");
+    assert!(mesh(&p, &tree).vertices.iter().flatten().all(|v| v.is_finite()));
+}

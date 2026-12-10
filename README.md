@@ -166,6 +166,8 @@ Regenerate these previews with `npm run thumbnails`.
 | ![Romaine lettuce](docs/images/presets/romaine-lettuce.png) | `romaine-lettuce` | Romaine lettuce (*Lactuca sativa var. longifolia*). Upright head of long, crisp leaves rising from a short crown. | Small plants |
 | ![Hosta](docs/images/presets/hosta.png) | `hosta` | Hosta (*Hosta sieboldiana*). Low, spreading clump of large, broad, blue-green leaves. | Small plants |
 | ![Common dandelion](docs/images/presets/common-dandelion.png) | `common-dandelion` | Common dandelion (*Taraxacum officinale*). Flat basal rosette of narrow leaves pressed close to the ground. | Small plants |
+| ![Golden bamboo](docs/images/presets/golden-bamboo.png) | `golden-bamboo` | Golden bamboo (*Phyllostachys aurea*). Running grove of straight, yellow-green canes with ringed nodes and airy sprays of narrow leaves. | Grasses |
+| ![Umbrella bamboo](docs/images/presets/umbrella-bamboo.png) | `umbrella-bamboo` | Umbrella bamboo (*Fargesia murielae*). Dense clump of slender canes arching out at the top under masses of small leaves. | Grasses |
 | ![Feather reed grass](docs/images/presets/feather-reed-grass.png) | `feather-reed-grass` | Feather reed grass (*Calamagrostis × acutiflora*). Upright clump of narrow, arching blades with tall, wheat-coloured seed spikes. | Grasses |
 | ![Lady fern](docs/images/presets/lady-fern.png) | `lady-fern` | Lady fern (*Athyrium filix-femina*). Shuttlecock of arching, finely divided fronds with toothed leaflets. | Small plants |
 | ![Echeveria](docs/images/presets/echeveria.png) | `echeveria` | Echeveria (*Echeveria elegans*). Tight rosette of thick, blue-grey, spoon-shaped leaves. | Small plants |
@@ -211,6 +213,10 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
   one, like prickly pear). `stemDiameter` is the stem or pad width, `ribs` and `ribDepth` shape the stems, and areoles
   carry three spines of `spineLength` in `spineColor` (a **Spines** material). Cacti have no leaves; flowers and fruit
   sit on top of every stem, arm and pad. Cacti stay in metres.
+- `bamboo`: `branches` culms (canes) up to `height` metres, `stemDiameter` thick, rising from a `clump` metres wide
+  (`bambooHabit` `clumping`), or spread over about four times that (`running`). Each culm has `internodes` raised node
+  rings, and side branches from its upper two thirds carry sprays of `leaves` lanceolate leaves. `curvature` nods the
+  tops outward.
 
 `leafWidth` (all forms) and `leafAngle` (non-woody forms) shape the leaves. Herbaceous plants are usually a
 few centimetres to a metre tall, so Studio shows their height, stem diameter, and leaf length in centimetres.
@@ -392,7 +398,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, roots and buttresses, palms, cacti, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, bamboo, climbing on scene geometry, and more species |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, roots and buttresses, palms, cacti, bamboo, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, climbing on scene geometry, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, spatial shade boxes, stepped light competition (self-shading and neighbouring crowns, with shedding of shaded branches), and dated pruning with regrowth | Shade-avoidance stretching, root competition, and full light simulation across a whole forest |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |

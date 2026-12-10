@@ -77,7 +77,13 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         let length = hypot(subtract(item.end, item.start));
         let flared = item.parent.is_none() && p.root_flare > 0.0 && p.form == "woody";
         // A flared trunk gets extra rings packed toward the ground, where its radius changes fastest.
-        let body = base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1) * if flared || cactus { 2 } else { 1 };
+        let culm = is_culm(p, item);
+        // Bamboo culms get rings at every node (and two between), so the node ridges show.
+        let body = if culm {
+            p.internodes.max(2) as usize * [3usize, 2, 1][lod]
+        } else {
+            base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1) * if flared || cactus { 2 } else { 1 }
+        };
         // Domed cactus tips get their own rings, spaced evenly around the dome's curve.
         let dome = if cactus && !pad { (item.radius / length.max(1e-9)).min(0.45) } else { 0.0 };
         let dome_rings = if dome > 0.0 { [6usize, 4, 3][lod] } else { 0 };
@@ -329,6 +335,11 @@ impl Joint {
 
 const PAD_THICKNESS: f64 = 0.18;
 
+/// A bamboo culm: a stem from the clump (not a side branch).
+fn is_culm(p: &Project, item: &Segment) -> bool {
+    p.form == "bamboo" && item.parent.as_deref() == Some("trunk")
+}
+
 /// Areoles along the rib crests (or in a grid on both faces of a pad), each with three spines radiating out.
 fn spines(m: &mut Mesh, p: &Project, item: &Segment, frame: &dyn Fn(f64) -> (Vec3, Vec3), taper: &dyn Fn(f64) -> f64, lod: usize) {
     let length = hypot(subtract(item.end, item.start));
@@ -386,6 +397,13 @@ fn spines(m: &mut Mesh, p: &Project, item: &Segment, frame: &dyn Fn(f64) -> (Vec
 /// Cactus stems keep their width and end in a dome; barrels bulge; pads are pointed ovals.
 pub fn radius_at(p: &Project, item: &Segment, fraction: f64) -> f64 {
     let radius = item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
+    if is_culm(p, item) {
+        // A raised ring at each node.
+        let rings_between = [3.0, 2.0, 1.0][p.lod.min(2) as usize];
+        let t = fraction * p.internodes.max(2) as f64;
+        let distance = (t - t.round()).abs();
+        return radius * (1.0 + 0.07 * (1.0 - distance * rings_between * 1.5).max(0.0));
+    }
     if p.form == "cactus" {
         let length = hypot(subtract(item.end, item.start)).max(1e-9);
         return match p.cactus_shape.as_str() {
