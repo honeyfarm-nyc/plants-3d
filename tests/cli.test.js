@@ -110,7 +110,7 @@ test("CLI exports procedural textures in GLB and rejects unknown texture modes",
     assert.equal(result.status, 0, result.stderr);
     const bytes = readFileSync(output);
     const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
-    assert.equal(json.images.length, 2);
+    assert.equal(json.images.length, 4);
     assert.equal(json.materials[1].alphaMode, "MASK");
     const invalid = run("project", "--textures", "photo");
     assert.equal(invalid.status, 2);
