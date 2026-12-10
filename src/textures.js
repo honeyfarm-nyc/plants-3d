@@ -37,31 +37,78 @@ function image(paint) {
 }
 
 // Bark: u wraps around the branch, v is metres along it. Vertical furrows broken by noise.
+// The height field (0 in the furrows, 1 on the ridges) drives both the colour and the normal map.
+function barkHeight(u, v) {
+  const wobble = noise(u, v, 4, 1) * 0.6 + noise(u, v, 16, 2) * 0.15;
+  const ridge = Math.abs(Math.sin(Math.PI * (u * 9 + wobble))) ** 0.6;
+  return { ridge, grain: noise(u, v, 32, 3) };
+}
+
 export function barkTexture() {
   return image((u, v) => {
-    const wobble = noise(u, v, 4, 1) * 0.6 + noise(u, v, 16, 2) * 0.15;
-    const ridge = Math.abs(Math.sin(Math.PI * (u * 9 + wobble)));
-    const grain = noise(u, v, 32, 3);
-    return [0.62 + 0.3 * ridge ** 0.6 + 0.12 * (grain - 0.5), 1];
+    const { ridge, grain } = barkHeight(u, v);
+    return [0.62 + 0.3 * ridge + 0.12 * (grain - 0.5), 1];
   });
 }
 
 // Leaf: UV (0.5, 0) is the petiole and (0.5, 1) the tip, matching the leaf cards in mesh().
+function leafShape(u, v) {
+  const across = Math.abs(u - 0.5);
+  const half = Math.min(0.46 * Math.sin(Math.PI * v) ** 0.85, 0.96 * Math.min(v, 1 - v) + 0.02);
+  if (across > half || v < 0.03) return null;
+  const edge = across / Math.max(half, 1e-6);
+  const midrib = Math.max(0, 1 - across / 0.012);
+  const vein = Math.max(0, 1 - Math.abs(Math.sin(Math.PI * (v * 7 - across * 9))) / 0.12) * (1 - edge);
+  return { edge, midrib, vein };
+}
+
 export function leafTexture() {
   return image((u, v) => {
-    const across = Math.abs(u - 0.5);
-    const half = Math.min(0.46 * Math.sin(Math.PI * v) ** 0.85, 0.96 * Math.min(v, 1 - v) + 0.02);
-    if (across > half || v < 0.03) return [0, 0];
-    const edge = across / Math.max(half, 1e-6);
-    const midrib = Math.max(0, 1 - across / 0.012);
-    const vein = Math.max(0, 1 - Math.abs(Math.sin(Math.PI * (v * 7 - across * 9))) / 0.12) * (1 - edge);
-    return [0.86 - 0.14 * edge ** 3 + 0.14 * midrib + 0.06 * vein, 1];
+    const leaf = leafShape(u, v);
+    if (!leaf) return [0, 0];
+    return [0.86 - 0.14 * leaf.edge ** 3 + 0.14 * leaf.midrib + 0.06 * leaf.vein, 1];
   });
+}
+
+// Tangent-space normal map from a height function (in metres of relief per texture width), OpenGL/glTF
+// convention: +X along +u, +Y up in the image (towards smaller v), +Z out of the surface. Heights are sampled
+// one texel apart, wrapping or clamping like the colour texture.
+function normalImage(height, wrap) {
+  const pixels = new Uint8Array(size * size * 4);
+  const at = (x, y) => {
+    const fix = n => wrap ? (n + size) % size : Math.min(size - 1, Math.max(0, n));
+    return height((fix(x) + 0.5) / size, (fix(y) + 0.5) / size);
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const du = (at(x + 1, y) - at(x - 1, y)) / 2 * size;  // dh/du
+      const dv = (at(x, y + 1) - at(x, y - 1)) / 2 * size;  // dh/dv; image "up" is -v
+      const n = [-du, dv, 1];
+      const length = Math.hypot(...n);
+      pixels.set([...n.map(c => Math.round((c / length * 0.5 + 0.5) * 255)), 255], (y * size + x) * 4);
+    }
+  }
+  return { width: size, height: size, pixels };
+}
+
+// Relief per texture width, tuned so bark ridges tilt the normal about 25° (median) and leaf veins about 15°.
+export function barkNormalTexture() {
+  return normalImage((u, v) => {
+    const { ridge, grain } = barkHeight(u, v);
+    return 0.03 * ridge + 0.006 * grain;
+  }, true);
+}
+
+export function leafNormalTexture() {
+  return normalImage((u, v) => {
+    const leaf = leafShape(u, v);
+    return leaf ? 0.006 * (leaf.midrib + 0.6 * leaf.vein) - 0.004 * leaf.edge ** 2 : 0;
+  }, false);
 }
 
 let cached;
 export function materialTextures() {
-  cached ??= { bark: barkTexture(), leaf: leafTexture() };
+  cached ??= { bark: barkTexture(), leaf: leafTexture(), barkNormal: barkNormalTexture(), leafNormal: leafNormalTexture() };
   return cached;
 }
 

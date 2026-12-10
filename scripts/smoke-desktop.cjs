@@ -6,6 +6,11 @@ const { app } = require("electron");
 const { openStudio, registerStudio } = require("../apps/desktop/window.cjs");
 
 const screenshots = process.argv.find(arg => arg.startsWith("--screenshots="))?.slice(14);
+// Headless runners blocklist the GPU, which would drop the viewport to Canvas 2D and skip the shaders. Chromium's
+// bundled SwiftShader renders WebGL2 on the CPU, so the GPU path (textures, normal maps) is exercised too.
+app.commandLine.appendSwitch("ignore-gpu-blocklist");
+app.commandLine.appendSwitch("use-angle", "swiftshader");
+app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 
 const waitForPreview = `() => new Promise((resolve, reject) => {
   const observer = new MutationObserver(check);
@@ -61,6 +66,22 @@ app.whenReady().then(async () => {
     });
     await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
     await capture(window, "studio-overview.png");
+    const gpu = await window.webContents.executeJavaScript(`(async () => {
+      const waitForPreview = ${waitForPreview};
+      const output = [...document.querySelectorAll("#nodes button")].find(b => b.querySelector("strong")?.textContent === "Output");
+      output.click();
+      const select = document.querySelector("#textures");
+      select.value = "procedural";
+      select.dispatchEvent(new Event("change"));
+      await waitForPreview();
+      // The GPU renderer starts asynchronously; wait for it to settle (WebGPU, WebGL2, or the Canvas fallback).
+      for (let i = 0; i < 200 && !document.body.dataset.renderer; i++) await new Promise(resolve => setTimeout(resolve, 100));
+      return { renderer: document.body.dataset.renderer, textures: select.value };
+    })()`);
+    // Shaders that fail to compile or link throw, and the Studio falls back to Canvas 2D.
+    assert.ok(["WebGL2", "WebGPU"].includes(gpu.renderer), "GPU viewport with textures and normal maps: " + gpu.renderer);
+    assert.equal(gpu.textures, "procedural");
+    await capture(window, "studio-textured.png");
     const actual = await window.webContents.executeJavaScript(`(async () => {
       const waitForPreview = ${waitForPreview};
       const select = document.querySelector("#branch");
@@ -244,7 +265,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(crown, { value: "colonization", shown: ["attractors", "crownBase", "weld"], hidden: true });
     await verifyDownload(window);
     await verifyDownload(window, "#export-usd", "tree.usda", bytes => bytes.toString().startsWith("#usda 1.0") && bytes.includes("def Mesh \"Wood\""));
-    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, crowns, one-step undo of field gestures, and GLB and USD downloads.");
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, crowns, one-step undo of field gestures, GPU viewport with textures and normal maps, and GLB and USD downloads.");
     app.exit(0);
   } catch (error) {
     console.error(error);

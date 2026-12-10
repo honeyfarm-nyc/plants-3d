@@ -29,6 +29,9 @@ pub struct Mesh {
     pub florets: Vec<Vec<usize>>,
     /// Fruit surfaces (fruit colour).
     pub fruit: Vec<Vec<usize>>,
+    /// Lofted corollas of cup, bell, trumpet and tube flowers (flower colour, untextured and opaque, because the petal
+    /// texture's leaf cutout would punch holes in a wrapped surface).
+    pub corolla: Vec<Vec<usize>>,
     pub parts: Vec<Part>,
 }
 
@@ -171,6 +174,35 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
             let normal = unit(cross(subtract(pts[1], pts[0]), subtract(pts[2], pts[0])));
             let face: Vec<usize> = (0..4).map(|i| m.vertex(pts[i], TEXTURES[i], normal, p.wall)).collect();
             m.petals.push(face);
+        }
+        if let Some(corolla) = &flower.corolla {
+            let base = m.vertices.len() + 1;
+            let rings = corolla.rings.len() - 1;
+            let stride = corolla.rings[0].len();
+            for (r, ring) in corolla.rings.iter().enumerate() {
+                for (s, (point, normal)) in ring.iter().enumerate() {
+                    m.vertex(*point, [s as f64 / (stride - 1) as f64, r as f64 / rings as f64], *normal, p.wall);
+                }
+            }
+            // Wind the quads so their faces point the same way as the outward normals (renderers cull by winding).
+            let mid = &corolla.rings[rings / 2];
+            let along = subtract(corolla.rings[rings / 2 + 1][0].0, mid[0].0);
+            let face = cross(subtract(mid[1].0, mid[0].0), along);
+            let outward = face[0] * mid[0].1[0] + face[1] * mid[0].1[1] + face[2] * mid[0].1[2] >= 0.0;
+            // Close the base with a cap facing back along the stalk.
+            let back = scale(flower.normal, -1.0);
+            let ring = &corolla.rings[0][..stride - 1];
+            let cap: Vec<usize> = ring.iter().map(|(point, _)| m.vertex(*point, [0.5, 0.0], back, p.wall)).collect();
+            let turn = cross(subtract(ring[1].0, ring[0].0), subtract(ring[2].0, ring[1].0));
+            let facing_back = turn[0] * back[0] + turn[1] * back[1] + turn[2] * back[2] >= 0.0;
+            m.corolla.push(if facing_back { cap } else { cap.into_iter().rev().collect() });
+            for r in 0..rings {
+                for s in 0..stride - 1 {
+                    let a = base + r * stride + s;
+                    m.corolla.push(if outward { vec![a, a + 1, a + stride + 1, a + stride] }
+                        else { vec![a, a + stride, a + stride + 1, a + 1] });
+                }
+            }
         }
         for polygon in &flower.disc {
             let sides = polygon.len();

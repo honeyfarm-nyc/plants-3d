@@ -130,6 +130,8 @@ Regenerate these previews with `npm run thumbnails`.
 | ![Lady fern](docs/images/presets/lady-fern.png) | `lady-fern` | Lady fern (*Athyrium filix-femina*). Shuttlecock of arching, finely divided fronds with toothed leaflets. | Small plants |
 | ![Echeveria](docs/images/presets/echeveria.png) | `echeveria` | Echeveria (*Echeveria elegans*). Tight rosette of thick, blue-grey, spoon-shaped leaves. | Small plants |
 | ![Garden tulip](docs/images/presets/garden-tulip.png) | `garden-tulip` | Garden tulip (*Tulipa gesneriana*). Bulb with a few broad, upright leaves and one red flower on a bare stalk. | Flowers |
+| ![Regal lily](docs/images/presets/regal-lily.png) | `regal-lily` | Regal lily (*Lilium regale*). Tall leafy stem crowned by a cluster of large white trumpets. | Flowers |
+| ![Wild daffodil](docs/images/presets/wild-daffodil.png) | `wild-daffodil` | Wild daffodil (*Narcissus pseudonarcissus*). Bulb with strap leaves and one nodding yellow flower: pale petals around a deep trumpet. | Flowers |
 | ![Scarlet runner bean](docs/images/presets/scarlet-runner-bean.png) | `scarlet-runner-bean` | Scarlet runner bean (*Phaseolus coccineus*). Twining vine on a pole with broad leaves, red flower sprays, and hanging pods. | Climbers |
 | ![Common ivy](docs/images/presets/common-ivy.png) | `common-ivy` | Common ivy (*Hedera helix*). Evergreen climber spreading up a wall with flat, lobed leaves. | Climbers |
 
@@ -172,10 +174,10 @@ rosette.
 
 | Arrangement | What it makes | Example presets |
 | --- | --- | --- |
-| `single` | One flower per tip | — |
+| `single` | One flower per tip | `garden-tulip`, `wild-daffodil` |
 | `spike` | Flowers seated along an axis | `english-lavender` |
 | `raceme` | Flowers on short stalks along an axis | `common-foxglove` |
-| `umbel` | Rays from one point, each ending in a flower | `giant-allium`, `rhododendron` |
+| `umbel` | Rays from one point, each ending in a flower | `giant-allium`, `rhododendron`, `regal-lily` |
 | `head` | Composite head: ray petals around a spiral disc of florets | `common-sunflower`, `oxeye-daisy` |
 
 `petals`, `florets` (flowers per spike, raceme, or umbel; disc florets in a head), `floretSpacing`, `flowerSize`,
@@ -183,6 +185,22 @@ and `flowerAngle` (90 faces up, 0 outward, negative nods down) shape them, and `
 colour them. Flowers open from maturity 0.5, rest in autumn and winter, and export as separate **Petals** and
 **Flower centres** materials (OBJ groups `Petals` and `Florets`). Each flower is its own part, so growth and wind
 animation and pruning keep working.
+
+`flowerShape` (`--flower-shape`) gives single, spike, raceme and umbel flowers a 3D corolla instead of flat petals:
+
+| Shape | What it makes | Example presets |
+| --- | --- | --- |
+| `flat` | Open petals around a centre (default) | `rhododendron` |
+| `cup` | Tulip cup | `garden-tulip` |
+| `bell` | Bell that flares at the rim | `common-foxglove` |
+| `trumpet` | Slender tube opening wide | `regal-lily` |
+| `tube` | Long narrow tube | — |
+| `corona` | Flat petals around a short trumpet | `wild-daffodil` |
+
+`petals` sets the number of lobes at the mouth, `flowerDepth` stretches the corolla (1 is the shape's usual length)
+and `flowerFlare` (0–1) turns the rim and lobe tips outward. Shaped flowers get stamens and a pistil in
+`centerColor`, and the corolla exports as its own opaque, double-sided **Corollas** material (OBJ group `Corolla`).
+Composite heads ignore the shape.
 
 ### Leaves and fruit
 
@@ -324,7 +342,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |
-| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ with MTL materials, OpenUSD (`.usda`) validated with OpenUSD, GLB validated in Blender, and [engine import guides](docs/engines.md) | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
+| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures with normal maps in the viewport and GLB, UVs, OBJ with MTL materials, OpenUSD (`.usda`) validated with OpenUSD, GLB validated in Blender, and [engine import guides](docs/engines.md) | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
 | Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, an npm package of the engine and exporters, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 
 The same project format and engine will remain the basis for both interactive

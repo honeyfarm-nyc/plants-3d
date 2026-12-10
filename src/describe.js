@@ -1,12 +1,12 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, leafSources, fields, forms, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { categories, connections, defaultGraph, leafSources, fields, forms, flowerShapes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.4.0";
 
-const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -29,6 +29,8 @@ const descriptions = {
   petals: "Petals per flower; ray petals around a composite head. 0 gives petal-less flowers (centre only).",
   florets: "Flowers per spike, raceme, or umbel; disc florets in a composite head (packed in a sunflower spiral).",
   floretSpacing: "Distance between flowers along a spike or raceme, in metres; also scales umbel ray length (3x).",
+  flowerDepth: "Corolla length of shaped flowers as a multiple of the shape's usual proportion (1 = typical tulip, bell, trumpet or tube).",
+  flowerFlare: "How far a shaped corolla's mouth and lobe tips turn outward: 0 straight, 1 strongly recurved.",
   flowerAngle: "Flower face tilt in degrees: 90 faces up (or toward the tip of a spike), 0 faces outward, negative values nod downward.",
   stalkLength: "Length of the flowering stalk that rises from a rosette, in metres. Other forms flower at their shoot tips.",
   petiole: "Leaf stalk length as a fraction of the blade length (shaped leaves; 0 = sessile).",
@@ -88,6 +90,8 @@ export function catalogue() {
     description: "Custom leaf outline: blade half-widths from base to tip, evenly spaced (CLI: comma-separated, or none). Overrides leafShape." };
   parameters.phyllotaxis = { flag: "--phyllotaxis", type: "enum", values: Object.keys(phyllotaxes), default: "spiral",
     description: "Leaf arrangement along stems and shoots: spiral (golden angle), alternate, opposite (decussate pairs), or whorled (threes). Rosettes always spiral." };
+  parameters.flowerShape = { flag: "--flower-shape", type: "enum", values: Object.keys(flowerShapes), default: "flat",
+    description: "Flower shape for single, spike, raceme and umbel flowers (composite heads ignore it). flat: open petals; cup: tulip; bell: foxglove, bluebell; trumpet: lily; tube: fuchsia, honeysuckle; corona: flat petals around a short trumpet (daffodil). Shaped corollas have petals lobes (minimum 3), stamens and a pistil in centerColor, and use flowerDepth and flowerFlare." };
   parameters.fruit = { flag: "--fruit", type: "enum", values: Object.keys(fruitKinds), default: "none",
     description: "Fruit at the same sites as flowers (shoot tips, plus clusters down the shoot). Ripens from age 0.6; shown in summer and autumn (and with no season), hidden in spring and winter." };
   parameters.season = { flag: "--season", type: "enum", values: [...seasonNames, "none"], default: null, nullable: true,
@@ -135,6 +139,7 @@ export function catalogue() {
     leafShapes,
     phyllotaxes,
     fruitKinds,
+    flowerShapes,
     segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]; space-colonization crowns number every split (twig-M up to 999, up to 12 levels).",
     export: { formats: ["glb", "obj", "usda"], animations: ["none", "growth", "wind"], note: "Animations, wind data, billboards and textures require GLB; USDA (OpenUSD text) carries geometry, normals, UVs and UsdPreviewSurface colours.",
       windData: { flag: "--wind-data", values: ["attributes", "uv"], default: "attributes",
@@ -217,6 +222,7 @@ export function schema() {
   properties.leafProfile = { type: "array", items: { type: "number", minimum: 0, maximum: 1 }, maxItems: 16, default: [],
     description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };
   properties.phyllotaxis = { enum: Object.keys(phyllotaxes), default: "spiral", description: "Leaf arrangement along shoots." };
+  properties.flowerShape = { enum: Object.keys(flowerShapes), default: "flat", description: "Flower shape: flat petals or a lofted corolla." };
   properties.fruit = { enum: Object.keys(fruitKinds), default: "none", description: "Fruit kind." };
   properties.season = { enum: [...seasonNames, null], default: null, description: "Selected season; omit for plain foliage." };
   properties.seasons = { type: "object", required: seasonNames, additionalProperties: false,
