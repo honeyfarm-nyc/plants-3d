@@ -37,9 +37,14 @@ test("a spec writes every output next to the spec file, plus a preview", () => w
   assert.equal(job.project.textures, "procedural");
   assert.deepEqual(job.outputs.map(output => [output.path, output.format, output.animation]),
     [[join(folder, "out/birch.glb"), "glb", "wind"], [join(folder, "out/birch.obj"), "obj", "none"],
-      [join(folder, "out/birch.mtl"), "mtl", undefined]]);
+      [join(folder, "out/birch.mtl"), "mtl", undefined],
+      // OBJ references its textures as image files beside it.
+      ...["bark", "bark_normal", "leaf", "leaf_normal"].map(name => [join(folder, "out/birch_" + name + ".png"), "png", undefined])]);
   assert.match(readFileSync(join(folder, "out/birch.obj"), "utf8"), /^mtllib birch\.mtl$/m);
-  assert.match(readFileSync(join(folder, "out/birch.mtl"), "utf8"), /^newmtl Wood\nKd 0\.\d+ /m);
+  const library = readFileSync(join(folder, "out/birch.mtl"), "utf8");
+  assert.match(library, /^newmtl Wood\nKd 0\.\d+ /m);
+  assert.match(library, /^map_Kd birch_bark\.png\nmap_Bump birch_bark_normal\.png$/m);
+  assert.match(library, /^map_Kd birch_leaf\.png\nmap_d birch_leaf\.png\nmap_Bump birch_leaf_normal\.png$/m);
   for (const output of envelope.outputs) assert.equal(readFileSync(output.path).length, output.bytes);
   assert.equal(job.preview.width, 96);
   assert.equal(envelope.manifest, undefined, "single job without --manifest writes no manifest");

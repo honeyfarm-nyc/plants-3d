@@ -7,7 +7,7 @@ surfaces are left out). Pick the format by what the destination needs:
 | --- | --- | --- | --- |
 | Geometry, normals, UVs | ✓ | ✓ | ✓ |
 | Materials | PBR colours, roughness, double-sided | UsdPreviewSurface colours, roughness, double-sided | Diffuse colours |
-| Textures | Procedural bark and cutout leaf PNGs, or imported PNG/JPEG images (bark, leaf, petal), with normal maps and tangents (embedded) | — | — |
+| Textures | Procedural bark and cutout leaf PNGs, or imported PNG/JPEG images (bark, leaf, petal), with normal maps and tangents (embedded) | The same images as files beside the `.usda` (`<name>_bark.png`, …): UsdUVTexture colour, cut-out opacity and normal map | The same images as files beside the `.obj`: `map_Kd`, `map_d` cut-out, `map_Bump` normal map |
 | Seasonal leaf tints | Vertex colours | — | — |
 | Wind data ([docs/wind.md](wind.md)) | Custom attributes or UV channels | — | — |
 | Animation | Growth (morph targets) or baked wind sway | — | — |
@@ -16,7 +16,8 @@ surfaces are left out). Pick the format by what the destination needs:
 | Checked by | Tests; Khronos glTF Validator (0 errors, 0 warnings) and Blender import (`scripts/verify-blender.py`) when run by hand | OpenUSD validators and topology checks (`scripts/verify-usd.py`, run in CI on Linux) | Tests |
 
 GLB is the most complete and the default for game engines. USD suits film and DCC pipelines (Houdini, Omniverse,
-Maya, Blender) and Apple platforms; textures and animation are not written yet. OBJ is for tools that read nothing
+Maya, Blender) and Apple platforms; animation is not written yet. OBJ and USD texture coordinates use a
+bottom-left origin (v is flipped from the mesh's glTF UVs), and their images are only written with `--output`. OBJ is for tools that read nothing
 else.
 
 ```sh

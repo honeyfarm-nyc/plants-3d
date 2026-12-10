@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { embedImages, resolveImages } from "./images.js";
+import { textureFiles } from "../../src/texture-files.js";
 import { billboardGlb, exportAges, glb, glbScene, windDataModes } from "../../src/glb.js";
 import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
@@ -338,6 +339,16 @@ async function written(path, content) {
   return { bytes: await save(path, content), sha256: sha256(content) };
 }
 
+// Texture images an OBJ or USD output references, written beside it.
+async function textureOutputs(path, files) {
+  const outputs = [];
+  for (const file of files) {
+    const target = join(dirname(path), file.name);
+    outputs.push({ path: target, format: file.mime === "image/jpeg" ? "jpg" : "png", ...await written(target, file.bytes) });
+  }
+  return outputs;
+}
+
 // Generates one job; returns its manifest entry. Throws PlantsError on failure.
 export async function runJob(job, engine) {
   if (job.kind === "forest") return runForest(job, engine);
@@ -372,16 +383,19 @@ export async function runJob(job, engine) {
         ", over the budget of " + job.budget, { field: "outputs.lod" });
     }
     const byAge = new Map(ages.map((age, index) => [age, result.meshes[index]]));
-    const materials = output.format === "obj" ? basename(output.path).replace(/\.[^.]*$/, "") + ".mtl" : null;
+    const stem = basename(output.path).replace(/\.[^.]*$/, "");
+    const materials = output.format === "obj" ? stem + ".mtl" : null;
+    const textures = output.format !== "glb" ? textureFiles(state, stem, { deflate: deflateSync, geometry: result.meshes[0] }) : { files: [], maps: {} };
     const content = output.format === "obj" ? obj(state, result.meshes[0], { materials })
-      : output.format === "usda" ? usda(state, result.meshes[0], { name: basename(output.path).replace(/\.[^.]*$/, "") })
+      : output.format === "usda" ? usda(state, result.meshes[0], { name: stem, maps: textures.maps })
       : glb(state, { animation: output.animation, windData: output.windData, meshAtAge: age => byAge.get(age) });
     outputs.push({ path: output.path, format: output.format, animation: output.animation, lod: level,
       ...(output.windData !== "attributes" ? { windData: output.windData } : {}), triangles, ...await written(output.path, content) });
     if (materials) {
       const path = join(dirname(output.path), materials);
-      outputs.push({ path, format: "mtl", ...await written(path, mtl(state)) });
+      outputs.push({ path, format: "mtl", ...await written(path, mtl(state, { maps: textures.maps })) });
     }
+    outputs.push(...await textureOutputs(output.path, textures.files));
   }
   const main = await geometry(lod, [job.state.age]);
   backend ??= main.backend;
@@ -419,7 +433,11 @@ async function runForest(job, engine) {
     const materials = asset.format === "obj" ? basename(asset.path).replace(/\.[^.]*$/, "") + ".mtl" : null;
     const content = asset.format === "obj" ? obj(state, surface, { materials }) : glb(state);
     const file = await written(asset.path, content);
-    if (materials) await written(join(dirname(asset.path), materials), mtl(state));
+    if (materials) {
+      const textures = textureFiles(state, basename(asset.path).replace(/\.[^.]*$/, ""), { deflate: deflateSync, geometry: surface });
+      await written(join(dirname(asset.path), materials), mtl(state, { maps: textures.maps }));
+      await textureOutputs(asset.path, textures.files);
+    }
     const stats = plantStats(tree, surface);
     const species = asset.preset ? presets[asset.preset] : null;
     records.push({ name: asset.name, species: asset.species, path: asset.path, format: asset.format,
