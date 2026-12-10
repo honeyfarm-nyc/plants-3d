@@ -226,6 +226,15 @@ from a desktop session to check that the packaged editor starts. The [Applicatio
 builds desktop bundles for Windows, Linux, and macOS, an Android debug APK, and
 an iOS Simulator app. Store releases and signed device packages are planned.
 
+## JavaScript package
+
+The engine, presets, and exporters are packaged for Node.js and browsers as
+`@honeyfarm-nyc/plants-3d` (no dependencies; generation runs the committed WebAssembly engine).
+See [docs/library.md](docs/library.md) for the API and compatibility policy.
+`npm run pack:library` assembles the package in `dist/library`; the
+[npm package workflow](.github/workflows/library.yml) tests it on every platform
+and publishes it, after approval, when a `library-v<version>` tag is pushed.
+
 ## Command line
 
 The CLI is designed to be called by AI agents as well as people. Agents should
@@ -307,7 +316,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |
 | Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ with MTL materials, and GLB validated in Blender | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
-| Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
+| Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, an npm package of the engine and exporters, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 
 The same project format and engine will remain the basis for both interactive
 editing and reproducible command-line generation.

@@ -25,6 +25,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/render.js` | Software renderer for PNG previews (`render` command) and billboard atlases; matches the Studio camera and shading |
 | `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets, fruit) and their materials, shared by every exporter and renderer |
 | `src/stats.js` | Triangle counts, bounds, and other result statistics |
+| `src/index.js`, `packages/plants-3d/`, `docs/library.md` | Public API and manifest of the `@honeyfarm-nyc/plants-3d` npm package; `npm run pack:library` assembles it in `dist/library`. Changing an export or the project format follows the compatibility policy in `docs/library.md`; document new exports there |
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |
 | `apps/cli/spec.js` | `generate` command: JSON specs, preset × seed batches, variants, path templates, triangle budgets, previews, forests (placements and instanced scenes), and reproducible manifests |
 | `apps/cli/mcp.js` | `mcp` command: stdio Model Context Protocol server with describe, generate, render, and inspect tools |
@@ -53,7 +54,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js tests/library.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.
