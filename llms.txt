@@ -8,7 +8,7 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: t
 
 - `describe`: JSON catalogue of parameters (flag, range, default, units), presets, the spec format, render options, and error and exit codes. Call this first.
 - `schema`: JSON Schema for `.plants.json` project files.
-- `presets [--category tree|shrub|flower|small-plant] --json`: the species library (oak, maple, willow, poplar, spruce, pine, apple, birch, boxwood, sunflower, daisy, foxglove, allium, lavender, basil, lettuce, hosta, dandelion, reed grass, lady fern, echeveria, tulip, runner bean, ivy, …). Use a preset ID in specs as `"preset"`.
+- `presets [--category tree|shrub|flower|small-plant] --json`: the species library (oak, maple, willow, poplar, spruce, pine, apple, birch, boxwood, sunflower, daisy, foxglove, allium, lavender, basil, lettuce, hosta, dandelion, reed grass, lady fern, echeveria, tulip, runner bean, ivy, …). Use a preset ID in specs as `"preset"`. Node presets (`describe` → `nodePresets`: needle-twigs, daisy-heads, …) reuse one node's settings on any species: `--node-preset ID|FILE.json` or spec `"nodePresets": [...]`.
 - `generate --spec FILE|- [--manifest FILE] --json`: one-call assets from a spec (outputs, triangle budget, preview, variants, preset × seed batches, forests with placements and an instanced scene; reproducible manifests with sha256).
 - `render [project flags] --views front,side,top --output preview.png`: PNG preview without a GPU.
 - `export [project flags] --output tree.glb|tree.obj|tree.usda [--animation wind|growth]`: a single export (animation, wind data, and billboards need GLB).

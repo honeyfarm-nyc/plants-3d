@@ -122,13 +122,16 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         } else {
             sides_by_level[if item.parent.is_none() { 0 } else if item.id.contains('/') { 2 } else { 1 }]
         };
+        // Vertex counts depend only on the project and the segment's place in the tree, never on its current
+        // length or children, so every maturity has the same vertices per part (growth animation needs that).
+        let knotted = detailed && p.knots > 0.0 && p.form == "woody" && !crate::grow::is_root(&item.id);
         if relief > 0.0 {
             // A few sides per ridge around the tube (fewer on limbs), so the furrows show in the silhouette.
             let ridges = match p.bark_style.as_str() { "plated" => 5.0, "smooth" => 2.0, _ => 9.0 } * p.bark_tile_u.abs().max(0.25);
-            let per = if item.parent.is_none() { 4.0 } else { 2.5 };
+            let per = if item.parent.is_none() { 4.0 } else { 2.0 };
             sides = sides.max(((ridges * per).ceil() as usize).min(96));
         }
-        if !bumps.is_empty() {
+        if knotted {
             sides = sides.max(if item.parent.is_none() { 20 } else { 12 });
         }
         let axis = direction_at(item, 0.5);
@@ -145,12 +148,11 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
             base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1) * if flared || cactus { 2 } else { 1 }
         };
         if relief > 0.0 {
-            // Rings per bark texture repeat along the tube: plates and lenticel bands need them, furrows less so.
-            let density = match p.bark_style.as_str() { "plated" => 14.0, "smooth" => 6.0, _ => 8.0 };
-            body = body.max(((length * p.bark_tile_v.abs() * density).ceil() as usize).min(200));
-        }
-        if !bumps.is_empty() {
-            body = body.max(((length / (item.radius.max(1e-4) * 0.6)).ceil() as usize).min(200));
+            // More rings along the tube: plates and lenticel bands need them, long furrows less so.
+            let trunk = item.parent.is_none();
+            body *= match p.bark_style.as_str() { "plated" => if trunk { 5 } else { 3 }, "smooth" => 2, _ => if trunk { 3 } else { 1 } };
+        } else if knotted {
+            body *= 2;
         }
         // Domed cactus tips get their own rings, spaced evenly around the dome's curve.
         let dome = if cactus && !pad { (item.radius / length.max(1e-9)).min(0.45) } else { 0.0 };
@@ -560,8 +562,7 @@ fn knot_bumps<'a>(p: &Project, tree: &'a Tree, index: &HashMap<&str, &'a Segment
         bumps.entry(parent.id.as_str()).or_default().push(Bump { at, width: 1.4 * child.radius.max(1e-4), height });
     }
     for item in tree.segments.iter().filter(|s| carries(s) && !crate::grow::is_root(&s.id)) {
-        let length = hypot(subtract(item.end, item.start));
-        let count = ((p.knots * length / (item.radius.max(1e-4) * 6.0)).floor() as usize).min(6);
+        let count = (p.knots * if item.parent.is_none() { 5.0 } else { 2.0 }).round() as usize;
         let mut state = item.id.bytes().fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193));
         let mut next = || {
             state = state.wrapping_mul(1664525).wrapping_add(1013904223);

@@ -34,6 +34,7 @@ too. Invalid input throws a `PlantsError` whose `code` (one of `errorCodes`) and
 | --- | --- |
 | `project(input)` | Validate a project and return it with defaults filled in. |
 | `applyPreset(project, id)`, `presets`, `categories`, `speciesRecord(id)` | Built-in species presets. |
+| `applyNodePreset(project, idOrPreset)`, `captureNodePreset(project, nodes, {name})`, `nodePresets`, `nodeIds`, `validNodePreset(data)`, `resolveNodePreset(ref, field, load?)` | Reusable per-node settings (twigs, flowers, fronds) that change only the listed nodes. |
 | `fields`, `forms`, `materials`, `connections`, `defaultGraph`, `leafShapes`, `inflorescences`, `phyllotaxes`, `fruitKinds`, `stages` | The parameter vocabulary, with ranges and labels. |
 | `catalogue()`, `schema()` | Every parameter and preset as data, and a JSON Schema for project files. |
 | `grow(project)`, `mesh(project)`, `generate(project, ages, includeMesh)` | Skeleton, triangle mesh, or both for several ages. |

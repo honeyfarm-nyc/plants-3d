@@ -1,5 +1,6 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
 import { barkStyles, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { nodePresets } from "./node-presets.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { imageSlots } from "./images.js";
@@ -156,6 +157,7 @@ export function catalogue() {
       "--json": "Write one JSON result envelope to stdout, including on errors.",
       "--project FILE": "Start from a saved project.",
       "--preset ID": "Apply a species preset before other flags.",
+      "--node-preset ID|FILE.json": "Apply a node preset (repeatable) after --preset and before other flags.",
       "--backend rust|js|cpu|auto|cuda": "Generation backend; all run the Rust engine. Default (and rust/cpu/auto): native worker, else the committed WebAssembly module with a warning. js: WebAssembly in process. cuda: runs on CPU with a warning until the Rust GPU backend lands (#31 phase 2)."
     },
     parameters,
@@ -195,6 +197,7 @@ export function catalogue() {
       fields: {
         name: "Optional job name used in results.",
         preset: "Optional preset ID applied first.",
+        nodePresets: "Optional list of node presets (built-in IDs, preset objects, or .json files relative to the spec) applied after preset and before project.",
         project: "Partial or full project; overrides the preset.",
         outputs: "[{ path, format?: glb|obj|usda, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, quantize?: true, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
         budget: "{ maxTriangles }: picks the most detailed LOD that fits, else BUDGET_EXCEEDED.",
@@ -231,6 +234,10 @@ export function catalogue() {
     presets: Object.fromEntries(Object.entries(presets).map(([id, preset]) =>
       [id, { label: preset.label, category: preset.category, scientificName: preset.scientificName,
         description: preset.description, version: preset.version, settings: preset.settings }])),
+    nodePresets: { note: "Reusable settings for one or more nodes (e.g. a twig or flower setup). Apply with --node-preset ID|FILE.json (repeatable) or spec nodePresets; they apply after the species preset and before explicit settings. Only the listed nodes' settings change.",
+      file: { format: "plants-3d-node-preset", version: 1, name: "optional-id", nodes: ["twigs"], settings: { twigs: 3 } },
+      builtIn: Object.fromEntries(Object.entries(nodePresets).map(([id, preset]) =>
+        [id, { label: preset.label, description: preset.description, nodes: preset.nodes, settings: preset.settings }])) },
     species: "Applying a preset records { preset, presetVersion, name, scientificName, category } in project.species; edits keep it.",
     exitCodes,
     errorCodes: Object.keys(errorCodes)

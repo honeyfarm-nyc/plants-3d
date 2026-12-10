@@ -790,6 +790,14 @@ fn bark_relief_knots_and_moss_add_close_up_detail_only_at_lod_zero() {
     assert_eq!(lod1(&plain), lod1(&rich));
     // Deterministic.
     assert_eq!(mesh(&rich, &grow(&rich)).vertices, b.vertices);
+    // Growth animation: each part keeps its vertex count at every maturity.
+    let mut young = rich.clone();
+    young.age = 0.4;
+    let y = mesh(&young, &grow(&young));
+    for part in &y.parts {
+        let mature = b.parts.iter().find(|q| q.id == part.id).expect("young parts exist when mature");
+        assert_eq!(part.count, mature.count, "{}", part.id);
+    }
 }
 
 #[test]
