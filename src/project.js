@@ -1,5 +1,6 @@
 import { validateVolumes } from "./environment.js";
 import { textureModes } from "./textures.js";
+import { validImages } from "./images.js";
 import { invalid, PlantsError } from "./errors.js";
 import { deciduousSeasons, seasonNames, validateSeasons } from "./season.js";
 
@@ -60,7 +61,11 @@ export const fields = {
   shade: { label: "Shade on +X", min: 0, max: 1, value: 0, step: 0.05 },
   selfShading: { label: "Self-shading", min: 0, max: 1, value: 0, step: 0.05 },
   regrowth: { label: "Regrowth after pruning", min: 0, max: 1, value: 0, step: 0.05 },
-  lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 }
+  lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 },
+  barkTileU: { label: "Bark repeats around", min: 0.05, max: 50, value: 1, step: 0.05 },
+  barkTileV: { label: "Bark repeats per metre", min: 0.05, max: 50, value: 1, step: 0.05 },
+  barkOffsetU: { label: "Bark offset around", min: 0, max: 1, value: 0, step: 0.01 },
+  barkOffsetV: { label: "Bark offset along", min: 0, max: 1, value: 0, step: 0.01 }
 };
 
 // Growth forms. Woody plants grow a trunk, branches, and twigs; soft stems and rosettes are herbaceous and
@@ -170,7 +175,7 @@ export const stages = [
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
   { name: "Flowers", fields: ["inflorescence", "flowerShape", "flowerDepth", "flowerFlare", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
-  { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
+  { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures", "images", "barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"] }
 ];
 
 // Twig numbers above 3 and levels below 4 come from space-colonization crowns. Regrowth shoots sprout from pruning
@@ -179,9 +184,11 @@ export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/(?:twig-[1-9][0-9]{0,2}
 
 // Modelling settings a preset owns. Applying a preset resets them to their defaults before applying its own,
 // so nothing carries over from the previous plant (a birch after an ivy is a tree, not a climber). The seed,
-// maturity, level of detail, textures, season, and scene edits (volumes, pruning, pins, bends) are kept.
+// maturity, level of detail, textures (mode, images, bark tiling), season, and scene edits (volumes, pruning, pins, bends) are kept.
+// Bark tiling belongs with the imported images and texture mode, so presets keep it.
+const barkTiling = ["barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"];
 const presetOwned = ["form", "inflorescence", "flowerShape", "leafShape", "phyllotaxis", "fruit", "leafProfile", "graph",
-  ...Object.keys(fields).filter(key => !["seed", "age", "lod"].includes(key)), ...Object.keys(materials)];
+  ...Object.keys(fields).filter(key => !["seed", "age", "lod", ...barkTiling].includes(key)), ...Object.keys(materials)];
 
 export function applyPreset(state, id) {
   const empty = { graph: {}, leafProfile: [] };
@@ -235,6 +242,7 @@ export function project(data = {}) {
   const textures = Object.hasOwn(data, "textures") ? data.textures : "none";
   if (!Object.hasOwn(textureModes, textures)) throw invalid("textures", "Textures must be none or procedural", Object.keys(textureModes));
   result.textures = textures;
+  result.images = validImages(Object.hasOwn(data, "images") ? data.images : {});
   result.volumes = validateVolumes(Object.hasOwn(data, "volumes") ? data.volumes : []);
   const graph = Object.hasOwn(data, "graph") ? data.graph : {};
   if (!record(graph)) throw invalid("graph", "Expected a graph object");

@@ -78,7 +78,7 @@ or to check its scale.
 | 2 | `INVALID_PARAMETER` | Fix `error.field`. Ranges are in `describe`, and enums are listed in `error.allowed`. |
 | 2 | `UNKNOWN_PRESET` | Pick one from `error.allowed`. |
 | 2 | `INVALID_SPEC` | Fix the spec field named in `error.field`. |
-| 2 | `INVALID_PROJECT`, `READ_FAILED` | Check the file path and that the file is valid JSON. |
+| 2 | `INVALID_PROJECT`, `INVALID_IMAGE`, `READ_FAILED` | Check the file path and that the file is valid JSON. |
 | 2 | `USAGE`, `UNKNOWN_COMMAND` | Check the command and flags against `describe`. |
 | 3 | `BUDGET_EXCEEDED` | Reduce `branches`, `twigs`, or `leaves`, or raise the budget. |
 | 3 | `GENERATION_FAILED` | Retry with `--backend js`. CUDA errors mean no usable NVIDIA GPU. |
@@ -166,6 +166,14 @@ show `ok: false` for that job, and the exit code is 3.
 - **Pruning and regrowth**: `--prune ID@AGE` (or `prunedAt` in a project) cuts a
   segment at maturity AGE, so it grows until then. With `regrowth` > 0 each cut
   sprouts `ID/regrowth-1` and `-2`, which lengthen after the cut and carry twigs.
+- **Your own textures**: `"images": { "bark": "bark.jpg", "barkNormal": "bark_n.png",
+  "leaf": "leaf.png" }` in a spec project (paths relative to the spec; CLI flags
+  `--bark-image`, `--bark-normal-image`, `--leaf-image`, `--leaf-normal-image`,
+  `--petal-image`, `--petal-normal-image`, `none` to clear). Colour images show at
+  full colour; leaf and petal images need PNG transparency for the cut-out. Tile
+  bark with `barkTileU` (around), `barkTileV` (per metre), `barkOffsetU/V`. GLB
+  embeds the images; PNG previews show PNGs only and warn about JPEGs. Bad files
+  fail with `INVALID_IMAGE` (or `READ_FAILED`) and `field: "images.<slot>"`.
 - **Game assets**: set `textures: "procedural"`, `animation: "wind"`, and a
   `budget`, and export a far LOD with `"lod": 2`. Add a far-distance impostor with an
   output `{ "path": "far.glb", "billboard": true }` (or `{ "planes": 4, "size": 1024 }`).

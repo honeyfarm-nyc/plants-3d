@@ -1,4 +1,5 @@
-// Deterministic material textures shared by the Studio viewport and GLB export.
+// Deterministic material textures shared by the Studio viewport and GLB export, and the rules for when imported
+// images (src/images.js) replace them.
 // Pixels are neutral (grey) so the bark and leaf colours tint them as a base colour factor.
 
 export const textureModes = { none: "Solid colour", procedural: "Procedural textures" };
@@ -110,6 +111,46 @@ let cached;
 export function materialTextures() {
   cached ??= { bark: barkTexture(), leaf: leafTexture(), barkNormal: barkNormalTexture(), leafNormal: leafNormalTexture() };
   return cached;
+}
+
+// Textured surface slots. Petals use the leaf cut-out procedurally but take their own imported images.
+export const textureSlots = ["bark", "leaf", "petal"];
+const procedural = { bark: "bark", leaf: "leaf", petal: "leaf" };
+export const wraps = { bark: true, leaf: false, petal: false };
+
+// Where each slot's colour and normal map come from: "image" (project.images), "procedural", or null (none).
+// An imported colour image replaces the procedural colour and its normal map; give a normal image to add relief.
+export function textureSources(state) {
+  const images = state.images ?? {};
+  return Object.fromEntries(textureSlots.map(slot => {
+    const color = images[slot] ? "image" : state.textures === "procedural" ? "procedural" : null;
+    const normal = images[slot + "Normal"] ? "image" : color === "procedural" ? "procedural" : null;
+    return [slot, { color, normal }];
+  }));
+}
+
+export const usesTextures = state => Object.values(textureSources(state)).some(slot => slot.color || slot.normal);
+export const usesNormalMaps = state => Object.values(textureSources(state)).some(slot => slot.normal);
+
+// Pixels for renderers: { slot: { color, normal, imageColor } } with RGBA8 images or null. `decode(source)` turns an
+// image source into pixels, or returns null when it cannot (then the slot falls back to procedural, or none).
+export function texturePixels(state, decode = () => null) {
+  const sources = textureSources(state);
+  const built = materialTextures();
+  const result = {};
+  for (const slot of textureSlots) {
+    const fallback = state.textures === "procedural";
+    let color = null, normal = null, imageColor = false;
+    if (sources[slot].color === "image") {
+      color = decode(state.images[slot]);
+      imageColor = Boolean(color);
+    }
+    if (!color && fallback) color = built[procedural[slot]];
+    if (sources[slot].normal === "image") normal = decode(state.images[slot + "Normal"]);
+    if (!normal && fallback && !imageColor) normal = built[procedural[slot] + "Normal"];
+    result[slot] = { color, normal, imageColor };
+  }
+  return result;
 }
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {

@@ -2,7 +2,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { deflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
+import { embedImages, resolveImages } from "./images.js";
 import { billboardGlb, exportAges, glb, glbScene, windDataModes } from "../../src/glb.js";
 import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
@@ -146,7 +147,9 @@ function expand(spec, base, prefix) {
   const states = choices.map(preset => {
     const settings = { ...(preset ? applyPreset({}, preset) : {}), ...(spec.project ?? {}) };
     try {
-      return [preset, project(settings)];
+      const state = project(settings);
+      // Image paths in a spec are relative to the spec file.
+      return [preset, { ...state, images: resolveImages(state.images, base) }];
     } catch (error) {
       if (error instanceof PlantsError) error.field = at("project." + (error.field ?? ""));
       throw error;
@@ -242,6 +245,7 @@ function expandForest(spec, base, at) {
     try {
       state = project({ ...(entry.preset ? applyPreset({}, entry.preset) : {}), ...(entry.project ?? {}),
         ...(forest.lod !== undefined ? { lod: forest.lod } : {}) });
+      state = { ...state, images: resolveImages(state.images, base) };
     } catch (error) {
       if (error instanceof PlantsError) error.field = field + ".project." + (error.field ?? "");
       throw error;
@@ -341,16 +345,18 @@ export async function runJob(job, engine) {
   const lod = await fit(job.budget);
   const outputs = [];
   let backend;
+  // Exports and previews embed the images; the manifest keeps the paths.
+  const embedded = await embedImages(job.state);
   for (const output of job.outputs) {
     const level = output.lod ?? lod;
-    const state = { ...job.state, lod: level };
+    const state = { ...embedded, lod: level };
     const ages = exportAges(state.age, output.animation);
     const result = await geometry(level, ages);
     backend = result.backend;
     if (output.billboard) {
       let atlas;
       try {
-        atlas = billboardAtlas(state, result.meshes[0], output.billboard);
+        atlas = billboardAtlas(state, result.meshes[0], { ...output.billboard, inflate: inflateSync });
       } catch (error) {
         if (error instanceof PlantsError) error.field = "outputs." + error.field;
         throw error;
@@ -383,7 +389,9 @@ export async function runJob(job, engine) {
     project: { ...job.state, lod }, stats: plantStats(main.trees[0], main.meshes[0]), outputs };
   if (job.preview) {
     const { path, views, size, background } = job.preview;
-    const image = renderPreview({ ...job.state, lod }, main.meshes[0], { views, size, background, deflate: deflateSync });
+    const image = renderPreview({ ...embedded, lod }, main.meshes[0], { views, size, background, deflate: deflateSync,
+      inflate: inflateSync });
+    if (image.warnings.length) entry.warnings = image.warnings;
     entry.preview = { path, format: "png", width: image.width, height: image.height, views: image.views,
       ...await written(path, image.png) };
   }
@@ -404,7 +412,7 @@ async function runForest(job, engine) {
       if (error instanceof PlantsError) error.message = asset.name + ": " + error.message;
       throw error;
     }
-    const state = { ...asset.state, lod };
+    const state = { ...await embedImages(asset.state), lod };
     const result = await geometry(lod, [state.age]);
     backend = result.backend;
     const [tree, surface] = [result.trees[0], result.meshes[0]];
@@ -416,7 +424,7 @@ async function runForest(job, engine) {
     const species = asset.preset ? presets[asset.preset] : null;
     records.push({ name: asset.name, species: asset.species, path: asset.path, format: asset.format,
       ...(asset.preset ? { preset: asset.preset, presetVersion: species.version, scientificName: species.scientificName } : {}),
-      seed: state.seed, lod, project: state, stats, ...file });
+      seed: state.seed, lod, project: { ...asset.state, lod }, stats, ...file });
     built.push({ name: asset.name, state, geometry: surface });
   }
   const index = new Map(records.map((record, i) => [record.name, i]));

@@ -3,7 +3,8 @@
 import { createInterface } from "node:readline";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
-import { deflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
+import { embedImages, resolveImages } from "./images.js";
 import { catalogue, cliVersion, schema } from "../../src/describe.js";
 import { errorEnvelope, PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
@@ -90,11 +91,12 @@ export function createHandlers(engine, cwd = process.cwd()) {
       return { content: [text({ ok, jobs: results, warnings: engine.warnings })], isError: !ok };
     },
     async render_preview(args) {
-      const state = buildState(args);
+      const built = buildState(args);
+      const state = await embedImages({ ...built, images: resolveImages(built.images, cwd) });
       const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
       const image = renderPreview(state, geometry, { views: args.views, size: args.size ?? 384,
-        background: args.background, deflate: deflateSync });
-      const result = { ok: true, backend, warnings: engine.warnings, views: image.views,
+        background: args.background, deflate: deflateSync, inflate: inflateSync });
+      const result = { ok: true, backend, warnings: [...engine.warnings, ...image.warnings], views: image.views,
         width: image.width, height: image.height, stats: plantStats(tree, geometry) };
       if (args.path) {
         const path = isAbsolute(args.path) ? args.path : resolve(cwd, args.path);

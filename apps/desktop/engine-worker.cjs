@@ -89,7 +89,8 @@ function connectWorker(child, label, stop) {
           stop();
         }, 120000);
         pending.set(id, { resolve, reject, timer });
-        child.stdin.write(JSON.stringify({ id, project, ages, backend, includeMesh, summary }) + "\n");
+        // Imported images can be megabytes and the engine never reads them, so they stay out of the request.
+        child.stdin.write(JSON.stringify({ id, project: { ...project, images: undefined }, ages, backend, includeMesh, summary }) + "\n");
       });
     },
     close() {

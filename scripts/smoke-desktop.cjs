@@ -82,6 +82,29 @@ app.whenReady().then(async () => {
     assert.ok(["WebGL2", "WebGPU"].includes(gpu.renderer), "GPU viewport with textures and normal maps: " + gpu.renderer);
     assert.equal(gpu.textures, "procedural");
     await capture(window, "studio-textured.png");
+    // Imported images: choose a bark JPEG and a leaf PNG in the Output node's material panel.
+    const fixtures = path.join(__dirname, "..", "tests", "fixtures");
+    const files = { bark: await readFile(path.join(fixtures, "bark.jpg")), leaf: await readFile(path.join(fixtures, "leaf.png")) };
+    const imported = await window.webContents.executeJavaScript(`(async () => {
+      const files = ${JSON.stringify(Object.fromEntries(Object.entries(files).map(([slot, data]) => [slot, data.toString("base64")])))};
+      for (const [slot, data] of Object.entries(files)) {
+        const input = document.querySelector("#image-" + slot);
+        const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([bytes], slot + (slot === "bark" ? ".jpg" : ".png"), { type: slot === "bark" ? "image/jpeg" : "image/png" }));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change"));
+        for (let i = 0; i < 50 && !document.querySelector("#image-" + slot)?.parentElement.querySelector("img:not([hidden])"); i++) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      }
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const previews = [...document.querySelectorAll(".image-slot img:not([hidden])")].length;
+      return { previews, renderer: document.body.dataset.renderer, status: document.querySelector("#status")?.textContent ?? "" };
+    })()`);
+    assert.equal(imported.previews, 2, "both imported images show a preview: " + imported.status);
+    assert.ok(["WebGL2", "WebGPU"].includes(imported.renderer), "imported textures keep the GPU viewport");
+    await capture(window, "studio-images.png");
     const actual = await window.webContents.executeJavaScript(`(async () => {
       const waitForPreview = ${waitForPreview};
       const select = document.querySelector("#branch");
@@ -265,7 +288,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(crown, { value: "colonization", shown: ["attractors", "crownBase", "weld"], hidden: true });
     await verifyDownload(window);
     await verifyDownload(window, "#export-usd", "tree.usda", bytes => bytes.toString().startsWith("#usda 1.0") && bytes.includes("def Mesh \"Wood\""));
-    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, crowns, one-step undo of field gestures, GPU viewport with textures and normal maps, and GLB and USD downloads.");
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, crowns, one-step undo of field gestures, GPU viewport with textures and normal maps, imported images, and GLB and USD downloads.");
     app.exit(0);
   } catch (error) {
     console.error(error);
