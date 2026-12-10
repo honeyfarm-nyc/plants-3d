@@ -26,7 +26,7 @@ test("CLI authors, inspects, restores and exports a project", () => {
       fruit: "none", leafProfile: [], petiole: 0, leafDroop: 0, leafFold: 0, serration: 0, clusters: 1, fruitSize: 0.05,
       fruitCount: 1, stalks: 1, clump: 0.15, supportDiameter: 0.05, leafThickness: 0, seed: 8, height: 10, age: 0.8, branches: 8,
       spread: 1.2, curvature: 0.12, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
-      barkColor: "#88674b", leafColor: "#81aa52", textures: "none", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}, spines: {}, twigDepth: 1, spineNodes: 1, gnarl: 0, gravity: 0, phototropism: 0, lightAzimuth: 0, lightElevation: 90});
+      barkColor: "#88674b", leafColor: "#81aa52", textures: "none", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}, spines: {}, twigDepth: 1, spineNodes: 1, gnarl: 0, gravity: 0, phototropism: 0, lightAzimuth: 0, lightElevation: 90, selfShading: 0, regrowth: 0, prunedAt: {}});
     result = run("inspect", "--project", file);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!JSON.parse(result.stdout).segments.some(item => item.id === "branch-2"));

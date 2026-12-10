@@ -6,7 +6,7 @@ import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.4.0";
 
-const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -51,6 +51,8 @@ const descriptions = {
   leafSize: "Maximum leaf length in metres (rosettes: the outer leaves).",
   wall: "Optional wall plane at +X in metres; null disables it.",
   shade: "Directional shade from +X; reduces growth toward the shaded side.",
+  selfShading: "Light competition inside the crown: growth runs in steps, shaded shoots grow shorter, and branches and twigs in deep shade are shed. Neighbor volumes compete for light too.",
+  regrowth: "Each pruned segment sprouts two replacement shoots (ID/regrowth-1, -2) that lengthen after the cut (see prunedAt).",
   lod: "Level of detail: 0 full, 1 reduced, 2 lowest (drops twigs).",
   barkColor: "Bark base colour, #RRGGBB.",
   leafColor: "Foliage base colour, #RRGGBB.",
@@ -121,11 +123,13 @@ export function catalogue() {
           note: "Each form accepts the sources in byForm; the first is its default. all = every shoot." } : {}) }])) },
     edits: {
       "--prune ID": "Remove a segment and its children (repeatable).",
+      "--prune ID@AGE": "Cut a segment at maturity AGE (0-1): it grows until then, and regrows afterwards when regrowth > 0.",
       "--pin ID=X,Y,Z": "Fix a segment's tip offset in metres (repeatable).",
       "--bend ID=X,Y,Z": "Override a segment's bend vector (repeatable).",
       "--spine ID=X,Y,Z;X,Y,Z": "Set interior spine node offsets in metres for a segment, in order from base to tip (repeatable).",
       "--volume obstacle:X0,Y0,Z0,X1,Y1,Z1": "Obstacle box that clips growth (repeatable, up to 32).",
-      "--volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH": "Shade box that reduces growth (repeatable)."
+      "--volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH": "Shade box that reduces growth (repeatable).",
+      "--volume neighbor:X0,Y0,Z0,X1,Y1,Z1,STRENGTH": "A neighbouring plant's crown at this plant's maturity; it grows with this plant and shades it in the light simulation."
     },
     forms: Object.fromEntries(Object.entries(forms).map(([id, label]) => [id, label])),
     inflorescences,
@@ -185,7 +189,9 @@ export function catalogue() {
 
 const vector = { type: "array", items: { type: "number", minimum: -300, maximum: 300 }, minItems: 3, maxItems: 3 };
 const point = { type: "array", items: { type: "number", minimum: -500, maximum: 500 }, minItems: 3, maxItems: 3 };
-const segment = "^(?:branch-[1-9][0-9]{0,2}(?:/twig-[1-3]){0,4}|trunk(?:/twig-[1-3]){1,4})$";
+const shoot = "(?:/(?:twig-[1-3]|regrowth-[12]))";
+const segment = "^(?!(?:.*/twig-[1-3]){5})(?:branch-[1-9][0-9]{0,2}" + shoot + "{0,6}|trunk" + shoot + "{1,6})$";
+const segmentOrTrunk = segment.replace("(?:branch-", "(?:trunk|branch-");
 
 export function schema() {
   const properties = { version: { const: 1 } };
@@ -224,16 +230,21 @@ export function schema() {
     { type: "object", required: ["kind", "min", "max"], additionalProperties: false,
       properties: { kind: { const: "obstacle" }, min: point, max: point } },
     { type: "object", required: ["kind", "min", "max"], additionalProperties: false,
-      properties: { kind: { const: "shade" }, min: point, max: point, strength: { type: "number", minimum: 0, maximum: 1, default: 0.5 } } }
+      properties: { kind: { const: "shade" }, min: point, max: point, strength: { type: "number", minimum: 0, maximum: 1, default: 0.5 } } },
+    { type: "object", required: ["kind", "min", "max"], additionalProperties: false,
+      description: "A neighbouring plant's crown at this plant's maturity, competing for light.",
+      properties: { kind: { const: "neighbor" }, min: point, max: point, strength: { type: "number", minimum: 0, maximum: 1, default: 0.7 } } }
   ] }, description: "Axis-aligned boxes; min must be below max on every axis." };
   properties.graph = { type: "object", additionalProperties: false, properties: Object.fromEntries(
     Object.entries(connections).map(([node, sources]) => [node, { enum: Object.keys(sources), default: defaultGraph[node] }])) };
   properties.pruned = { type: "array", items: { type: "string", pattern: segment }, uniqueItems: true };
+  properties.prunedAt = { type: "object", propertyNames: { pattern: segment }, additionalProperties: { type: "number", minimum: 0, maximum: 1 },
+    description: "Maturity of each pruning cut; a pruned segment without an entry is cut from the start." };
   properties.pinned = { type: "object", propertyNames: { pattern: segment }, additionalProperties: vector };
-  properties.spines = { type: "object", propertyNames: { pattern: segment.replace("^(?:", "^(?:trunk|") },
+  properties.spines = { type: "object", propertyNames: { pattern: segmentOrTrunk },
     additionalProperties: { type: "array", minItems: 1, maxItems: 5, items: vector },
     description: "Interior spine node offsets per segment (metres), base to tip; used when spineNodes > 1." };
-  properties.bends = { type: "object", propertyNames: { pattern: segment.replace("^(?:", "^(?:trunk|") }, additionalProperties: vector };
+  properties.bends = { type: "object", propertyNames: { pattern: segmentOrTrunk }, additionalProperties: vector };
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: "https://github.com/opme/plants-3d/schemas/project-v1.json",
