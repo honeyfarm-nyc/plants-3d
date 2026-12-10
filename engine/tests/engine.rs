@@ -14,6 +14,16 @@ fn project(overrides: Value) -> Project {
     for (const_key, value) in overrides.as_object().unwrap() {
         base[const_key] = value.clone();
     }
+    // Like project() in src/project.js, the default Leaves source follows the growth form.
+    if overrides.get("graph").and_then(|g| g.get("leaves")).is_none() {
+        let form = base.get("form").and_then(Value::as_str).unwrap_or("woody");
+        base["graph"]["leaves"] = json!(match form {
+            "stem" | "climber" => "all",
+            "rosette" | "succulent" | "bulb" | "grass" => "trunk",
+            "fern" => "branches",
+            _ => "tips",
+        });
+    }
     serde_json::from_value(base).unwrap()
 }
 

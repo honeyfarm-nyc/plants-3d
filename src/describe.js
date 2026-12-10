@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, crowns, crownShapes, defaultGraph, fields, forms, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets } from "./project.js";
+import { categories, connections, defaultGraph, leafSources, fields, forms, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { seasonNames } from "./season.js";
@@ -119,7 +119,9 @@ export function catalogue() {
     },
     parameters,
     graph: { connections: Object.fromEntries(Object.entries(connections).map(([node, sources]) =>
-      [node, { flag: "--" + node + "-from", values: Object.keys(sources), default: defaultGraph[node] }])) },
+      [node, { flag: "--" + node + "-from", values: Object.keys(sources), default: defaultGraph[node],
+        ...(node === "leaves" ? { byForm: Object.fromEntries(Object.keys(forms).map(form => [form, leafSources(form)])),
+          note: "Each form accepts the sources in byForm; the first is its default. all = every shoot." } : {}) }])) },
     edits: {
       "--prune ID": "Remove a segment and its children (repeatable).",
       "--pin ID=X,Y,Z": "Fix a segment's tip offset in metres (repeatable).",
@@ -134,7 +136,7 @@ export function catalogue() {
     phyllotaxes,
     fruitKinds,
     segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]; space-colonization crowns number every split (twig-M up to 999, up to 12 levels).",
-    export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB.",
+    export: { formats: ["glb", "obj", "usda"], animations: ["none", "growth", "wind"], note: "Animations, wind data, billboards and textures require GLB; USDA (OpenUSD text) carries geometry, normals, UVs and UsdPreviewSurface colours.",
       windData: { flag: "--wind-data", values: ["attributes", "uv"], default: "attributes",
         description: "GLB wind data: custom attributes _BRANCH_PIVOT, _WIND_WEIGHT, _BRANCH_LEVEL, _WIND_PHASE (always), plus with uv the same data packed into TEXCOORD_1-3 for engines that drop custom attributes. The layout is in mesh.extras.plants3dWind; see docs/wind.md." },
       billboard: { flags: ["--billboard", "--billboard-planes 1-8 (default 3)", "--billboard-size 64-2048 (default 512)"],
@@ -144,7 +146,7 @@ export function catalogue() {
         name: "Optional job name used in results.",
         preset: "Optional preset ID applied first.",
         project: "Partial or full project; overrides the preset.",
-        outputs: "[{ path, format?: glb|obj, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
+        outputs: "[{ path, format?: glb|obj|usda, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
         budget: "{ maxTriangles }: picks the most detailed LOD that fits, else BUDGET_EXCEEDED.",
         preview: "{ path, views?, size?, background? }: PNG preview of the generated plant.",
         variants: "{ count: 1-1000, seed?: sequential|random }: numbered copies with different seeds.",

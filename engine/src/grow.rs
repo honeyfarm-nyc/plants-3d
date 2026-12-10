@@ -757,10 +757,16 @@ pub fn grow(p: &Project) -> Tree {
                 }
             }
         } else if p.graph.leaves != "none" {
-            // Soft stems and climbers carry leaves at nodes along every stem and side shoot.
+            // Soft stems and climbers carry leaves at nodes along the shoots the Leaves source selects.
             // On climbers, leaves is the count along the longest runner; shorter shoots carry proportionally fewer.
             let longest = g.segments.iter().map(|item| hypot(subtract(item.end, item.start))).fold(1e-9, f64::max);
+            let stem_parents: HashSet<&str> = g.segments.iter().filter_map(|s| s.parent.as_deref()).collect();
             for item in &g.segments {
+                let source = if item.id == "trunk" { "trunk" } else if item.id.contains('/') { "twigs" } else { "branches" };
+                let is_tip = !stem_parents.contains(item.id.as_str());
+                if p.graph.leaves != "all" && p.graph.leaves != source && !(p.graph.leaves == "tips" && is_tip) {
+                    continue;
+                }
                 let count = if p.form == "climber" {
                     ((p.leaves as f64 * hypot(subtract(item.end, item.start)) / longest).ceil() as u32).min(p.leaves)
                 } else {
@@ -801,7 +807,7 @@ pub fn grow(p: &Project) -> Tree {
     for item in &g.segments {
         let source = if item.id == "trunk" { "trunk" } else if item.id.contains('/') { "twigs" } else { "branches" };
         let is_tip = item.parent.is_some() && !parents.contains(&item.id);
-        if p.graph.leaves != source && !(p.graph.leaves == "tips" && is_tip) {
+        if p.graph.leaves != "all" && p.graph.leaves != source && !(p.graph.leaves == "tips" && is_tip) {
             continue;
         }
         let mut length = p.leaf_size.min(hypot(subtract(item.end, item.start)) * 0.65);

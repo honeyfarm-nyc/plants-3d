@@ -3,7 +3,7 @@
 Plants 3D Studio is a procedural vegetation authoring tool for artists and
 technical users who need editable plants for environments, games, animation,
 or architectural visualization. Generate a tree, adjust its trunk, branches,
-twigs, and leaves, then save the editable project or export a Y-up OBJ or GLB in meters.
+twigs, and leaves, then save the editable project or export a Y-up OBJ, GLB, or USD in meters.
 Generators, scene inputs, and individual branch edits share one project format
 across desktop, mobile, and automated production workflows.
 
@@ -61,7 +61,10 @@ azimuth** and **Light elevation**. Pins still fix a segment's tip exactly.
 Set **Twig levels** on the Twigs node to let twigs grow their own twigs (up
 to four levels). Segment IDs extend with each level, for example
 `branch-3/twig-1/twig-2`, so pins, pruning, and spine edits stay attached. **Undo** and
-**Redo** operate within the open project. A drag counts as one edit.
+**Redo** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl+Y) cover every project edit: node settings, materials and
+colours, presets, graph wiring, pruning and restoring, handle drags, and scene volumes. A viewport drag, a slider drag,
+or typing a number counts as one edit; Escape or a lost pointer cancels a drag without recording it. Opening a
+project starts a fresh history.
 
 Choose **Input source** on the Branches, Twigs, or Leaves node to rewire it.
 Twigs can grow directly from the trunk or from branches. Leaves can attach to
@@ -232,6 +235,15 @@ from a desktop session to check that the packaged editor starts. The [Applicatio
 builds desktop bundles for Windows, Linux, and macOS, an Android debug APK, and
 an iOS Simulator app. Store releases and signed device packages are planned.
 
+## JavaScript package
+
+The engine, presets, and exporters are packaged for Node.js and browsers as
+`@honeyfarm-nyc/plants-3d` (no dependencies; generation runs the committed WebAssembly engine).
+See [docs/library.md](docs/library.md) for the API and compatibility policy.
+`npm run pack:library` assembles the package in `dist/library`; the
+[npm package workflow](.github/workflows/library.yml) tests it on every platform
+and publishes it, after approval, when a `library-v<version>` tag is pushed.
+
 ## Command line
 
 The CLI is designed to be called by AI agents as well as people. Agents should
@@ -312,8 +324,8 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |
-| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ with MTL materials, and GLB validated in Blender | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
-| Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
+| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ with MTL materials, OpenUSD (`.usda`) validated with OpenUSD, GLB validated in Blender, and [engine import guides](docs/engines.md) | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
+| Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, an npm package of the engine and exporters, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 
 The same project format and engine will remain the basis for both interactive
 editing and reproducible command-line generation.

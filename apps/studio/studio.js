@@ -1,6 +1,7 @@
-import { applyPreset, categories, centimetreFields, connections, crowns, crownShapes, fields, formFields, forms, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages } from "./core/project.js";
+import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
 import { faceGroups, surfaceColors } from "./core/surfaces.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
+import { usda } from "./core/usd.js";
 
 import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
 import { exportAges, glb } from "./core/glb.js";
@@ -157,9 +158,11 @@ function syncSelection() {
   draw();
 }
 
+// `record`: true records an undo step, false does not (previews, playback, undo itself), and a string names a
+// gesture whose repeated edits merge into one step until the control commits (see the change listeners below).
 function setProject(next, record = true) {
   const updated = project(next);
-  if (record) history.record(state, updated);
+  if (record) history.record(state, updated, typeof record === "string" ? record : undefined);
   state = updated;
   element("undo").disabled = !history.canUndo;
   element("redo").disabled = !history.canRedo;
@@ -251,7 +254,8 @@ function showStage(index) {
       select.replaceChildren(...Object.entries(forms).map(([value, name]) => new Option(name, value)));
       select.value = state.form;
       select.onchange = () => {
-        setProject({ ...state, form: select.value });
+        const graph = { ...state.graph, leaves: leafSourceAfter(state.form, select.value, state.graph.leaves) };
+        setProject({ ...state, form: select.value, graph });
         showStage(stage);
       };
       label.append(select);
@@ -315,7 +319,8 @@ function showStage(index) {
       if (input.value === "" && key !== "wall") return;
       try {
         if (key === "age") stopGrowth();
-        setProject({ ...state, [key]: input.type === "color" ? input.value : input.value === "" ? null : input.valueAsNumber / factor });
+        setProject({ ...state, [key]: input.type === "color" ? input.value : input.value === "" ? null : input.valueAsNumber / factor },
+          "field:" + key);
         input.setCustomValidity("");
       } catch (error) {
         input.setCustomValidity(error.message);
@@ -335,7 +340,9 @@ function showStage(index) {
     label.textContent = "Input source";
     const select = document.createElement("select");
     select.id = "node-input";
-    select.replaceChildren(...Object.entries(connections[node.id]).map(([key, name]) => new Option(name, key)));
+    // Leaves offer only the sources this growth form uses.
+    const allowed = node.id === "leaves" ? leafSources(state.form) : Object.keys(connections[node.id]);
+    select.replaceChildren(...allowed.map(key => new Option(connections[node.id][key], key)));
     select.value = state.graph[node.id];
     select.onchange = () => setProject({ ...state, graph: { ...state.graph, [node.id]: select.value } });
     label.append(select);
@@ -654,7 +661,9 @@ async function save(name, mime, content) {
   }
 }
 const showVolumes = sceneControls(element("volumes"), () => state,
-  volumes => setProject({ ...state, volumes }), status);
+  volumes => setProject({ ...state, volumes }, "volumes"), status);
+// A control's change event ends its gesture: the next edit starts a new undo step.
+for (const id of ["parameters", "volumes"]) element(id).addEventListener("change", () => history.seal(), true);
 element("open").onclick = () => element("file").click();
 element("file").onchange = async event => {
   const file = event.target.files[0];
@@ -682,6 +691,8 @@ async function exportTree(format) {
     const byAge = generated && new Map(ages.map((age, i) => [age, generated.meshes[i]]));
     if (format === "obj") {
       await save("tree.obj", "text/plain", obj(snapshot, byAge?.get(snapshot.age)));
+    } else if (format === "usda") {
+      await save("tree.usda", "model/vnd.usda", usda(snapshot, byAge?.get(snapshot.age), { name: "tree" }));
     } else {
       await save("tree.glb", "model/gltf-binary", glb(snapshot, { animation, meshAtAge: age => byAge?.get(age) }));
     }
@@ -692,6 +703,7 @@ async function exportTree(format) {
 }
 element("export").onclick = () => exportTree("obj");
 element("export-glb").onclick = () => exportTree("glb");
+element("export-usd").onclick = () => exportTree("usda");
 const preset = element("preset");
 const presetCategory = element("preset-category");
 presetCategory.replaceChildren(new Option("All plant types", ""),
