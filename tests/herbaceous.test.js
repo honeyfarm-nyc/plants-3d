@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { catalogue, schema } from "../src/describe.js";
-import { forms, project } from "../src/project.js";
+import { forms, leafSources, project } from "../src/project.js";
 
 const cli = fileURLToPath(new URL("../apps/cli/main.js", import.meta.url));
 const run = args => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
@@ -47,4 +47,22 @@ test("the CLI generates soft stems and rosettes at centimetre scale", () => {
   const bad = JSON.parse(run(["inspect", "--form", "vine", "--json"]).stdout);
   assert.equal(bad.error.code, "INVALID_PARAMETER");
   assert.equal(bad.error.field, "form");
+});
+
+test("herbaceous forms honour the Leaves source and reject sources they cannot use (#43)", () => {
+  const leaves = source => JSON.parse(run(["inspect", "--form", "stem", "--height", "0.3", "--branches", "2", "--twigs", "1",
+    "--leaves", "3", "--leaf-size", "0.04", ...(source ? ["--leaves-from", source] : []), "--json"]).stdout);
+  assert.equal(leaves("trunk").stats.leaves, 3, "trunk only");
+  assert.equal(leaves("twigs").stats.leaves, 6, "two twigs");
+  assert.equal(leaves("all").stats.leaves, 15, "every shoot");
+  assert.equal(leaves().stats.leaves, 15, "soft stems default to every shoot");
+  assert.equal(leaves("none").stats.leaves, 0);
+  assert.deepEqual(leafSources("rosette"), ["trunk", "all", "none"]);
+  assert.equal(project({ form: "rosette" }).graph.leaves, "trunk");
+  assert.equal(project({ form: "fern" }).graph.leaves, "branches");
+  assert.equal(project({}).graph.leaves, "tips", "trees keep terminal shoots");
+  const rosette = JSON.parse(run(["inspect", "--form", "rosette", "--leaves-from", "twigs", "--json"]).stdout);
+  assert.equal(rosette.error.field, "graph.leaves");
+  assert.deepEqual(rosette.error.allowed, ["trunk", "all", "none"]);
+  assert.throws(() => project({ form: "fern", graph: { leaves: "tips" } }), error => error.field === "graph.leaves");
 });

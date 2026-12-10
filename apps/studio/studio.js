@@ -1,4 +1,4 @@
-import { applyPreset, categories, centimetreFields, connections, fields, formFields, forms, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages } from "./core/project.js";
+import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages } from "./core/project.js";
 import { faceGroups, surfaceColors } from "./core/surfaces.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 
@@ -252,7 +252,8 @@ function showStage(index) {
       select.replaceChildren(...Object.entries(forms).map(([value, name]) => new Option(name, value)));
       select.value = state.form;
       select.onchange = () => {
-        setProject({ ...state, form: select.value });
+        const graph = { ...state.graph, leaves: leafSourceAfter(state.form, select.value, state.graph.leaves) };
+        setProject({ ...state, form: select.value, graph });
         showStage(stage);
       };
       label.append(select);
@@ -337,7 +338,9 @@ function showStage(index) {
     label.textContent = "Input source";
     const select = document.createElement("select");
     select.id = "node-input";
-    select.replaceChildren(...Object.entries(connections[node.id]).map(([key, name]) => new Option(name, key)));
+    // Leaves offer only the sources this growth form uses.
+    const allowed = node.id === "leaves" ? leafSources(state.form) : Object.keys(connections[node.id]);
+    select.replaceChildren(...allowed.map(key => new Option(connections[node.id][key], key)));
     select.value = state.graph[node.id];
     select.onchange = () => setProject({ ...state, graph: { ...state.graph, [node.id]: select.value } });
     label.append(select);
