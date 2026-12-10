@@ -224,7 +224,8 @@ function plantMesh(out, materials, textures, state, geometry, { windData = "attr
     attributes.TEXCOORD_2 = out.accessor(levels.flatMap((_, i) => [pivots[i * 3], pivots[i * 3 + 1]]), 2, 5126, { target: 34962 });
     attributes.TEXCOORD_3 = out.accessor(levels.flatMap((level, i) => [pivots[i * 3 + 2], level]), 2, 5126, { target: 34962 });
   }
-  const maxLevel = Math.max(0, ...depth.values());
+  let maxLevel = 0;
+  for (const level of depth.values()) maxLevel = Math.max(maxLevel, level);
 
   const colors = materialColors(state, Boolean(tints));
   const sources = textureSources(state);

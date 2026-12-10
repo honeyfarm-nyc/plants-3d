@@ -5,6 +5,7 @@ import { rustEnginePath, rustWorker } from "../desktop/engine-worker.cjs";
 import { engineAvailable, engineError } from "../../src/engine.js";
 import { PlantsError } from "../../src/errors.js";
 import { cudaFallbackWarning, wasmGenerate } from "../../src/generation.js";
+import { decodeResult } from "../../src/mesh-frame.js";
 
 // `js` is kept for compatibility and means the in-process WebAssembly engine (no worker process).
 export const backends = ["rust", "js", "cpu", "auto", "cuda"];
@@ -29,8 +30,10 @@ export function createEngine(backend) {
   function choose() {
     if (backend !== "js" && !nativeDisabled() && rustEnginePath()) {
       const worker = rustWorker();
-      return { close: () => worker.close(), generate: (state, ages, includeMesh, summary) =>
-        worker.generate(state, ages, "rust", includeMesh, summary) };
+      return { close: () => worker.close(), async generate(state, ages, includeMesh, summary) {
+        const { frameBuffer, ...result } = await worker.generate(state, ages, "rust", includeMesh, summary);
+        return decodeResult(result, frameBuffer);
+      } };
     }
     if (backend !== "js") warnings.push("Native Rust engine not built; used WebAssembly (slower). Run npm run build:engine for the native engine.");
     return wasmEngine();
