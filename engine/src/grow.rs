@@ -81,6 +81,10 @@ pub fn unit(v: Vec3) -> Vec3 {
 }
 
 /// Same hash as `random(seed, id, channel)` in src/tree.js.
+pub fn is_root(id: &str) -> bool {
+    id.starts_with("root-")
+}
+
 pub fn random(seed: i64, id: &str, channel: &str) -> f64 {
     let mut hash = (seed as i32 as u32) ^ 0x811c_9dc5;
     for byte in id.bytes().chain(":".bytes()).chain(channel.bytes()) {
@@ -207,7 +211,7 @@ impl<'a> Grower<'a> {
     /// Gravity and light steer the growth direction; mirrors `tropism` in src/tree.js.
     fn tropism(&self, id: &str, parent: Option<&str>, delta: Vec3) -> Vec3 {
         let p = self.p;
-        if p.gravity == 0.0 && p.phototropism == 0.0 {
+        if (p.gravity == 0.0 && p.phototropism == 0.0) || is_root(id) {
             return delta;
         }
         let size = hypot(delta);
@@ -271,9 +275,11 @@ impl<'a> Grower<'a> {
                 let size = hypot(*o);
                 scale(*o, (length * 0.23 / if size == 0.0 { 1.0 } else { size }).min(1.0))
             }
+            // Roots wander sideways over the ground instead of arching down.
+            None if is_root(&id) => [angle.cos() * length * 0.12, 0.0, angle.sin() * length * 0.12],
             None => [angle.cos() * amount, if parent.is_some() { -amount * 0.55 } else { 0.0 }, angle.sin() * amount],
         };
-        let sags = p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id);
+        let sags = p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id) && !is_root(&id);
         let chord = scale(subtract(end, start), 1.0 / length);
         let along_chord = |vector: Vec3| -> f64 {
             vector.iter().zip(chord).map(|(value, axis)| *value * axis).sum()
@@ -597,6 +603,37 @@ impl<'a> Grower<'a> {
         self.shades.iter().fold(1.0, |light, v| {
             if entry_fraction(start, end, v, 0.0).is_none() { light } else { light * (1.0 - v.strength.unwrap_or(0.5) * 0.9) }
         })
+    }
+
+    /// Woody roots: `roots` segments `root-N` leaving the trunk base, spread evenly with jitter and running out over
+    /// the ground, half buried at their tips. Buttress starts them higher on the trunk. They carry no leaves, flowers
+    /// or twigs, ignore tropisms, and can be pruned, pinned and bent like branches.
+    fn roots(&mut self, trunk: usize, height: f64) {
+        let p = self.p;
+        let trunk_radius = self.segments[trunk].radius;
+        let maturity = 0.35 + 0.65 * p.age;
+        for i in 0..p.roots {
+            let id = format!("root-{}", i + 1);
+            let angle = (i as f64 + 0.5 + (random(p.seed, &id, "angle") - 0.5) * 0.6) * 2.0 * PI / p.roots as f64;
+            let radius = trunk_radius * p.root_size * (0.8 + 0.4 * random(p.seed, &id, "size"));
+            let length = (trunk_radius * 9.0).min(height * 0.5) * p.root_spread * maturity * (0.7 + 0.6 * random(p.seed, &id, "reach"));
+            let (x, z) = (angle.cos(), angle.sin());
+            // The base sits inside the trunk's flare, higher for buttresses; the tip lies at ground level.
+            let rise = radius * 0.7 + p.buttress * trunk_radius * 1.5;
+            let start = [x * trunk_radius * 0.15, rise, z * trunk_radius * 0.15];
+            let delta = [x * length, -rise, z * length];
+            if let Some(index) = self.segment(id.clone(), Some("trunk"), start, delta, radius, radius * 0.25) {
+                // Two sideways wiggles keep roots from running dead straight; edited spines win.
+                if p.spines.get(&id).is_none() {
+                    let side = [-z, 0.0, x];
+                    self.segments[index].nodes = Some((0..2).map(|k| {
+                        scale(side, (random(p.seed, &id, &format!("wiggle-{}", k)) - 0.5) * 0.25 * length)
+                    }).collect());
+                } else if let Some(nodes) = p.spines.get(&id) {
+                    self.segments[index].nodes = Some(nodes.clone());
+                }
+            }
+        }
     }
 
     fn grow_twigs(&mut self, parent_index: usize) {
@@ -994,5 +1031,11 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     }
     }
     let (flowers, fruit) = g.reproduce(trunk);
+    // Roots last: they take no leaves, flowers or light, and leave every other segment unchanged.
+    if p.form == "woody" && p.roots > 0 {
+        if let Some(index) = trunk {
+            g.roots(index, height);
+        }
+    }
     Tree { segments: g.segments, leaves, flowers, fruit, bodies }
 }

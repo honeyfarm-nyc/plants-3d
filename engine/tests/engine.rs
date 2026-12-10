@@ -623,3 +623,33 @@ fn bark_tiling_scales_and_offsets_only_the_bark_uvs() {
     let leaves: Vec<usize> = plain.foliage.iter().flatten().map(|&i| i - 1).collect();
     assert!(leaves.iter().all(|&i| plain.uv[i] == tiled.uv[i]), "leaf UVs are unchanged");
 }
+
+#[test]
+fn roots_run_out_from_the_trunk_base_without_changing_the_crown() {
+    let plain = grow(&project(json!({ "branches": 6, "twigs": 2, "leaves": 3 })));
+    let rooted_project = project(json!({ "branches": 6, "twigs": 2, "leaves": 3, "roots": 5, "rootFlare": 0.6, "buttress": 0.5 }));
+    let rooted = grow(&rooted_project);
+    let roots: Vec<_> = rooted.segments.iter().filter(|s| s.id.starts_with("root-")).collect();
+    assert_eq!(roots.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["root-1", "root-2", "root-3", "root-4", "root-5"]);
+    for root in &roots {
+        assert_eq!(root.parent.as_deref(), Some("trunk"));
+        assert!(root.start[1] > 0.0 && root.end[1].abs() < 1e-9, "{} starts on the trunk and ends at the ground", root.id);
+        assert!(root.end[0].hypot(root.end[2]) > root.start[0].hypot(root.start[2]) + 0.5, "{} runs outward", root.id);
+    }
+    assert_eq!(rooted.segments.len(), plain.segments.len() + 5);
+    assert_eq!(rooted.leaves.len(), plain.leaves.len(), "roots carry no leaves");
+    assert!(rooted.segments.iter().zip(&plain.segments).all(|(a, b)| a.id == b.id && a.end == b.end), "the crown is unchanged");
+    // The flare widens only the base of the trunk.
+    let trunk = &rooted.segments[0];
+    let plain_project = project(json!({ "branches": 6, "twigs": 2, "leaves": 3 }));
+    assert!(plants_engine::mesh::radius_at(&rooted_project, trunk, 0.0) > 1.8 * plants_engine::mesh::radius_at(&plain_project, trunk, 0.0));
+    assert!((plants_engine::mesh::radius_at(&rooted_project, trunk, 0.5) / plants_engine::mesh::radius_at(&plain_project, trunk, 0.5) - 1.0).abs() < 1e-3);
+    let geometry = mesh(&rooted_project, &rooted);
+    assert!(geometry.vertices.iter().chain(&geometry.normals).flatten().all(|v| v.is_finite()));
+    assert!(geometry.parts.iter().any(|part| part.id == "root-3"));
+    // Roots prune like branches, and herbs never grow them.
+    let pruned = grow(&project(json!({ "branches": 6, "roots": 5, "pruned": ["root-2"] })));
+    assert!(pruned.segments.iter().all(|s| s.id != "root-2") && pruned.segments.iter().any(|s| s.id == "root-3"));
+    let herb = grow(&project(json!({ "form": "stem", "height": 0.4, "stemDiameter": 0.006, "roots": 5 })));
+    assert!(herb.segments.iter().all(|s| !s.id.starts_with("root-")));
+}

@@ -125,6 +125,15 @@ plant from sapling to maturity and interpolates those samples over five seconds.
   Canvas 2D painter when neither is available. The status bar names the renderer.
   Add `?renderer=webgl2` or `?renderer=canvas` to the Studio URL to force a path.
 
+### Roots
+
+Trees no longer stop abruptly at the ground. On the **Roots** node (woody plants), **Trunk flare** (`rootFlare`)
+widens the trunk where it meets the ground, **Roots** (`roots`) runs surface roots out from the base, **Root
+thickness** and **Root length** size them, and **Buttress** (`buttress`) turns them into tall planks that climb the
+trunk, as on figs and kapok trees. Roots are segments named `root-1`, `root-2`, …, so they can be selected, pruned,
+pinned, and bent like branches. See the `english-oak` and `moreton-bay-fig` presets, or
+`node apps/cli/main.js export --preset english-oak --roots 8 --buttress 0.4 --output oak.glb`.
+
 ### Species library
 
 Run `node apps/cli/main.js presets` to list the library, or `presets --category shrub --json`.
@@ -135,7 +144,8 @@ Regenerate these previews with `npm run thumbnails`.
 | --- | --- | --- | --- |
 | ![Silver birch](docs/images/presets/silver-birch.png) | `silver-birch` | Silver birch (*Betula pendula*). Slender, light crown with pale bark and small leaves. | Trees |
 | ![European beech](docs/images/presets/european-beech.png) | `european-beech` | European beech (*Fagus sylvatica*). Broad, rounded crown of smooth grey limbs, grown by space colonization with welded branch junctions. | Trees |
-| ![English oak](docs/images/presets/english-oak.png) | `english-oak` | English oak (*Quercus robur*). Broad, spreading crown on a stout trunk with crooked limbs. | Trees |
+| ![Moreton Bay fig](docs/images/presets/moreton-bay-fig.png) | `moreton-bay-fig` | Moreton Bay fig (*Ficus macrophylla*). Massive, wide-spreading evergreen on a heavily buttressed trunk with long surface roots. | Trees |
+| ![English oak](docs/images/presets/english-oak.png) | `english-oak` | English oak (*Quercus robur*). Broad, spreading crown on a stout, flared trunk with crooked limbs and surface roots. | Trees |
 | ![Sugar maple](docs/images/presets/sugar-maple.png) | `sugar-maple` | Sugar maple (*Acer saccharum*). Dense, rounded crown with upswept branches and large leaves. | Trees |
 | ![Weeping willow](docs/images/presets/weeping-willow.png) | `weeping-willow` | Weeping willow (*Salix babylonica*). Arching branches with long, hanging twigs and narrow leaves. | Trees |
 | ![Lombardy poplar](docs/images/presets/lombardy-poplar.png) | `lombardy-poplar` | Lombardy poplar (*Populus nigra 'Italica'*). Tall, narrow column of upright branches. | Trees |
