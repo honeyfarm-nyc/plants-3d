@@ -49,6 +49,11 @@ export const fields = {
   fruitCount: { label: "Fruit per cluster", min: 1, max: 12, value: 1, step: 1 },
   stalks: { label: "Flower stalks", min: 1, max: 32, value: 1, step: 1 },
   weld: { label: "Junction weld", min: 0, max: 1, value: 0, step: 0.05 },
+  rootFlare: { label: "Trunk flare", min: 0, max: 1, value: 0, step: 0.05 },
+  roots: { label: "Roots", min: 0, max: 16, value: 0, step: 1 },
+  rootSize: { label: "Root thickness (× trunk)", min: 0.1, max: 1.5, value: 0.45, step: 0.05 },
+  rootSpread: { label: "Root length", min: 0.1, max: 3, value: 1, step: 0.05 },
+  buttress: { label: "Buttress", min: 0, max: 1, value: 0, step: 0.05 },
   attractors: { label: "Crown attractors", min: 50, max: 5000, value: 800, step: 1 },
   crownBase: { label: "Crown base (× height)", min: 0, max: 0.95, value: 0.35, step: 0.05 },
   clump: { label: "Clump width (m)", min: 0.005, max: 3, value: 0.15, step: 0.005 },
@@ -143,7 +148,7 @@ export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSi
 export const herbaceousFields = ["stemDiameter", "leafAngle"];
 
 // Settings that only apply to particular growth forms; Studio hides them for other forms.
-export const formFields = { crown: ["woody"], crownShape: ["woody"], attractors: ["woody"], crownBase: ["woody"], clump: ["grass"], supportDiameter: ["climber"], stalks: ["rosette", "succulent", "bulb", "grass"] };
+export const formFields = { rootFlare: ["woody"], roots: ["woody"], rootSize: ["woody"], rootSpread: ["woody"], buttress: ["woody"], crown: ["woody"], crownShape: ["woody"], attractors: ["woody"], crownBase: ["woody"], clump: ["grass"], supportDiameter: ["climber"], stalks: ["rosette", "succulent", "bulb", "grass"] };
 
 export const connections = {
   branches: { trunk: "Trunk", none: "Disconnected" },
@@ -171,6 +176,7 @@ export function leafSources(form) {
 
 export const stages = [
   { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter"] },
+  { name: "Roots", fields: ["rootFlare", "roots", "rootSize", "rootSpread", "buttress"] },
   { id: "branches", name: "Branches", fields: ["crown", "crownShape", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
@@ -180,7 +186,7 @@ export const stages = [
 
 // Twig numbers above 3 and levels below 4 come from space-colonization crowns. Regrowth shoots sprout from pruning
 // cuts: "branch-2/regrowth-1" replaces the cut "branch-2".
-export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){0,12}|trunk(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){1,12})$/;
+export const segmentId = /^(?:root-[1-9][0-9]?|branch-[1-9][0-9]{0,2}(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){0,12}|trunk(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){1,12})$/;
 
 // Modelling settings a preset owns. Applying a preset resets them to their defaults before applying its own,
 // so nothing carries over from the previous plant (a birch after an ivy is a tree, not a climber). The seed,

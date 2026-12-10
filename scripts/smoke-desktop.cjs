@@ -125,7 +125,7 @@ app.whenReady().then(async () => {
       document.querySelector("#restore").click();
       await waitForPreview();
       const restored = select.options.length;
-      document.querySelectorAll("#nodes button")[2].click();
+      [...document.querySelectorAll("#nodes button")].find(button => button.textContent.includes("Twigs")).click();
       const input = document.querySelector("#node-input");
       input.value = "trunk";
       input.dispatchEvent(new Event("change"));
@@ -180,7 +180,7 @@ app.whenReady().then(async () => {
         const detail = document.querySelector("#parameters input");
         detail.value = "0";
         detail.dispatchEvent(new Event("input"));
-        document.querySelectorAll("#nodes button")[2].click();
+        [...document.querySelectorAll("#nodes button")].find(button => button.textContent.includes("Twigs")).click();
         const source = document.querySelector("#node-input");
         source.value = "branches";
         source.dispatchEvent(new Event("change"));

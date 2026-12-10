@@ -20,10 +20,10 @@ const species = [
       barkColor: "#cdc6b3", leafColor: "#91af56" }
   },
   {
-    id: "english-oak", category: "tree", label: "English oak", scientificName: "Quercus robur", version: 1,
-    description: "Broad, spreading crown on a stout trunk with crooked limbs.",
+    id: "english-oak", category: "tree", label: "English oak", scientificName: "Quercus robur", version: 2,
+    description: "Broad, spreading crown on a stout, flared trunk with crooked limbs and surface roots.",
     settings: { graph: { leaves: "twigs" }, height: 16, branches: 26, spread: 2.1, curvature: 0.3, twigs: 3, twigDepth: 2, spineNodes: 4, gnarl: 0.13,
-      gravity: 0.1, leaves: 14, leafSize: 0.2, barkColor: "#5e4a39", leafColor: "#5f7f34" }
+      gravity: 0.1, leaves: 14, leafSize: 0.2, rootFlare: 0.5, roots: 6, rootSize: 0.4, barkColor: "#5e4a39", leafColor: "#5f7f34" }
   },
   {
     id: "sugar-maple", category: "tree", label: "Sugar maple", scientificName: "Acer saccharum", version: 1,
@@ -131,6 +131,13 @@ const species = [
     description: "Broad, rounded crown of smooth grey limbs, grown by space colonization with welded branch junctions.",
     settings: { crown: "colonization", crownShape: "ellipsoid", crownBase: 0.25, height: 14, spread: 1.25, attractors: 2500,
       weld: 0.5, leaves: 20, leafSize: 0.4, barkColor: "#8c8a84", leafColor: "#5f8f3f" }
+  },
+  {
+    id: "moreton-bay-fig", category: "tree", label: "Moreton Bay fig", scientificName: "Ficus macrophylla", version: 1,
+    description: "Massive, wide-spreading evergreen on a heavily buttressed trunk with long surface roots.",
+    settings: { crown: "colonization", crownShape: "dome", crownBase: 0.2, height: 18, spread: 1.6, attractors: 1400, weld: 0.5,
+      rootFlare: 0.8, roots: 9, rootSize: 0.55, rootSpread: 1.4, buttress: 0.7, leaves: 10, leafSize: 0.3, leafShape: "elliptic",
+      leafWidth: 0.45, barkColor: "#7d7466", leafColor: "#3f6f32" }
   },
   {
     id: "feather-reed-grass", category: "grass", label: "Feather reed grass", scientificName: "Calamagrostis × acutiflora", version: 1,
