@@ -125,6 +125,15 @@ plant from sapling to maturity and interpolates those samples over five seconds.
   Canvas 2D painter when neither is available. The status bar names the renderer.
   Add `?renderer=webgl2` or `?renderer=canvas` to the Studio URL to force a path.
 
+### Roots
+
+Trees no longer stop abruptly at the ground. On the **Roots** node (woody plants), **Trunk flare** (`rootFlare`)
+widens the trunk where it meets the ground, **Roots** (`roots`) runs surface roots out from the base, **Root
+thickness** and **Root length** size them, and **Buttress** (`buttress`) turns them into tall planks that climb the
+trunk, as on figs and kapok trees. Roots are segments named `root-1`, `root-2`, …, so they can be selected, pruned,
+pinned, and bent like branches. See the `english-oak` and `moreton-bay-fig` presets, or
+`node apps/cli/main.js export --preset english-oak --roots 8 --buttress 0.4 --output oak.glb`.
+
 ### Species library
 
 Run `node apps/cli/main.js presets` to list the library, or `presets --category shrub --json`.
@@ -135,7 +144,10 @@ Regenerate these previews with `npm run thumbnails`.
 | --- | --- | --- | --- |
 | ![Silver birch](docs/images/presets/silver-birch.png) | `silver-birch` | Silver birch (*Betula pendula*). Slender, light crown with pale bark and small leaves. | Trees |
 | ![European beech](docs/images/presets/european-beech.png) | `european-beech` | European beech (*Fagus sylvatica*). Broad, rounded crown of smooth grey limbs, grown by space colonization with welded branch junctions. | Trees |
-| ![English oak](docs/images/presets/english-oak.png) | `english-oak` | English oak (*Quercus robur*). Broad, spreading crown on a stout trunk with crooked limbs. | Trees |
+| ![Coconut palm](docs/images/presets/coconut-palm.png) | `coconut-palm` | Coconut palm (*Cocos nucifera*). Slender, leaning trunk under a crown of arching feather fronds, with a cluster of coconuts. | Trees |
+| ![Mexican fan palm](docs/images/presets/mexican-fan-palm.png) | `mexican-fan-palm` | Mexican fan palm (*Washingtonia robusta*). Tall, straight trunk topped by a compact head of round, fan-shaped leaves on long stalks. | Trees |
+| ![Moreton Bay fig](docs/images/presets/moreton-bay-fig.png) | `moreton-bay-fig` | Moreton Bay fig (*Ficus macrophylla*). Massive, wide-spreading evergreen on a heavily buttressed trunk with long surface roots. | Trees |
+| ![English oak](docs/images/presets/english-oak.png) | `english-oak` | English oak (*Quercus robur*). Broad, spreading crown on a stout, flared trunk with crooked limbs and surface roots. | Trees |
 | ![Sugar maple](docs/images/presets/sugar-maple.png) | `sugar-maple` | Sugar maple (*Acer saccharum*). Dense, rounded crown with upswept branches and large leaves. | Trees |
 | ![Weeping willow](docs/images/presets/weeping-willow.png) | `weeping-willow` | Weeping willow (*Salix babylonica*). Arching branches with long, hanging twigs and narrow leaves. | Trees |
 | ![Lombardy poplar](docs/images/presets/lombardy-poplar.png) | `lombardy-poplar` | Lombardy poplar (*Populus nigra 'Italica'*). Tall, narrow column of upright branches. | Trees |
@@ -187,6 +199,10 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
   neck and flower `stalks`.
 - `climber`: `branches` runners that twine up a pole of `supportDiameter` to `height` metres, or, when `wall` is set,
   spread across the wall with their leaves held flat against it (like ivy). The support itself is not generated.
+- `palm`: an unbranched trunk (`stemDiameter` thick, up to 1 m) crowned by `branches` fronds of `frondLength`
+  metres. `frondType` is `pinnate` (feather fronds with `leaves` leaflet pairs, like coconut and date palms) or `fan`
+  (a fan of `leaves` segments at the end of a bare stalk, like Washingtonia). Fruit hangs around the crown. Palms
+  stay in metres.
 
 `leafWidth` (all forms) and `leafAngle` (non-woody forms) shape the leaves. Herbaceous plants are usually a
 few centimetres to a metre tall, so Studio shows their height, stem diameter, and leaf length in centimetres.
@@ -368,7 +384,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, roots, 3D flower shapes (bells, trumpets), climbing on scene geometry, and more species |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, roots and buttresses, palms, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, cacti and bamboo, climbing on scene geometry, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, spatial shade boxes, stepped light competition (self-shading and neighbouring crowns, with shedding of shaded branches), and dated pruning with regrowth | Shade-avoidance stretching, root competition, and full light simulation across a whole forest |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |

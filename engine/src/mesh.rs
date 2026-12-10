@@ -62,17 +62,22 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         let first = m.vertices.len() + 1;
         let stride = sides + 1;
         let length = hypot(subtract(item.end, item.start));
-        let rings = base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1);
+        let flared = item.parent.is_none() && p.root_flare > 0.0 && p.form == "woody";
+        // A flared trunk gets extra rings packed toward the ground, where its radius changes fastest.
+        let rings = base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1) * if flared { 2 } else { 1 };
+        let spacing = |step: f64| if flared { step * step } else { step };
         let frame = |fraction: f64| {
             let tangent = direction_at(item, fraction);
             let transverse = cross(reference, tangent);
             let u = unit(if hypot(transverse) > 1e-8 { transverse } else { cross([0.0, 0.0, 1.0], tangent) });
             (u, cross(tangent, u))
         };
-        let taper = |fraction: f64| item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
+        let taper = |fraction: f64| radius_at(p, item, fraction);
+        // Roots start inside the flared trunk base and grow out through it, so they need no weld.
+        let root = crate::grow::is_root(&item.id);
         // Welding: where the child leaves its parent, each side of the tube starts on the parent's surface.
-        let joint = match (p.weld > 0.0, item.parent.as_deref().and_then(|id| index.get(id))) {
-            (true, Some(parent)) if length > 1e-9 => junction(parent, item, &taper, &frame, sides, p.weld, length,
+        let joint = match (p.weld > 0.0 && !root, item.parent.as_deref().and_then(|id| index.get(id))) {
+            (true, Some(parent)) if length > 1e-9 => junction(p, parent, item, &taper, &frame, sides, p.weld, length,
                 *v_start.get(parent.id.as_str()).unwrap_or(&0.0)),
             _ => None,
         };
@@ -82,14 +87,21 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
             let step = ring as f64 / rings as f64;
             for side in 0..=sides {
                 let start = joint.as_ref().map_or(0.0, |j| j.starts[side % sides]);
-                let fraction = start + (1.0 - start) * step;
+                let fraction = start + (1.0 - start) * spacing(step);
                 let (u, v) = frame(fraction);
                 let center = centerline(item, fraction);
                 let flare = joint.as_ref().map_or(1.0, |j| j.flare(fraction));
                 let radius = taper(fraction) * flare;
                 let angle = 2.0 * PI * (side % sides) as f64 / sides as f64;
-                let radial = add(scale(u, angle.cos()), scale(v, angle.sin()));
-                let point = add(center, scale(radial, radius));
+                let mut radial = add(scale(u, angle.cos()), scale(v, angle.sin()));
+                let mut point = add(center, scale(radial, radius));
+                // Buttress roots are tall planks near the trunk: stretch the section vertically, easing out along it.
+                if root && p.buttress > 0.0 {
+                    // Only the upper half rises, so the plank stands on the ground and climbs the trunk.
+                    let stretch = p.buttress * 4.0 * (1.0 - fraction).powi(2) * if radial[1] > 0.0 { 1.0 } else { 0.0 };
+                    point[1] += radial[1] * radius * stretch;
+                    radial = unit([radial[0], radial[1] / (1.0 + stretch), radial[2]]);
+                }
                 // The seam ring blends toward the parent's surface normal so lighting runs smoothly across the joint.
                 let normal = match (&joint, ring) {
                     (Some(j), 0) => j.blend(point, radial),
@@ -269,12 +281,23 @@ impl Joint {
     }
 }
 
+/// Tube radius at `fraction` along a segment: the usual taper, widened near the ground on a flared woody trunk.
+pub fn radius_at(p: &Project, item: &Segment, fraction: f64) -> f64 {
+    let radius = item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
+    if item.parent.is_some() || p.root_flare <= 0.0 || p.form != "woody" {
+        return radius;
+    }
+    let length = hypot(subtract(item.end, item.start));
+    let rise = fraction * length / (item.radius * 2.5).max(1e-9);
+    radius * (1.0 + p.root_flare * 1.4 * (-rise).exp())
+}
+
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 #[allow(clippy::too_many_arguments)]
-fn junction(parent: &Segment, child: &Segment, taper: &dyn Fn(f64) -> f64, frame: &dyn Fn(f64) -> (Vec3, Vec3), sides: usize,
+fn junction(p: &Project, parent: &Segment, child: &Segment, taper: &dyn Fn(f64) -> f64, frame: &dyn Fn(f64) -> (Vec3, Vec3), sides: usize,
     weld: f64, length: f64, parent_v: f64) -> Option<Joint> {
     // Attachment: the parent's centreline point nearest the child's base.
     let distance = |f: f64| hypot(subtract(centerline(parent, f), child.start));
@@ -297,7 +320,7 @@ fn junction(parent: &Segment, child: &Segment, taper: &dyn Fn(f64) -> f64, frame
     }
     let center = centerline(parent, best);
     let axis = direction_at(parent, best);
-    let parent_radius = parent.tip + (parent.radius - parent.tip) * (1.0 - best).powf(1.25);
+    let parent_radius = radius_at(p, parent, best);
     let parent_length = hypot(subtract(parent.end, parent.start));
     // The collar widens the child by up to 80% of its radius, but never beyond 95% of the parent's radius, so the
     // joint ring always fits on the parent's surface (a child as thick as its parent narrows slightly instead).

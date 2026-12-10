@@ -9,7 +9,7 @@ import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.4.0";
 
-const units = { frondLength: "m", barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { frondLength: "m", rootFlare: "fraction 0-1", rootSize: "fraction of trunk radius", rootSpread: "multiple of default length", buttress: "fraction 0-1", barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -45,6 +45,11 @@ const descriptions = {
   fruitCount: "Fruits per cluster.",
   fruitColor: "Fruit colour, #RRGGBB.",
   frondLength: "Palms only: frond length in metres at maturity (young palms have shorter fronds).",
+  rootFlare: "Woody trunks only: how much the trunk widens where it meets the ground (0 none, 1 about 2.4 times the radius at the base).",
+  roots: "Woody plants only: roots root-1 … root-N running out over the ground from the trunk base (0 none). They can be pruned, pinned, bent and given spines like branches; set weld to blend them into the trunk.",
+  rootSize: "Root base radius as a fraction of the trunk radius.",
+  rootSpread: "Root length as a multiple of the default (about 9 trunk radii at maturity).",
+  buttress: "Buttress roots (0-1): roots start higher on the trunk and are tall, narrow planks near it, as on figs and kapok trees.",
   weld: "Welded branch junctions: 0 keeps overlapping tubes (classic); above 0 each child branch starts on its parent's surface with a collar this wide (fraction of its radius), blended normals, continuous bark UVs, and no hidden end cap.",
   attractors: "Space-colonization crowns: attraction points scattered in the crown envelope (more gives denser, finer crowns; scaled by age).",
   crownBase: "Space-colonization crowns: where the crown starts, as a fraction of height (the trunk is bare below it).",
@@ -158,7 +163,7 @@ export function catalogue() {
     fruitKinds,
     flowerShapes,
     frondTypes,
-    segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]; space-colonization crowns number every split (twig-M up to 999, up to 12 levels).",
+    segmentIds: "trunk, root-N (woody roots), branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]; space-colonization crowns number every split (twig-M up to 999, up to 12 levels).",
     export: { formats: ["glb", "obj", "usda"], animations: ["none", "growth", "wind"], note: "Animations, wind data, billboards and textures require GLB; USDA (OpenUSD text) carries geometry, normals, UVs and UsdPreviewSurface colours.",
       windData: { flag: "--wind-data", values: ["attributes", "uv"], default: "attributes",
         description: "GLB wind data: custom attributes _BRANCH_PIVOT, _WIND_WEIGHT, _BRANCH_LEVEL, _WIND_PHASE (always), plus with uv the same data packed into TEXCOORD_1-3 for engines that drop custom attributes. The layout is in mesh.extras.plants3dWind; see docs/wind.md." },
@@ -212,7 +217,7 @@ const vector = { type: "array", items: { type: "number", minimum: -300, maximum:
 const point = { type: "array", items: { type: "number", minimum: -500, maximum: 500 }, minItems: 3, maxItems: 3 };
 // Twig numbers above 3 and levels below 4 come from space-colonization crowns; regrowth shoots sprout from cuts.
 const shoot = "(?:/(?:twig-[1-9][0-9]{0,2}|regrowth-[12]))";
-const segment = "^(?:branch-[1-9][0-9]{0,2}" + shoot + "{0,12}|trunk" + shoot + "{1,12})$";
+const segment = "^(?:branch-[1-9][0-9]{0,2}" + shoot + "{0,12}|root-[1-9][0-9]?|trunk" + shoot + "{1,12})$";
 const segmentOrTrunk = segment.replace("(?:branch-", "(?:trunk|branch-");
 
 export function schema() {

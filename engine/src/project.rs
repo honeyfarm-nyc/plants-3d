@@ -93,6 +93,10 @@ fn frond_length() -> f64 {
     3.0
 }
 
+fn root_size() -> f64 {
+    0.45
+}
+
 fn one_f64() -> f64 {
     1.0
 }
@@ -243,6 +247,18 @@ pub struct Project {
     pub frond_type: String,
     #[serde(default = "frond_length")]
     pub frond_length: f64,
+    /// Trunk flare at the ground (0-1), and woody roots: count, base radius as a fraction of the trunk's, length as a
+    /// multiple of the default, and buttress (0-1: roots start higher and are tall, narrow planks near the trunk).
+    #[serde(default)]
+    pub root_flare: f64,
+    #[serde(default)]
+    pub roots: u32,
+    #[serde(default = "root_size")]
+    pub root_size: f64,
+    #[serde(default = "one_f64")]
+    pub root_spread: f64,
+    #[serde(default)]
+    pub buttress: f64,
     /// Woody crown generator: "procedural" (the classic branches and twigs) or "colonization" (space colonization).
     #[serde(default = "procedural")]
     pub crown: String,
