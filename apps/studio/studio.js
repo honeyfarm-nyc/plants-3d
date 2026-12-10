@@ -243,6 +243,7 @@ function showStage(index) {
     label.textContent = factor === 1 ? name : name.replace("(m)", "(cm)");
     const input = document.createElement("input");
     input.type = key in materials ? "color" : "number";
+    input.dataset.field = key;
     if (key === "age") input.id = "maturity-parameter";
     input.min = shown(spec.min);
     input.max = shown(spec.max);
