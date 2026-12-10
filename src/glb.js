@@ -26,13 +26,25 @@ function writer() {
   let byteLength = 0;
   return {
     views, accessors,
-    accessor(data, components, type, { target, bounded = false } = {}) {
-      const array = type === 5125 ? Uint32Array.from(data) : Float32Array.from(data);
-      const bytes = new Uint8Array(array.buffer);
+    // `type` is a glTF component type: 5126 float, 5125 uint32, 5122 int16, 5120 int8. Vertex attributes whose elements
+    // are not a multiple of four bytes (VEC3 of int8 or int16) are padded to a four-byte stride, as glTF requires.
+    accessor(data, components, type, { target, bounded = false, normalized = false } = {}) {
+      const Kind = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5122: Int16Array, 5120: Int8Array }[type];
+      const array = Kind.from(data);
+      const element = components * Kind.BYTES_PER_ELEMENT;
+      const stride = target === 34962 && element % 4 ? align(element) : element;
+      let bytes = new Uint8Array(array.buffer);
+      if (stride !== element) {
+        const padded = new Uint8Array(stride * (array.length / components));
+        for (let i = 0; i < array.length / components; i++) padded.set(bytes.subarray(i * element, (i + 1) * element), i * stride);
+        bytes = padded;
+      }
       const view = { buffer: 0, byteOffset: byteLength, byteLength: bytes.length };
       if (target) view.target = target;
+      if (stride !== element) view.byteStride = stride;
       const definition = { bufferView: views.length, componentType: type,
         count: array.length / components, type: components === 1 ? "SCALAR" : "VEC" + components };
+      if (normalized) definition.normalized = true;
       if (bounded) {
         definition.min = Array(components).fill(Infinity);
         definition.max = Array(components).fill(-Infinity);
@@ -157,15 +169,26 @@ export function tangents(geometry) {
 // phases) and one primitive per surface material. Bark and foliage are always the plant's first two materials;
 // flower and fruit materials are added only when used. With windData "uv", the wind data is also packed into
 // TEXCOORD_1-3 for engines that drop custom attributes. Returns the mesh, its primitives, and the wind weights.
-function plantMesh(out, materials, textures, state, geometry, { windData = "attributes" } = {}) {
+// With `quantize`, positions are int16 in a box around the plant and normals and tangents normalized int8
+// (KHR_mesh_quantization); the returned `dequantize` ({ translation, scale }) maps them back to metres and belongs on
+// the node that holds the mesh. _BRANCH_PIVOT (and UV-packed pivots) use the same quantized space as the positions.
+function plantMesh(out, materials, textures, state, geometry, { windData = "attributes", quantize = false } = {}) {
   const { vertices, normals, uv, parts } = geometry;
-  const attributes = {
+  const box = quantize ? quantization(vertices) : null;
+  const place = box ? point => point.map((value, i) => (value - box.translation[i]) / box.scale) : point => point;
+  const snorm8 = values => values.map(value => Math.round(Math.max(-1, Math.min(1, value)) * 127));
+  const attributes = box ? {
+    POSITION: out.accessor(vertices.flatMap(point => place(point).map(Math.round)), 3, 5122, { target: 34962, bounded: true }),
+    NORMAL: out.accessor(snorm8(normals.flat()), 3, 5120, { target: 34962, normalized: true }),
+    TEXCOORD_0: out.accessor(uv.flat(), 2, 5126, { target: 34962 })
+  } : {
     POSITION: out.accessor(vertices.flat(), 3, 5126, { target: 34962, bounded: true }),
     NORMAL: out.accessor(normals.flat(), 3, 5126, { target: 34962 }),
     TEXCOORD_0: out.accessor(uv.flat(), 2, 5126, { target: 34962 })
   };
   if (usesNormalMaps(state)) {
-    attributes.TANGENT = out.accessor(tangents(geometry), 4, 5126, { target: 34962 });
+    attributes.TANGENT = box ? out.accessor(snorm8(tangents(geometry)), 4, 5120, { target: 34962, normalized: true })
+      : out.accessor(tangents(geometry), 4, 5126, { target: 34962 });
   }
   // Seasonal palettes (e.g. autumn) colour each leaf through COLOR_0; wood vertices stay white.
   const tints = foliageTints(state, geometry);
@@ -180,8 +203,9 @@ function plantMesh(out, materials, textures, state, geometry, { windData = "attr
   for (const part of parts) {
     const level = depth.get(part.id);
     const phase = phaseOf(part.id);
+    const pivot = place(part.pivot);
     for (let i = part.first; i < part.first + part.count; i++) {
-      pivots.push(...part.pivot);
+      pivots.push(...pivot);
       weights.push(windWeight(vertices[i][1], state.height));
       levels.push(level);
       phases.push(phase);
@@ -223,9 +247,40 @@ function plantMesh(out, materials, textures, state, geometry, { windData = "attr
     for (const face of faces) {
       for (let i = 1; i + 1 < face.length; i++) indices.push(face[0] - 1, face[i] - 1, face[i + 1] - 1);
     }
-    primitives.push({ attributes, material, indices: out.accessor(indices, 1, 5125, { target: 34963 }) });
+    // Quantized meshes use 16-bit indices when they fit.
+    const narrow = box && vertices.length <= 65535;
+    primitives.push({ attributes, material, indices: out.accessor(indices, 1, narrow ? 5123 : 5125, { target: 34963 }) });
   }
-  return { mesh: { primitives, extras: { plants3dWind: windMetadata(state, maxLevel, windData) } }, primitives, weights };
+  const wind = windMetadata(state, maxLevel, windData);
+  if (box) wind.quantized = "POSITION and _BRANCH_PIVOT are int16 / quantized units; the mesh node's translation and scale convert them to metres";
+  return { mesh: { primitives, extras: { plants3dWind: wind } }, primitives, weights, dequantize: box };
+}
+
+// A uniform quantization box: integers in [-32767, 32767] around the centre of the vertices' bounds.
+function quantization(vertices) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const point of vertices) for (let i = 0; i < 3; i++) {
+    min[i] = Math.min(min[i], point[i]);
+    max[i] = Math.max(max[i], point[i]);
+  }
+  if (!vertices.length) return { translation: [0, 0, 0], scale: 1 };
+  const translation = min.map((value, i) => (value + max[i]) / 2);
+  const half = Math.max(1e-6, ...max.map((value, i) => (value - min[i]) / 2));
+  return { translation, scale: half / 32767 };
+}
+
+// Composes an instance transform (position p, rotation r radians about +Y, uniform scale σ) with a dequantization
+// box D (translation t, uniform scale s): `nodes` gives the TRS of I·D for a plain node; `instance` gives D⁻¹·I·D for
+// EXT_mesh_gpu_instancing, whose transforms apply before the node's own (D).
+function composed({ position, rotation, scale }, box) {
+  const t = box?.translation ?? [0, 0, 0], s = box?.scale ?? 1;
+  const [c, n] = [Math.cos(rotation), Math.sin(rotation)];
+  const turned = [c * t[0] + n * t[2], t[1], -n * t[0] + c * t[2]].map(value => value * scale);
+  const quaternion = [0, Math.sin(rotation / 2), 0, Math.cos(rotation / 2)];
+  return {
+    nodes: { translation: position.map((value, i) => value + turned[i]), rotation: quaternion, scale: [scale * s, scale * s, scale * s] },
+    instance: { translation: position.map((value, i) => (value + turned[i] - t[i]) / s), rotation: quaternion, scale: [scale, scale, scale] }
+  };
 }
 
 // Images and textures, added on first use and shared between materials and plants: procedural bark and leaf
@@ -285,22 +340,33 @@ function textureTable(out) {
 
 export const windDataModes = ["attributes", "uv"];
 
-export function glb(input, { animation = "none", meshAtAge, windData = "attributes" } = {}) {
+export function glb(input, { animation = "none", meshAtAge, windData = "attributes", quantize = false } = {}) {
   if (!["none", "growth", "wind"].includes(animation)) throw new Error("Invalid GLB animation");
   if (!windDataModes.includes(windData)) throw new Error("Invalid wind data mode");
+  if (quantize && animation !== "none") {
+    throw new PlantsError("INVALID_PARAMETER", "Quantized GLBs cannot carry growth or wind animation", { field: "quantize" });
+  }
   const state = project(input);
   const age = animation === "growth" ? 1 : state.age;
   const geometry = meshAtAge?.(age) ?? mesh({ ...state, age });
   const out = writer();
   const materials = [];
   const textures = textureTable(out);
-  const { mesh: plant, primitives, weights } = plantMesh(out, materials, textures, state, geometry, { windData });
+  const { mesh: plant, primitives, weights, dequantize } = plantMesh(out, materials, textures, state, geometry, { windData, quantize });
   const data = {
     asset: { version: "2.0", generator: "Plants 3D Studio" },
     scene: 0, scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0, name: "Plant" }],
     meshes: [plant], materials, accessors: out.accessors, bufferViews: out.views, buffers: []
   };
+  if (dequantize) {
+    // The quantized mesh sits on a child node that scales it back to metres; the Plant node (and any colliders) stay
+    // in metres.
+    data.nodes = [{ name: "Plant", children: [1] },
+      { name: "Plant mesh", mesh: 0, translation: dequantize.translation, scale: Array(3).fill(dequantize.scale) }];
+    data.extensionsUsed = ["KHR_mesh_quantization"];
+    data.extensionsRequired = ["KHR_mesh_quantization"];
+  }
   textures.finish(data);
 
   function animate(name, times, frames, keyWeights) {
@@ -361,7 +427,7 @@ function addColliders(data, colliders = []) {
       extras: { segment: id.replace(/#\d+$/, "") }
     });
   }
-  data.nodes[0].children = children;
+  data.nodes[0].children = [...data.nodes[0].children ?? [], ...children];
   data.nodes[0].extras = { ...data.nodes[0].extras, plants3dColliders: colliders.map(({ id, start, end, radius }) =>
     ({ id, start, end, radius })) };
   data.extensions = { ...data.extensions, KHR_implicit_shapes: { shapes } };
@@ -370,28 +436,64 @@ function addColliders(data, colliders = []) {
 
 // A scene of instanced plants: each asset ({ name, state, geometry, extras? }) becomes one mesh stored once, and each
 // instance ({ name, asset, position, rotation (radians about +Y), scale, extras? }) a node that references it.
-export function glbScene(assets, instances, { name = "Forest" } = {}) {
+// `instancing: "gpu"` writes one node per asset with EXT_mesh_gpu_instancing (one draw per asset and material instead
+// of one per tree; instance names are kept in the node's extras as plants3dInstances); `quantize` stores each asset with
+// KHR_mesh_quantization. Both are required extensions when used.
+export const instancingModes = ["nodes", "gpu"];
+
+export function glbScene(assets, instances, { name = "Forest", instancing = "nodes", quantize = false } = {}) {
+  if (!instancingModes.includes(instancing)) throw new Error("Invalid instancing mode");
   const out = writer();
   const materials = [];
   const textures = textureTable(out);
+  const boxes = [];
   const meshes = assets.map(asset => {
-    const { mesh: plant } = plantMesh(out, materials, textures, project(asset.state), asset.geometry);
+    const { mesh: plant, dequantize } = plantMesh(out, materials, textures, project(asset.state), asset.geometry, { quantize });
+    boxes.push(dequantize);
     return { ...plant, name: asset.name, ...(asset.extras ? { extras: asset.extras } : {}) };
   });
-  const nodes = [{ name, children: instances.map((_, i) => i + 1) }, ...instances.map(instance => ({
-    name: instance.name, mesh: instance.asset,
-    translation: instance.position,
-    rotation: [0, Math.sin(instance.rotation / 2), 0, Math.cos(instance.rotation / 2)],
-    scale: [instance.scale, instance.scale, instance.scale],
-    ...(instance.extras ? { extras: instance.extras } : {})
-  }))];
+  let children;
+  if (instancing === "gpu") {
+    children = assets.map((asset, index) => {
+      const members = instances.filter(instance => instance.asset === index);
+      if (!members.length) return null;
+      const transforms = members.map(instance => composed(instance, boxes[index]).instance);
+      const box = boxes[index];
+      return {
+        name: asset.name, mesh: index,
+        ...(box ? { translation: box.translation, scale: Array(3).fill(box.scale) } : {}),
+        extensions: { EXT_mesh_gpu_instancing: { attributes: {
+          TRANSLATION: out.accessor(transforms.flatMap(t => t.translation), 3, 5126),
+          ROTATION: out.accessor(transforms.flatMap(t => t.rotation), 4, 5126),
+          SCALE: out.accessor(transforms.flatMap(t => t.scale), 3, 5126)
+        } } },
+        extras: { ...asset.extras, plants3dInstances: members.map(instance => instance.name) }
+      };
+    }).filter(Boolean);
+  } else {
+    children = instances.map(instance => ({
+      name: instance.name, mesh: instance.asset, ...composed(instance, boxes[instance.asset]).nodes,
+      ...(instance.extras ? { extras: instance.extras } : {})
+    }));
+  }
+  const nodes = [{ name, children: children.map((_, i) => i + 1) }, ...children];
   const data = {
     asset: { version: "2.0", generator: "Plants 3D Studio" },
     scene: 0, scenes: [{ nodes: [0] }], nodes, meshes, materials,
     accessors: out.accessors, bufferViews: out.views, buffers: []
   };
+  const required = [...instancing === "gpu" ? ["EXT_mesh_gpu_instancing"] : [], ...quantize ? ["KHR_mesh_quantization"] : []];
+  if (required.length) Object.assign(data, { extensionsUsed: required, extensionsRequired: required });
   textures.finish(data);
   return out.finish(data);
+}
+
+// Draw calls a scene needs: one per primitive per mesh node, or per asset with GPU instancing.
+export function drawCalls(assets, instances, instancing = "nodes") {
+  const primitives = assets.map(asset => faceGroups(asset.geometry).filter(faces => faces.length).length);
+  return instancing === "gpu"
+    ? primitives.filter((_, index) => instances.some(instance => instance.asset === index)).reduce((a, b) => a + b, 0)
+    : instances.reduce((sum, instance) => sum + primitives[instance.asset], 0);
 }
 
 function windWeight(y, height) {

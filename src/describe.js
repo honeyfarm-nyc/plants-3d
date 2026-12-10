@@ -180,6 +180,8 @@ export function catalogue() {
     export: { formats: ["glb", "obj", "usda"], animations: ["none", "growth", "wind"], note: "Animations, wind data, billboards and textures require GLB; USDA (OpenUSD text) carries geometry, normals, UVs and UsdPreviewSurface colours.",
       windData: { flag: "--wind-data", values: ["attributes", "uv"], default: "attributes",
         description: "GLB wind data: custom attributes _BRANCH_PIVOT, _WIND_WEIGHT, _BRANCH_LEVEL, _WIND_PHASE (always), plus with uv the same data packed into TEXCOORD_1-3 for engines that drop custom attributes. The layout is in mesh.extras.plants3dWind; see docs/wind.md." },
+      quantize: { flag: "--quantize", outputField: "quantize: true",
+        description: "Smaller GLB with KHR_mesh_quantization (a required extension): int16 positions, int8 normals and tangents, 16-bit indices when they fit. The mesh moves to a child node \"Plant mesh\" whose translation and scale convert back to metres; _BRANCH_PIVOT is in the same quantized units. Not with animation or billboards." },
       billboard: { flags: ["--billboard", "--billboard-planes 1-8 (default 3)", "--billboard-size 64-2048 (default 512)"],
         description: "Far-distance impostor GLB: crossed, double-sided quads textured from an atlas of the plant rendered from each plane's direction, alpha-masked so the crown keeps its silhouette. 2 triangles per plane; layout in mesh.extras.plants3dBillboard." } },
     spec: {
@@ -187,7 +189,7 @@ export function catalogue() {
         name: "Optional job name used in results.",
         preset: "Optional preset ID applied first.",
         project: "Partial or full project; overrides the preset.",
-        outputs: "[{ path, format?: glb|obj|usda, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
+        outputs: "[{ path, format?: glb|obj|usda, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, quantize?: true, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
         budget: "{ maxTriangles }: picks the most detailed LOD that fits, else BUDGET_EXCEEDED.",
         preview: "{ path, views?, size?, background? }: PNG preview of the generated plant.",
         variants: "{ count: 1-1000, seed?: sequential|random }: numbered copies with different seeds.",
@@ -203,6 +205,8 @@ export function catalogue() {
           assets: "Asset path template (default assets/{name}.glb; .glb or .obj). Each species writes `variants` assets named <name>-<n>, once each.",
           placements: "Required .json: tool version, assets (path relative to this file, preset, presetVersion, seed, project, stats, sha256) and instances (id, asset, position, rotation radians about +Y, scale, height).",
           scene: "Optional .glb scene: each asset mesh stored once, one node per instance referencing it (glTF instancing), node extras.asset names the asset.",
+          instancing: "nodes (default: one node per tree) or gpu: one node per asset with EXT_mesh_gpu_instancing (a required extension), one draw call per asset and material; tree IDs in node extras.plants3dInstances. The scene output reports drawCalls and bytes.",
+          quantize: "true stores the scene's meshes with KHR_mesh_quantization (int16 positions, int8 normals, 16-bit indices; a required extension).",
           budget: "{ maxTriangles } per asset: picks each asset's most detailed LOD that fits."
         },
         example: { name: "mixed-wood", forest: { seed: 7, area: [40, 30], count: 40, spacing: 4, scale: [0.8, 1.2],

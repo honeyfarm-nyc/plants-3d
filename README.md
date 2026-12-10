@@ -125,6 +125,13 @@ plant from sapling to maturity and interpolates those samples over five seconds.
   Canvas 2D painter when neither is available. The status bar names the renderer.
   Add `?renderer=webgl2` or `?renderer=canvas` to the Studio URL to force a path.
 
+### Smaller GLBs and GPU instancing
+
+`--quantize` stores a GLB with 16-bit positions and 8-bit normals (`KHR_mesh_quantization`), about 20% smaller for a
+typical tree. Forest specs take `"instancing": "gpu"`, which draws every tree of an asset in one call
+(`EXT_mesh_gpu_instancing`; 15 draw calls instead of 1,254 for a 500-tree birch and pine forest), and `"quantize": true`.
+Both are required extensions, so check that your engine supports them; plain nodes remain the default.
+
 ### Colliders for game engines
 
 Set **Colliders** on the Output node (`colliders`, up to 64) to add collision capsules for the thickest wood; **Collider

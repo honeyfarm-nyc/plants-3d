@@ -19,6 +19,10 @@ attributes have the same width because Blender 4.2 to 5.1 import mixed-width cus
 fail about half the time. A shader that declares them as `float` reads x, so the example below works unchanged.
 Metadata `version` 1 exports (before December 2026) stored them as SCALAR.
 
+Quantized exports (`--quantize`, KHR_mesh_quantization) store positions as int16 on a child node named `Plant mesh`
+whose translation and scale convert them back to metres. `_BRANCH_PIVOT` is in the same quantized units as `POSITION`,
+so shader maths on object-space positions works unchanged; `plants3dWind.quantized` notes it.
+
 Every vertex of one part (a segment, leaf, flower, or fruit) shares its pivot, level, and phase. The layout is also
 recorded in `meshes[n].extras.plants3dWind` (`version`, `height`, `maxLevel`, and attribute descriptions).
 

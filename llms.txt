@@ -18,6 +18,7 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: t
 - `--bark-image FILE`, `--bark-normal-image`, `--leaf-image`, `--leaf-normal-image`, `--petal-image`, `--petal-normal-image` (PNG/JPEG, `none` clears; `"images": { "bark": "…" }` in a spec project, relative to the spec) with `--bark-tile-u`, `--bark-tile-v`, `--bark-offset-u`, `--bark-offset-v`: your own textures, embedded in GLB.
 - `--form palm --frond-type pinnate|fan --frond-length M`: palms (unbranched trunk, `--branches` fronds, `--leaves` leaflet pairs or fan segments, fruit at the crown).
 - `--form cactus --cactus-shape columnar|globular|pads` with `--ribs`, `--rib-depth`, `--spine-length`, `--spine-color`: cacti (`--branches` arms, offsets or pads).
+- `--quantize`: smaller GLB (KHR_mesh_quantization). Forest specs: `"instancing": "gpu"` (EXT_mesh_gpu_instancing) and `"quantize": true`; the scene output reports `drawCalls`.
 - `--colliders N` (0-64) with `--collider-min F`: collision capsules for game engines (GLB KHR_physics_rigid_bodies, USD UsdPhysics).
 - `--form bamboo --bamboo-habit clumping|running --internodes N --clump M`: bamboo culms with node rings and leaf sprays (`--branches` culms, `--leaves` per spray).
 - `--roots N` (0-16) with `--root-flare`, `--root-size`, `--root-spread`, `--buttress`: woody trunk flare and surface or buttress roots (`root-N` IDs, prunable like branches).

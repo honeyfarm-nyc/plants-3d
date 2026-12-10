@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { deflateSync, inflateSync } from "node:zlib";
 import { embedImages, resolveImages } from "./images.js";
 import { textureFiles } from "../../src/texture-files.js";
-import { billboardGlb, exportAges, glb, glbScene, windDataModes } from "../../src/glb.js";
+import { billboardGlb, drawCalls, exportAges, glb, glbScene, instancingModes, windDataModes } from "../../src/glb.js";
 import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
@@ -17,7 +17,7 @@ import { usda } from "../../src/usd.js";
 const specError = (field, message, allowed) => new PlantsError("INVALID_SPEC", message, { field, allowed });
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const specKeys = ["name", "preset", "project", "outputs", "budget", "preview", "variants", "batch"];
-const forestKeys = ["name", "forest", "assets", "placements", "scene", "budget"];
+const forestKeys = ["name", "forest", "assets", "placements", "scene", "instancing", "quantize", "budget"];
 const forestFields = ["seed", "area", "count", "spacing", "scale", "rotate", "species", "lod"];
 const speciesKeys = ["name", "preset", "project", "weight", "variants"];
 export const sha256 = content => createHash("sha256").update(content).digest("hex");
@@ -109,7 +109,11 @@ function expand(spec, base, prefix) {
       if (format !== "glb") throw specError(field + ".billboard", "Billboard export requires GLB");
       if (animation !== "none") throw specError(field + ".animation", "Billboards are not animated");
     }
-    return { path: output.path, format, animation, lod: output.lod, windData,
+    if (output.quantize !== undefined && typeof output.quantize !== "boolean") throw specError(field + ".quantize", "quantize must be true or false");
+    if (output.quantize && (format !== "glb" || animation !== "none" || billboard)) {
+      throw specError(field + ".quantize", "Quantization applies to unanimated GLB mesh outputs");
+    }
+    return { path: output.path, format, animation, lod: output.lod, windData, ...(output.quantize ? { quantize: true } : {}),
       ...(billboard ? { billboard: billboard === true ? {} : billboard } : {}) };
   });
   const maxTriangles = spec.budget?.maxTriangles;
@@ -200,6 +204,10 @@ function expandForest(spec, base, at) {
   }
   const forest = spec.forest;
   if (!record(forest)) throw specError(at("forest"), "forest must be an object");
+  if (spec.instancing !== undefined && !instancingModes.includes(spec.instancing)) {
+    throw specError(at("instancing"), "instancing must be nodes or gpu", instancingModes);
+  }
+  if (spec.quantize !== undefined && typeof spec.quantize !== "boolean") throw specError(at("quantize"), "quantize must be true or false");
   for (const key of Object.keys(forest)) {
     if (!forestFields.includes(key)) throw specError(at("forest." + key), "Unknown forest field " + key, forestFields);
   }
@@ -297,7 +305,8 @@ function expandForest(spec, base, at) {
       position: [round(x), 0, round(z)], rotation: round(rotation), scale: round(size) };
   });
   return { kind: "forest", name: spec.name ?? "forest", base, seed, area, count, spacing, assets, instances,
-    placements: place(spec.placements), scene: spec.scene && place(spec.scene), budget: maxTriangles };
+    placements: place(spec.placements), scene: spec.scene && place(spec.scene), budget: maxTriangles,
+    instancing: spec.instancing ?? "nodes", quantize: spec.quantize ?? false };
 }
 
 async function save(path, content) {
@@ -388,7 +397,7 @@ export async function runJob(job, engine) {
     const textures = output.format !== "glb" ? textureFiles(state, stem, { deflate: deflateSync, geometry: result.meshes[0] }) : { files: [], maps: {} };
     const content = output.format === "obj" ? obj(state, result.meshes[0], { materials })
       : output.format === "usda" ? usda(state, result.meshes[0], { name: stem, maps: textures.maps })
-      : glb(state, { animation: output.animation, windData: output.windData, meshAtAge: age => byAge.get(age) });
+      : glb(state, { animation: output.animation, windData: output.windData, quantize: output.quantize, meshAtAge: age => byAge.get(age) });
     outputs.push({ path: output.path, format: output.format, animation: output.animation, lod: level,
       ...(output.windData !== "attributes" ? { windData: output.windData } : {}), triangles, ...await written(output.path, content) });
     if (materials) {
@@ -459,10 +468,13 @@ async function runForest(job, engine) {
   };
   const outputs = [{ path: job.placements, format: "json", ...await written(job.placements, JSON.stringify(placements, null, 2) + "\n") }];
   if (job.scene) {
-    const scene = glbScene(built.map(asset => ({ ...asset, extras: { asset: asset.name } })), instances.map(instance => ({
+    const sceneAssets = built.map(asset => ({ ...asset, extras: { asset: asset.name } }));
+    const sceneInstances = instances.map(instance => ({
       name: instance.id, asset: index.get(instance.asset), position: instance.position, rotation: instance.rotation,
-      scale: instance.scale, extras: { asset: instance.asset } })), { name: job.name });
-    outputs.push({ path: job.scene, format: "glb", ...await written(job.scene, scene) });
+      scale: instance.scale, extras: { asset: instance.asset } }));
+    const scene = glbScene(sceneAssets, sceneInstances, { name: job.name, instancing: job.instancing, quantize: job.quantize });
+    outputs.push({ path: job.scene, format: "glb", instancing: job.instancing, ...(job.quantize ? { quantize: true } : {}),
+      drawCalls: drawCalls(sceneAssets, sceneInstances, job.instancing), ...await written(job.scene, scene) });
   }
   outputs.push(...records.map(record => ({ path: record.path, format: record.format, asset: record.name,
     triangles: record.stats.triangles, bytes: record.bytes, sha256: record.sha256 })));
