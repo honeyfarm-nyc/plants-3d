@@ -29,7 +29,7 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: t
 - `--season spring|summer|autumn|winter` (or `"season"` in a spec project): seasonal foliage on the same tree.
 - `--self-shading 0-1`, `--volume neighbor:X0,Y0,Z0,X1,Y1,Z1,DENSITY`, `--prune ID@AGE`, `--regrowth 0-1`: light competition within the crown and with neighbouring plants, and regrowth after dated pruning cuts (new shoots `ID/regrowth-1`, `-2`).
 - `inspect [project flags] --json`: segment hierarchy, triangle count, and bounds.
-- `export --billboard [--billboard-planes N] [--billboard-size PX]`: far-distance impostor GLB (crossed quads with a silhouette atlas). `--wind-data uv` packs wind pivots, weights, levels, and phases into TEXCOORD_1-3; see docs/wind.md.
+- `export --billboard [--billboard-planes N] [--billboard-size PX]`: far-distance impostor GLB (crossed quads with a silhouette atlas). `export --impostor [--impostor-frames N] [--impostor-size PX] [--impostor-sphere]`: octahedral impostor GLB (one quad, albedo/normal/depth atlases; layout in mesh extras, shader guide in docs/engines.md). Plant GLBs carry LOD switching hints in the Plant node's extras (plants3dLod). `--wind-data uv` packs wind pivots, weights, levels, and phases into TEXCOORD_1-3; see docs/wind.md.
 - `mcp`: Model Context Protocol server on stdio (tools: describe_parameters, generate_plant, render_preview, inspect_plant).
 
 Add `--json` to get one result envelope on stdout: `{ok, outputs, stats, warnings}` or `{ok:false, error:{code, message, field, allowed}}`. Exit codes: 0 ok, 2 invalid input, 3 generation failed or budget exceeded, 4 write failed.

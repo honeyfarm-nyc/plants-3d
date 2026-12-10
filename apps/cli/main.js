@@ -5,12 +5,12 @@ import { applyPreset, categories, connections, fields, forms, leafSourceAfter, m
 import { mtl, obj } from "../../src/tree.js";
 import { usda } from "../../src/usd.js";
 
-import { billboardGlb, exportAges, glb, windDataModes } from "../../src/glb.js";
+import { billboardGlb, exportAges, glb, impostorGlb, windDataModes } from "../../src/glb.js";
 import { catalogue, cliVersion, schema } from "../../src/describe.js";
 import { errorEnvelope, exitCodeFor, invalid, PlantsError } from "../../src/errors.js";
 import { plantStats } from "../../src/stats.js";
 import { faceGroups } from "../../src/surfaces.js";
-import { billboardAtlas, renderPreview } from "../../src/render.js";
+import { billboardAtlas, impostorAtlas, renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 import { embedImages, relativeImages, resolveImages } from "./images.js";
 import { applyNodePreset, resolveNodePreset } from "../../src/node-presets.js";
@@ -69,6 +69,7 @@ const help = `Plants 3D CLI
   --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
   --format obj|glb|usda --animation none|growth|wind --wind-data attributes|uv --quantize
   --billboard --billboard-planes 1-8 --billboard-size 64-2048 --backend js|cpu|auto|cuda
+  --impostor --impostor-frames 2-32 --impostor-size 16-512 --impostor-sphere   octahedral impostor GLB
   --prune ID[@AGE] --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID --spine ID=X,Y,Z;X,Y,Z --unspine ID
   Prune, restore, pin, unpin, bend, and unbend flags may be repeated.`;
@@ -97,6 +98,10 @@ export function parse(argv) {
       format: { type: "string" },
       animation: { type: "string" },
       billboard: { type: "boolean" },
+      impostor: { type: "boolean" },
+      "impostor-frames": { type: "string" },
+      "impostor-size": { type: "string" },
+      "impostor-sphere": { type: "boolean" },
       "billboard-planes": { type: "string" },
       "billboard-size": { type: "string" },
       "wind-data": { type: "string" },
@@ -354,9 +359,9 @@ async function run() {
   if (command !== "timeline" && ["frames", "from", "to"].some(key => values[key] !== undefined)) {
     throw usage("--frames, --from, and --to are timeline options");
   }
-  if (command !== "export" && (values.format || values.animation || values.billboard ||
-      ["billboard-planes", "billboard-size", "wind-data", "quantize"].some(key => values[key] !== undefined))) {
-    throw usage("--format, --animation, --wind-data, --quantize, and --billboard options are export options");
+  if (command !== "export" && (values.format || values.animation || values.billboard || values.impostor ||
+      ["billboard-planes", "billboard-size", "wind-data", "quantize", "impostor-frames", "impostor-size", "impostor-sphere"].some(key => values[key] !== undefined))) {
+    throw usage("--format, --animation, --wind-data, --quantize, --billboard, and --impostor options are export options");
   }
   if (command !== "render" && ["views", "size", "background"].some(key => values[key] !== undefined)) {
     throw usage("--views, --size, and --background are render options");
@@ -488,6 +493,19 @@ async function evaluate(command, state, values, json, engine) {
   if (format !== "glb" && values["wind-data"] !== undefined) throw invalid("windData", "Wind data export requires GLB");
   if (values.quantize && format !== "glb") throw invalid("quantize", "Quantization requires GLB");
   if (values.quantize && animation !== "none") throw invalid("quantize", "Quantized GLBs cannot carry growth or wind animation");
+  if (values.impostor || values["impostor-frames"] !== undefined || values["impostor-size"] !== undefined || values["impostor-sphere"]) {
+    if (values.billboard) throw invalid("impostor", "Choose --billboard or --impostor");
+    if (values.quantize) throw invalid("quantize", "Impostors are not quantized");
+    if (format !== "glb") throw invalid("impostor", "Impostor export requires GLB");
+    if (animation !== "none") throw invalid("animation", "Impostors are not animated");
+    const integer = (flag, fallback) => values[flag] === undefined ? fallback : Number(values[flag]);
+    const { trees: [tree], meshes: [surface], backend } = await engine.generate(state, [state.age], true);
+    const atlas = impostorAtlas(state, surface, { frames: integer("impostor-frames", 8), size: integer("impostor-size", 128),
+      hemi: !values["impostor-sphere"], inflate: inflateSync });
+    return { backend, format, warnings: atlas.warnings, stats: { ...plantStats(tree, surface), impostor: { frames: atlas.frames,
+      size: atlas.size, layout: atlas.hemi ? "hemi-octahedral" : "octahedral", radius: atlas.radius, triangles: 2 } },
+      content: impostorGlb(state, atlas, { deflate: deflateSync, geometry: surface }) };
+  }
   if (values.billboard || values["billboard-planes"] !== undefined || values["billboard-size"] !== undefined) {
     if (values.quantize) throw invalid("quantize", "Billboards are not quantized");
     if (format !== "glb") throw invalid("billboard", "Billboard export requires GLB");

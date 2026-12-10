@@ -45,6 +45,7 @@ too. Invalid input throws a `PlantsError` whose `code` (one of `errorCodes`) and
 | `obj(project, mesh, { materials })`, `mtl(project)` | Wavefront OBJ and its material library. |
 | `usda(project, mesh, { name })` | OpenUSD text stage: one mesh per surface with UsdPreviewSurface materials. |
 | `renderPreview(project, mesh, { views, size })`, `billboardAtlas`, `billboardGlb`, `views` | Software-rendered previews (`{ png, width, height, views }`) and billboard impostors. |
+| `impostorAtlas(project, mesh, { frames, size, hemi })`, `impostorGlb(project, atlas, { geometry })`, `octahedralDirection(u, v, hemi)`, `lodHints(project, mesh)`, `lodScreenSizes` | Octahedral impostors (albedo, normal and depth atlases) and LOD switching hints. |
 | `plantStats(tree, mesh)`, `triangleCount(mesh)` | Bounds and counts. |
 | `seasonNames` | Seasons accepted by the `season` field. |
 | `PlantsError`, `errorCodes` | Validation errors. |

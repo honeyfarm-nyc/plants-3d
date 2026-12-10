@@ -14,6 +14,8 @@ Moss; empty surfaces are left out; Moss uses the bark texture tinted by the moss
 | Wind data ([docs/wind.md](wind.md)) | Custom attributes or UV channels | — | — |
 | Animation | Growth (morph targets) or baked wind sway | — | — |
 | Billboard impostor | ✓ (`--billboard`) | — | — |
+| Octahedral impostor | ✓ (`--impostor`): quad + albedo, normal and depth atlases | — | — |
+| LOD switching hints | `plants3dLod` extras on the Plant node | — | — |
 | Instanced forest scene | ✓ (`glbScene`, forest specs) | — | — |
 | Checked by | Tests; Khronos glTF Validator (0 errors, 0 warnings) and Blender import (`scripts/verify-blender.py`) when run by hand | OpenUSD validators and topology checks (`scripts/verify-usd.py`, run in CI on Linux) | Tests |
 
@@ -66,6 +68,30 @@ picks the format.
 - **GLB**: `new GLTFLoader().load("oak.glb", gltf => scene.add(gltf.scene))`. The wind attributes arrive as
   `geometry.attributes._wind_weight` etc. (three.js lower-cases custom attribute names); the GLSL in
   [docs/wind.md](wind.md) shows a sway shader.
+
+## Distant plants: LOD switching and octahedral impostors
+
+Every plant GLB's `Plant` node has `extras.plants3dLod`: the bounding sphere (`center`, `radius` in metres) and
+`switchBelowScreenSize` — the fraction of the screen height the sphere's diameter covers below which to switch to the
+next level (LOD 0 → LOD 1 → LOD 2 → impostor; defaults 0.45, 0.2, 0.08, 0.01) — with a `crossfade` hint (`dither`
+over 10% of each range). Unity's LOD Group, Unreal's HLOD screen sizes and Godot's visibility ranges take these values
+directly; three.js's `LOD` wants distances: `distance = radius / (screenSize × tan(fov / 2))`.
+
+`export --impostor` (spec output `"impostor": true` or `{ "frames": 12, "size": 128, "hemi": false }`) writes the last
+level: one quad and three atlases of `frames` × `frames` cells, the plant seen from directions on an octahedral grid
+over the upper hemisphere (or the whole sphere). `mesh.extras.plants3dImpostor` gives the layout. A shader for it:
+
+1. Vertex: turn the quad to face the camera, centred on `center`, `2 × radius` across.
+2. Direction to the camera from `center`, in the plant's object space, `d` (normalised; for `hemi`, clamp `d.y ≥ 0`).
+3. Grid position: hemi-octahedral `p = (d.x, d.z) / (|d.x| + |d.y| + |d.z|)`, `uv = (p.x + p.y, p.x − p.y)`; octahedral
+   `uv = (d.x, d.z) / (|d.x| + |d.y| + |d.z|)`, folded with `((1 − |uv.y|) sign uv.x, (1 − |uv.x|) sign uv.y)` when `d.y < 0`.
+   `cell = (uv × 0.5 + 0.5) × frames − 0.5`.
+4. Sample the three (or four, for blending) cells around `cell`, each at the quad's UV within its cell, and blend by
+   the fractional part; alpha-test the albedo at 0.5.
+5. Light with the normal atlas (world space, `n = rgb × 2 − 1`, rotated by the plant's transform) and, for correct
+   intersections, offset depth by `(r × 2 − 1) × radius` toward the camera.
+
+The atlases are rendered by the same software renderer as previews, so they are deterministic for a seed.
 
 ## Other DCC tools
 

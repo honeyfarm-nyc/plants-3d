@@ -6,12 +6,12 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { deflateSync, inflateSync } from "node:zlib";
 import { embedImages, resolveImages } from "./images.js";
 import { textureFiles } from "../../src/texture-files.js";
-import { billboardGlb, drawCalls, exportAges, glb, glbScene, instancingModes, windDataModes } from "../../src/glb.js";
+import { billboardGlb, drawCalls, exportAges, glb, glbScene, impostorGlb, instancingModes, windDataModes } from "../../src/glb.js";
 import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
 import { applyNodePreset, nodePresets, validNodePreset } from "../../src/node-presets.js";
-import { billboardAtlas, renderPreview } from "../../src/render.js";
+import { billboardAtlas, impostorAtlas, renderPreview } from "../../src/render.js";
 import { plantStats, triangleCount } from "../../src/stats.js";
 import { mtl, obj } from "../../src/tree.js";
 import { usda } from "../../src/usd.js";
@@ -111,12 +111,22 @@ function expand(spec, base, prefix) {
       if (format !== "glb") throw specError(field + ".billboard", "Billboard export requires GLB");
       if (animation !== "none") throw specError(field + ".animation", "Billboards are not animated");
     }
+    const impostor = output.impostor;
+    if (impostor !== undefined) {
+      if (impostor !== true && (!record(impostor) || Object.keys(impostor).some(key => !["frames", "size", "hemi"].includes(key)))) {
+        throw specError(field + ".impostor", "impostor is true or { frames?: 2-32, size?: 16-512, hemi?: true|false }");
+      }
+      if (billboard) throw specError(field + ".impostor", "An output is a billboard or an impostor, not both");
+      if (format !== "glb") throw specError(field + ".impostor", "Impostor export requires GLB");
+      if (animation !== "none") throw specError(field + ".animation", "Impostors are not animated");
+    }
     if (output.quantize !== undefined && typeof output.quantize !== "boolean") throw specError(field + ".quantize", "quantize must be true or false");
-    if (output.quantize && (format !== "glb" || animation !== "none" || billboard)) {
+    if (output.quantize && (format !== "glb" || animation !== "none" || billboard || impostor)) {
       throw specError(field + ".quantize", "Quantization applies to unanimated GLB mesh outputs");
     }
     return { path: output.path, format, animation, lod: output.lod, windData, ...(output.quantize ? { quantize: true } : {}),
-      ...(billboard ? { billboard: billboard === true ? {} : billboard } : {}) };
+      ...(billboard ? { billboard: billboard === true ? {} : billboard } : {}),
+      ...(impostor ? { impostor: impostor === true ? {} : impostor } : {}) };
   });
   const maxTriangles = spec.budget?.maxTriangles;
   if (spec.budget !== undefined && (!record(spec.budget) || !Number.isInteger(maxTriangles) || maxTriangles < 1)) {
@@ -407,6 +417,19 @@ export async function runJob(job, engine) {
     const ages = exportAges(state.age, output.animation);
     const result = await geometry(level, ages);
     backend = result.backend;
+    if (output.impostor) {
+      let atlas;
+      try {
+        atlas = impostorAtlas(state, result.meshes[0], { ...output.impostor, inflate: inflateSync });
+      } catch (error) {
+        if (error instanceof PlantsError) error.field = "outputs." + error.field;
+        throw error;
+      }
+      outputs.push({ path: output.path, format: "glb", impostor: { frames: atlas.frames, size: atlas.size,
+        layout: atlas.hemi ? "hemi-octahedral" : "octahedral", radius: Math.round(atlas.radius * 1e4) / 1e4 }, lod: level, triangles: 2,
+        ...await written(output.path, impostorGlb(state, atlas, { deflate: deflateSync, geometry: result.meshes[0] })) });
+      continue;
+    }
     if (output.billboard) {
       let atlas;
       try {

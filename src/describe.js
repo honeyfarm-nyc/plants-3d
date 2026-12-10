@@ -192,14 +192,16 @@ export function catalogue() {
       quantize: { flag: "--quantize", outputField: "quantize: true",
         description: "Smaller GLB with KHR_mesh_quantization (a required extension): int16 positions, int8 normals and tangents, 16-bit indices when they fit. The mesh moves to a child node \"Plant mesh\" whose translation and scale convert back to metres; _BRANCH_PIVOT is in the same quantized units. Not with animation or billboards." },
       billboard: { flags: ["--billboard", "--billboard-planes 1-8 (default 3)", "--billboard-size 64-2048 (default 512)"],
-        description: "Far-distance impostor GLB: crossed, double-sided quads textured from an atlas of the plant rendered from each plane's direction, alpha-masked so the crown keeps its silhouette. 2 triangles per plane; layout in mesh.extras.plants3dBillboard." } },
+        description: "Far-distance impostor GLB: crossed, double-sided quads textured from an atlas of the plant rendered from each plane's direction, alpha-masked so the crown keeps its silhouette. 2 triangles per plane; layout in mesh.extras.plants3dBillboard." },
+      impostor: { flags: ["--impostor", "--impostor-frames 2-32 (default 8)", "--impostor-size 16-512 (default 128, pixels per frame)", "--impostor-sphere (full sphere instead of the upper hemisphere)"],
+        description: "Octahedral impostor GLB for distant plants: one quad plus three atlases (albedo with alpha, world-space normals, depth) of the plant rendered from frames × frames directions on a hemi-octahedral (or octahedral) grid. A shader turns the quad toward the camera and blends the nearest cells; formulas and encodings in mesh.extras.plants3dImpostor, shader guide in docs/engines.md. Every plant GLB's Plant node carries extras.plants3dLod: bounding sphere, screen-size thresholds for LOD 0 → 1 → 2 → impostor, and a dither crossfade hint." } },
     spec: {
       fields: {
         name: "Optional job name used in results.",
         preset: "Optional preset ID applied first.",
         nodePresets: "Optional list of node presets (built-in IDs, preset objects, or .json files relative to the spec) applied after preset and before project.",
         project: "Partial or full project; overrides the preset.",
-        outputs: "[{ path, format?: glb|obj|usda, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, quantize?: true, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
+        outputs: "[{ path, format?: glb|obj|usda, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, quantize?: true, billboard?: true|{ planes?, size? }, impostor?: true|{ frames?, size?, hemi? } }]; paths are relative to the spec file. A billboard or impostor output writes that impostor GLB instead of the mesh.",
         budget: "{ maxTriangles }: picks the most detailed LOD that fits, else BUDGET_EXCEEDED.",
         preview: "{ path, views?, size?, background? }: PNG preview of the generated plant.",
         variants: "{ count: 1-1000, seed?: sequential|random }: numbered copies with different seeds.",

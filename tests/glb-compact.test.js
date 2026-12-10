@@ -46,7 +46,8 @@ test("quantized GLBs store int16 positions that dequantize back to the mesh", ()
   assert.ok(small.length < plain.length * 0.85, "smaller: " + small.length + " vs " + plain.length);
   const { gltf, read } = parse(small);
   assert.deepEqual(gltf.extensionsRequired, ["KHR_mesh_quantization"]);
-  assert.deepEqual(gltf.nodes[0], { name: "Plant", children: [1] });
+  assert.deepEqual({ ...gltf.nodes[0], extras: undefined }, { name: "Plant", children: [1], extras: undefined });
+  assert.ok(gltf.nodes[0].extras.plants3dLod, "LOD hints stay on the Plant node");
   const node = gltf.nodes[1];
   const attributes = gltf.meshes[0].primitives[0].attributes;
   assert.equal(gltf.accessors[attributes.POSITION].componentType, 5122);
