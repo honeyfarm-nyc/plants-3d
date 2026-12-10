@@ -85,6 +85,22 @@ fn flat_flower() -> String {
     "flat".into()
 }
 
+fn columnar() -> String {
+    "columnar".into()
+}
+
+fn ribs() -> u32 {
+    12
+}
+
+fn rib_depth() -> f64 {
+    0.12
+}
+
+fn spine_length() -> f64 {
+    0.03
+}
+
 fn pinnate() -> String {
     "pinnate".into()
 }
@@ -247,6 +263,16 @@ pub struct Project {
     pub frond_type: String,
     #[serde(default = "frond_length")]
     pub frond_length: f64,
+    /// Cacti: "columnar" (saguaro, with `branches` arms), "globular" (barrel, with `branches` offsets) or "pads"
+    /// (prickly pear, `branches` pads); `ribs` and `rib_depth` shape the stems; areoles carry spines of `spine_length`.
+    #[serde(default = "columnar")]
+    pub cactus_shape: String,
+    #[serde(default = "ribs")]
+    pub ribs: u32,
+    #[serde(default = "rib_depth")]
+    pub rib_depth: f64,
+    #[serde(default = "spine_length")]
+    pub spine_length: f64,
     /// Trunk flare at the ground (0-1), and woody roots: count, base radius as a fraction of the trunk's, length as a
     /// multiple of the default, and buttress (0-1: roots start higher and are tall, narrow planks near the trunk).
     #[serde(default)]

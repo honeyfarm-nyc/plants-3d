@@ -682,3 +682,43 @@ fn palms_grow_an_unbranched_trunk_with_a_crown_of_fronds() {
         assert!(m.vertices.iter().flatten().all(|v| v.is_finite()));
     }
 }
+
+#[test]
+fn cacti_grow_ribbed_stems_arms_pads_and_spines() {
+    let columnar = project(json!({ "form": "cactus", "height": 6, "stemDiameter": 0.5, "branches": 3, "ribs": 12,
+        "inflorescence": "single" }));
+    let tree = grow(&columnar);
+    let ids: Vec<&str> = tree.segments.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["trunk", "branch-1", "branch-1/twig-1", "branch-2", "branch-2/twig-1", "branch-3", "branch-3/twig-1"]);
+    assert!(tree.leaves.is_empty(), "cacti have no leaves");
+    for arm in tree.segments.iter().filter(|s| s.id.ends_with("twig-1")) {
+        assert!(arm.end[1] - arm.start[1] > 0.5 && arm.start[0].hypot(arm.start[2]) > 0.4, "{} rises beside the trunk", arm.id);
+    }
+    assert_eq!(tree.flowers.len(), 4, "a flower on the trunk and on every arm");
+    let m = mesh(&columnar, &tree);
+    assert!(!m.spines.is_empty() && m.spines.iter().all(|face| face.len() == 3));
+    // Ribs: vertices around a ring alternate between crest and groove radii.
+    let trunk = &tree.segments[0];
+    let radii: Vec<f64> = m.vertices.iter().filter(|v| (v[1] - 3.0).abs() < 0.3).map(|v| v[0].hypot(v[2]))
+        .filter(|&r| r < trunk.radius * 1.01).collect();
+    let (low, high) = radii.iter().fold((f64::MAX, 0.0f64), |(a, b), &r| (a.min(r), b.max(r)));
+    assert!(high > 0.24 && low < high * 0.92, "ribbed: {low} .. {high}");
+    assert!(m.vertices.iter().map(|v| v[1]).fold(0.0, f64::max) < 6.0 + 0.03 + 1e-6, "the dome (plus spines) stays within the height");
+    assert!(mesh(&project(json!({ "form": "cactus", "height": 6, "stemDiameter": 0.5, "branches": 3, "lod": 2 })), &tree)
+        .parts.iter().any(|part| part.id == "branch-1/twig-1"), "arms survive LOD 2");
+
+    let pads = project(json!({ "form": "cactus", "cactusShape": "pads", "stemDiameter": 0.3, "branches": 6, "spineLength": 0 }));
+    let tree = grow(&pads);
+    assert_eq!(tree.segments.len(), 7);
+    let first = &tree.segments[0];
+    assert!((first.end[1] - 0.42).abs() < 1e-9, "a pad is 1.4 times as long as it is wide");
+    let m = mesh(&pads, &tree);
+    let part = &m.parts[0];
+    let points = &m.vertices[part.first..part.first + part.count];
+    let (x, z) = points.iter().fold((0.0f64, 0.0f64), |(x, z), v| (x.max(v[0].abs()), z.max(v[2].abs())));
+    assert!(x.min(z) < x.max(z) * 0.35, "pads are flat ({x} x {z})");
+
+    let barrel = grow(&project(json!({ "form": "cactus", "cactusShape": "globular", "height": 0.5, "stemDiameter": 0.5, "branches": 2 })));
+    assert_eq!(barrel.segments.len(), 3);
+    assert!(barrel.segments[1..].iter().all(|s| s.end[1] < 0.5 && s.start[1] < 0.1), "offsets cluster at the base");
+}

@@ -6,7 +6,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 
 | Path | Responsibility |
 | --- | --- |
-| `src/project.js` | Project defaults, validation, growth forms (woody, stem, rosette, grass, fern, succulent, bulb, climber, palm), material settings, and graph connections |
+| `src/project.js` | Project defaults, validation, growth forms (woody, stem, rosette, grass, fern, succulent, bulb, climber, palm, cactus), material settings, and graph connections |
 | `src/presets.js` | Species library: categories, presets with names and versions, and the `species` provenance record. Run `npm run thumbnails` and update the README table when presets change; bump `version` when a preset's settings change |
 | `engine/` | Rust plant engine (`grow` with roots, `colonize`, `leaf`, `flower`, `mesh` with welded junctions and trunk flare): native worker binary for the CLI and desktop, WebAssembly module for Studio and mobile |
 | `src/plants-engine.wasm` | Committed WebAssembly build of `engine/`. CI rebuilds and commits it when the engine changes; do not edit by hand |
@@ -25,7 +25,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/errors.js` | Structured error codes and exit codes shared by the CLI and agent tools |
 | `src/describe.js` | Agent-facing parameter catalogue (`describe`) and project JSON Schema (`schema`) |
 | `src/render.js` | Software renderer for PNG previews (`render` command) and billboard atlases; matches the Studio camera and shading |
-| `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets, fruit, corolla) and their materials, shared by every exporter and renderer |
+| `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets, fruit, corolla, spines) and their materials, shared by every exporter and renderer |
 | `src/stats.js` | Triangle counts, bounds, and other result statistics |
 | `src/index.js`, `packages/plants-3d/`, `docs/library.md` | Public API and manifest of the `@honeyfarm-nyc/plants-3d` npm package; `npm run pack:library` assembles it in `dist/library`. Changing an export or the project format follows the compatibility policy in `docs/library.md`; document new exports there |
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |
@@ -56,7 +56,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js tests/library.test.js tests/usd.test.js tests/crown.test.js tests/light.test.js tests/roots.test.js tests/palms.test.js tests/images.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js tests/library.test.js tests/usd.test.js tests/crown.test.js tests/light.test.js tests/roots.test.js tests/palms.test.js tests/cacti.test.js tests/images.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

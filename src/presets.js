@@ -9,7 +9,8 @@ export const categories = {
   flower: "Flowers",
   "small-plant": "Small plants",
   grass: "Grasses",
-  climber: "Climbers"
+  climber: "Climbers",
+  cactus: "Cacti"
 };
 
 const species = [
@@ -146,6 +147,27 @@ const species = [
       leafSize: 1.1, leafWidth: 0.1, leafAngle: 55, gravity: 0.3, barkColor: "#7a6a58", leafColor: "#4f8040" }
   },
   {
+    id: "saguaro", category: "cactus", label: "Saguaro", scientificName: "Carnegiea gigantea", version: 1,
+    description: "Tall, ribbed column with upturned arms and white flowers at the tips.",
+    settings: { form: "cactus", cactusShape: "columnar", height: 7, stemDiameter: 0.5, branches: 4, ribs: 16, ribDepth: 0.1,
+      spineLength: 0.05, inflorescence: "single", flowerSize: 0.09, petals: 9, flowerShape: "cup", flowerDepth: 0.5, flowerFlare: 0.6,
+      barkColor: "#5d7f4e", leafColor: "#5d7f4e", flowerColor: "#f4f1e4", centerColor: "#e8c44a", spineColor: "#cfc2a2" }
+  },
+  {
+    id: "golden-barrel-cactus", category: "cactus", label: "Golden barrel cactus", scientificName: "Echinocactus grusonii",
+    version: 1, description: "Round, deeply ribbed barrel covered in long golden spines, with a pup at its base.",
+    settings: { form: "cactus", cactusShape: "globular", height: 0.5, stemDiameter: 0.55, branches: 1, ribs: 24, ribDepth: 0.2,
+      spineLength: 0.05, inflorescence: "single", flowerSize: 0.05, petals: 12, barkColor: "#4f7a3a", leafColor: "#4f7a3a", flowerColor: "#f2cf3d",
+      centerColor: "#c99a2e", spineColor: "#e7c35a" }
+  },
+  {
+    id: "prickly-pear", category: "cactus", label: "Prickly pear", scientificName: "Opuntia ficus-indica", version: 1,
+    description: "Branching chains of flat oval pads with small spines, yellow flowers and red fruit on the pad edges.",
+    settings: { form: "cactus", cactusShape: "pads", height: 1.2, stemDiameter: 0.28, branches: 11, spineLength: 0.015,
+      inflorescence: "single", flowerSize: 0.07, petals: 10, fruit: "round", fruitSize: 0.06, fruitCount: 1, barkColor: "#6a9452", leafColor: "#6a9452",
+      flowerColor: "#f2d140", centerColor: "#d6a42e", fruitColor: "#b5324e", spineColor: "#e6dcc0" }
+  },
+  {
     id: "moreton-bay-fig", category: "tree", label: "Moreton Bay fig", scientificName: "Ficus macrophylla", version: 1,
     description: "Massive, wide-spreading evergreen on a heavily buttressed trunk with long surface roots.",
     settings: { crown: "colonization", crownShape: "dome", crownBase: 0.2, height: 18, spread: 1.6, attractors: 1400, weld: 0.5,
@@ -237,7 +259,7 @@ const species = [
 ];
 
 // Seasonal foliage per preset: conifers and boxwood/rhododendron are evergreen; the rest are deciduous.
-const evergreen = new Set(["norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron", "english-lavender", "echeveria", "common-ivy"]);
+const evergreen = new Set(["saguaro", "golden-barrel-cactus", "prickly-pear", "norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron", "english-lavender", "echeveria", "common-ivy"]);
 const autumn = {
   "silver-birch": ["#e0b93a", "#d4a52c", "#c8962b"],
   "english-oak": ["#9c6a2c", "#7d5527", "#b0813a"],

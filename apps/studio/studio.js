@@ -1,4 +1,4 @@
-import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
+import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
 import { faceGroups, materialColors } from "./core/surfaces.js";
 import { texturePixels } from "./core/textures.js";
 import { imageSlots, isEmbedded } from "./core/images.js";
@@ -297,7 +297,7 @@ function showStage(index) {
   // Blade controls only apply to shaped leaves, not the classic card.
   const shapedLeaves = state.leafShape !== "card" || state.leafProfile.length > 0;
   const bladeFields = ["petiole", "leafDroop", "leafFold", "serration"];
-  const choices = { crown: ["Crown generator", crowns], crownShape: ["Crown shape", crownShapes], leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds], flowerShape: ["Flower shape", flowerShapes], frondType: ["Frond type", frondTypes] };
+  const choices = { crown: ["Crown generator", crowns], crownShape: ["Crown shape", crownShapes], leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds], flowerShape: ["Flower shape", flowerShapes], frondType: ["Frond type", frondTypes], cactusShape: ["Cactus shape", cactusShapes] };
   // Grasses, ferns, succulents, and bulbs use shaped leaves by default.
   const formShaped = ["grass", "fern", "succulent", "bulb"].includes(state.form);
   const controls = node.fields.filter(key => (herbaceous || !herbaceousFields.includes(key)) &&
@@ -400,7 +400,7 @@ function showStage(index) {
     const spec = fields[key] ?? materials[key];
     // Herbaceous plants are authored in centimetres; the project keeps metres.
     // Palms are tree-sized, so they stay in metres.
-    const factor = herbaceous && state.form !== "palm" && centimetreFields.includes(key) ? 100 : 1;
+    const factor = herbaceous && !["palm", "cactus"].includes(state.form) && centimetreFields.includes(key) ? 100 : 1;
     const shown = value => value === null || value === undefined ? "" : factor === 1 ? value : +(value * factor).toFixed(4);
     const label = document.createElement("label");
     label.className = "field";
