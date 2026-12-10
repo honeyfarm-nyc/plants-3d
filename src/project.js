@@ -58,6 +58,8 @@ export const fields = {
   lightElevation: { label: "Light elevation (°)", min: 0, max: 90, value: 90, step: 5 },
   wall: { label: "Wall at +X (m)", min: 0, max: 150, value: null, step: 0.05 },
   shade: { label: "Shade on +X", min: 0, max: 1, value: 0, step: 0.05 },
+  selfShading: { label: "Self-shading", min: 0, max: 1, value: 0, step: 0.05 },
+  regrowth: { label: "Regrowth after pruning", min: 0, max: 1, value: 0, step: 0.05 },
   lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 }
 };
 
@@ -164,15 +166,16 @@ export function leafSources(form) {
 
 export const stages = [
   { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter"] },
-  { id: "branches", name: "Branches", fields: ["crown", "crownShape", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
+  { id: "branches", name: "Branches", fields: ["crown", "crownShape", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
   { name: "Flowers", fields: ["inflorescence", "flowerShape", "flowerDepth", "flowerFlare", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
-// Twig numbers above 3 and levels below 4 come from space-colonization crowns.
-export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/twig-[1-9][0-9]{0,2}){0,12}|trunk(?:\/twig-[1-9][0-9]{0,2}){1,12})$/;
+// Twig numbers above 3 and levels below 4 come from space-colonization crowns. Regrowth shoots sprout from pruning
+// cuts: "branch-2/regrowth-1" replaces the cut "branch-2".
+export const segmentId = /^(?:branch-[1-9][0-9]{0,2}(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){0,12}|trunk(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){1,12})$/;
 
 // Modelling settings a preset owns. Applying a preset resets them to their defaults before applying its own,
 // so nothing carries over from the previous plant (a birch after an ivy is a tree, not a climber). The seed,
@@ -252,6 +255,14 @@ export function project(data = {}) {
     throw invalid("pruned", "Invalid pruned branch IDs");
   }
   result.pruned = [...new Set(pruned)];
+  // When each cut was made (maturity 0-1). A pruned segment grows normally until then; without an entry it is
+  // cut from the start. Entries for segments that are not pruned are dropped.
+  const prunedAt = data.prunedAt ?? {};
+  if (typeof prunedAt !== "object" || Array.isArray(prunedAt) ||
+      !Object.entries(prunedAt).every(([id, at]) => segmentId.test(id) && Number.isFinite(at) && at >= 0 && at <= 1)) {
+    throw invalid("prunedAt", "prunedAt maps pruned segment IDs to the maturity (0-1) of the cut");
+  }
+  result.prunedAt = Object.fromEntries(Object.entries(prunedAt).filter(([id]) => result.pruned.includes(id)));
   result.pinned = editVectors(data.pinned ?? {}, false);
   result.bends = editVectors(Object.hasOwn(data, "bends") ? data.bends : {}, true);
   result.spines = spineNodes(Object.hasOwn(data, "spines") ? data.spines : {});

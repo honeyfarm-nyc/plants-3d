@@ -59,7 +59,10 @@ export const parityInputs = [
   { branches: 5, twigs: 2, weld: 0.6, leaves: 3 },
   { crown: "colonization", crownShape: "ellipsoid", height: 8, attractors: 400, leaves: 4, weld: 0.4 },
   { crown: "colonization", crownShape: "cone", crownBase: 0.15, height: 10, attractors: 300, gravity: 0.3, lod: 1,
-    volumes: [{ kind: "obstacle", min: [1, 0, -3], max: [4, 12, 3] }] }
+    volumes: [{ kind: "obstacle", min: [1, 0, -3], max: [4, 12, 3] }] },
+  { branches: 10, twigs: 2, twigDepth: 2, leaves: 3, age: 0.8, selfShading: 1, lightElevation: 55, lightAzimuth: 30, regrowth: 0.7,
+    pruned: ["branch-2", "branch-5/twig-1"], prunedAt: { "branch-2": 0.4 },
+    volumes: [{ kind: "neighbor", min: [1, 0, -3], max: [6, 9, 3], strength: 0.8 }] }
 ];
 
 function near(actual, expected, path = "$") {

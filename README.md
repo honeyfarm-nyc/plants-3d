@@ -58,6 +58,16 @@ weeping) or lift them (negative, upright); deeper twigs respond more. **Light
 seeking** turns branches, and slightly the trunk, toward the light set by **Light
 azimuth** and **Light elevation**. Pins still fix a segment's tip exactly.
 
+**Self-shading** makes the plant compete for that light: it grows in steps, shoots
+in the shade of the crown grow shorter, and branches left in deep shade are shed,
+as on a real tree. **Add neighbor** in the scene panel places another plant's crown
+(at this plant's maturity, with a crown density); it grows alongside and holds back
+growth on its side. With **Regrowth after pruning** above zero, each pruned branch
+sprouts two replacement shoots from the cut. Pruning below full maturity records
+when the cut was made, so scrubbing **Maturity** shows the branch growing, being cut,
+and regrowing. From the CLI use `--self-shading`, `--volume neighbor:...`,
+`--prune ID@AGE`, and `--regrowth`.
+
 Set **Twig levels** on the Twigs node to let twigs grow their own twigs (up
 to four levels). Segment IDs extend with each level, for example
 `branch-3/twig-1/twig-2`, so pins, pruning, and spine edits stay attached. **Undo** and
@@ -340,7 +350,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 | --- | --- | --- |
 | Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, roots, 3D flower shapes (bells, trumpets), climbing on scene geometry, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
-| Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
+| Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, spatial shade boxes, stepped light competition (self-shading and neighbouring crowns, with shedding of shaded branches), and dated pruning with regrowth | Shade-avoidance stretching, root competition, and full light simulation across a whole forest |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |
 | Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures with normal maps in the viewport and GLB, UVs, OBJ with MTL materials, OpenUSD (`.usda`) validated with OpenUSD, GLB validated in Blender, and [engine import guides](docs/engines.md) | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
 | Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, an npm package of the engine and exporters, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |

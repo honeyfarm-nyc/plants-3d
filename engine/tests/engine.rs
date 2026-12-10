@@ -418,30 +418,61 @@ fn climbers_twine_up_a_pole_or_spread_flat_across_a_wall() {
     finite(&wall, &ivy);
 }
 
+fn reach(tree: &plants_engine::grow::Tree, side: f64) -> f64 {
+    tree.segments.iter().filter(|s| s.parent.is_some()).map(|s| s.end[0] * side).fold(0.0, f64::max)
+}
+
 #[test]
-fn welded_junctions_start_children_on_the_parent_surface_without_hidden_caps() {
-    let p = project(json!({ "height": 4, "branches": 3, "twigs": 0, "leaves": 0, "curvature": 0, "weld": 0.6 }));
-    let tree = grow(&p);
-    let welded = mesh(&p, &tree);
-    let plain = mesh(&project(json!({ "height": 4, "branches": 3, "twigs": 0, "leaves": 0, "curvature": 0 })), &tree);
-    assert_eq!(welded.wood.len(), plain.wood.len() - 3, "each welded branch drops its base cap");
-    assert!(welded.vertices.iter().chain(&welded.normals).flatten().all(|v| v.is_finite()));
-    assert!(welded.normals.iter().all(|n| ((n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() - 1.0).abs() < 1e-6));
-    let trunk = &tree.segments[0];
-    for part in welded.parts.iter().filter(|part| part.parent.as_deref() == Some("trunk")) {
-        // The first ring sits on the trunk's surface: its distance from the trunk axis matches the trunk radius there.
-        // Branches have 8 sides at full detail, plus one seam vertex: the first ring is 9 vertices.
-        let seam = &welded.vertices[part.first..part.first + 9];
-        for point in seam {
-            let axial = (point[1] - trunk.start[1]) / (trunk.end[1] - trunk.start[1]);
-            let radius = trunk.tip + (trunk.radius - trunk.tip) * (1.0 - axial).powf(1.25);
-            let axis = plants_engine::grow::centerline(trunk, axial);
-            let distance = (point[0] - axis[0]).hypot(point[2] - axis[2]);
-            assert!((distance - radius).abs() < radius * 0.08, "{} seam {:.4} vs trunk {:.4}", part.id, distance, radius);
-        }
-        // Bark continues from the trunk: the seam's v is the trunk's v at the attachment, not 0.
-        assert!(welded.uv[part.first][1] > 0.1, "{} bark continues from the trunk", part.id);
+fn self_shading_sheds_shaded_shoots_deterministically() {
+    let base = json!({ "branches": 16, "twigs": 3, "twigDepth": 2, "lightElevation": 50 });
+    let open = grow(&project(base.clone()));
+    let mut shaded_input = base.clone();
+    shaded_input["selfShading"] = json!(1);
+    let shaded = grow(&project(shaded_input.clone()));
+    assert!(shaded.segments.len() < open.segments.len(), "deep-shade shoots are shed");
+    let ids: Vec<&str> = shaded.segments.iter().map(|s| s.id.as_str()).collect();
+    assert!(ids.iter().all(|id| open.segments.iter().any(|s| s.id == *id)), "shedding never adds shoots");
+    let again = grow(&project(shaded_input));
+    assert_eq!(again.segments.iter().map(|s| (s.id.clone(), s.end)).collect::<Vec<_>>(),
+        shaded.segments.iter().map(|s| (s.id.clone(), s.end)).collect::<Vec<_>>());
+    let mut off = base;
+    off["selfShading"] = json!(0);
+    assert_eq!(grow(&project(off)).segments.iter().map(|s| s.end).collect::<Vec<_>>(),
+        open.segments.iter().map(|s| s.end).collect::<Vec<_>>(), "zero self-shading leaves growth unchanged");
+}
+
+#[test]
+fn a_neighbouring_crown_holds_back_growth_on_its_side() {
+    let base = json!({ "branches": 16, "twigs": 2 });
+    let open = grow(&project(base.clone()));
+    let mut crowded = base;
+    crowded["volumes"] = json!([{ "kind": "neighbor", "min": [1.5, 0, -6], "max": [9, 12, 6], "strength": 0.9 }]);
+    let crowded = grow(&project(crowded));
+    assert!(reach(&crowded, 1.0) < reach(&open, 1.0) * 0.8, "shorter toward the neighbour");
+    assert!(reach(&crowded, -1.0) > reach(&open, -1.0) * 0.9, "the open side keeps growing");
+}
+
+#[test]
+fn pruned_shoots_grow_until_the_cut_and_regrow_after_it() {
+    let at = |age: f64, regrowth: f64| grow(&project(json!({ "branches": 6, "twigs": 2, "age": age, "regrowth": regrowth,
+        "pruned": ["branch-3"], "prunedAt": { "branch-3": 0.5 } })));
+    let before = at(0.4, 0.8);
+    assert!(before.segments.iter().any(|s| s.id == "branch-3"), "not cut yet");
+    assert!(!before.segments.iter().any(|s| s.id.contains("regrowth")));
+    let soon = at(0.6, 0.8);
+    let later = at(0.9, 0.8);
+    assert!(!soon.segments.iter().any(|s| s.id == "branch-3"));
+    let shoot = |tree: &plants_engine::grow::Tree, n: u32| tree.segments.iter()
+        .find(|s| s.id == format!("branch-3/regrowth-{}", n)).cloned().expect("regrowth shoot");
+    for n in 1..=2 {
+        let (young, old) = (shoot(&soon, n), shoot(&later, n));
+        assert_eq!(young.parent.as_deref(), Some("trunk"));
+        assert!(old.end[1] - old.start[1] > 0.0, "regrowth rises");
+        let length = |s: &plants_engine::grow::Segment| ((0..3).map(|a| (s.end[a] - s.start[a]).powi(2)).sum::<f64>()).sqrt();
+        assert!(length(&old) > length(&young) * 1.5, "regrowth lengthens after the cut");
     }
+    assert!(later.segments.iter().any(|s| s.id.starts_with("branch-3/regrowth-1/twig-")), "regrowth carries twigs");
+    assert!(!at(0.9, 0.0).segments.iter().any(|s| s.id.contains("regrowth")), "no regrowth unless enabled");
 }
 
 fn dot3(a: Vec3, b: Vec3) -> f64 {
@@ -484,6 +515,59 @@ fn shaped_flowers_loft_a_closed_corolla_with_outward_normals() {
 }
 
 #[test]
+fn flower_depth_lengthens_the_corolla_and_lod_simplifies_it() {
+    let length = |depth: f64, lod: u32| {
+        let p = flowering(json!({ "inflorescence": "single", "flowerShape": "bell", "flowerAngle": 90, "flowerDepth": depth,
+            "lod": lod }));
+        let tree = grow(&p);
+        let flower = &tree.flowers[0];
+        let rings = &flower.corolla.as_ref().unwrap().rings;
+        let mouth = rings[rings.len() - 1].iter().map(|(point, _)| dot3([point[0] - flower.center[0],
+            point[1] - flower.center[1], point[2] - flower.center[2]], flower.normal)).fold(0.0, f64::max);
+        (mouth, rings.len() * rings[0].len())
+    };
+    let (short, detailed) = length(1.0, 0);
+    let (long, _) = length(2.0, 0);
+    let (_, simple) = length(1.0, 2);
+    assert!((long / short - 2.0).abs() < 0.05, "depth 2 doubles the length ({short} -> {long})");
+    assert!(simple * 3 < detailed, "lod 2 uses far fewer corolla vertices ({detailed} -> {simple})");
+}
+
+#[test]
+fn composite_heads_and_flat_flowers_have_no_corolla() {
+    for (inflorescence, shape) in [("head", "bell"), ("single", "flat")] {
+        let p = flowering(json!({ "inflorescence": inflorescence, "flowerShape": shape }));
+        assert!(grow(&p).flowers.iter().all(|flower| flower.corolla.is_none()), "{inflorescence} {shape}");
+    }
+}
+
+#[test]
+fn welded_junctions_start_children_on_the_parent_surface_without_hidden_caps() {
+    let p = project(json!({ "height": 4, "branches": 3, "twigs": 0, "leaves": 0, "curvature": 0, "weld": 0.6 }));
+    let tree = grow(&p);
+    let welded = mesh(&p, &tree);
+    let plain = mesh(&project(json!({ "height": 4, "branches": 3, "twigs": 0, "leaves": 0, "curvature": 0 })), &tree);
+    assert_eq!(welded.wood.len(), plain.wood.len() - 3, "each welded branch drops its base cap");
+    assert!(welded.vertices.iter().chain(&welded.normals).flatten().all(|v| v.is_finite()));
+    assert!(welded.normals.iter().all(|n| ((n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() - 1.0).abs() < 1e-6));
+    let trunk = &tree.segments[0];
+    for part in welded.parts.iter().filter(|part| part.parent.as_deref() == Some("trunk")) {
+        // The first ring sits on the trunk's surface: its distance from the trunk axis matches the trunk radius there.
+        // Branches have 8 sides at full detail, plus one seam vertex: the first ring is 9 vertices.
+        let seam = &welded.vertices[part.first..part.first + 9];
+        for point in seam {
+            let axial = (point[1] - trunk.start[1]) / (trunk.end[1] - trunk.start[1]);
+            let radius = trunk.tip + (trunk.radius - trunk.tip) * (1.0 - axial).powf(1.25);
+            let axis = plants_engine::grow::centerline(trunk, axial);
+            let distance = (point[0] - axis[0]).hypot(point[2] - axis[2]);
+            assert!((distance - radius).abs() < radius * 0.08, "{} seam {:.4} vs trunk {:.4}", part.id, distance, radius);
+        }
+        // Bark continues from the trunk: the seam's v is the trunk's v at the attachment, not 0.
+        assert!(welded.uv[part.first][1] > 0.1, "{} bark continues from the trunk", part.id);
+    }
+}
+
+#[test]
 fn space_colonization_fills_the_crown_envelope_with_pipe_model_branches() {
     let p = project(json!({ "crown": "colonization", "crownShape": "ellipsoid", "height": 10, "spread": 1.0, "attractors": 600,
         "crownBase": 0.3, "leaves": 4 }));
@@ -520,31 +604,4 @@ fn plants_engine_segment_id_ok(id: &str) -> bool {
     let rest: Vec<_> = parts.collect();
     let numbered = |s: &str, prefix: &str| s.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.len() <= 3 && !n.starts_with('0') && n.chars().all(|c| c.is_ascii_digit()));
     numbered(head, "branch-") && rest.len() <= 12 && rest.iter().all(|s| numbered(s, "twig-"))
-}
-
-#[test]
-fn flower_depth_lengthens_the_corolla_and_lod_simplifies_it() {
-    let length = |depth: f64, lod: u32| {
-        let p = flowering(json!({ "inflorescence": "single", "flowerShape": "bell", "flowerAngle": 90, "flowerDepth": depth,
-            "lod": lod }));
-        let tree = grow(&p);
-        let flower = &tree.flowers[0];
-        let rings = &flower.corolla.as_ref().unwrap().rings;
-        let mouth = rings[rings.len() - 1].iter().map(|(point, _)| dot3([point[0] - flower.center[0],
-            point[1] - flower.center[1], point[2] - flower.center[2]], flower.normal)).fold(0.0, f64::max);
-        (mouth, rings.len() * rings[0].len())
-    };
-    let (short, detailed) = length(1.0, 0);
-    let (long, _) = length(2.0, 0);
-    let (_, simple) = length(1.0, 2);
-    assert!((long / short - 2.0).abs() < 0.05, "depth 2 doubles the length ({short} -> {long})");
-    assert!(simple * 3 < detailed, "lod 2 uses far fewer corolla vertices ({detailed} -> {simple})");
-}
-
-#[test]
-fn composite_heads_and_flat_flowers_have_no_corolla() {
-    for (inflorescence, shape) in [("head", "bell"), ("single", "flat")] {
-        let p = flowering(json!({ "inflorescence": inflorescence, "flowerShape": shape }));
-        assert!(grow(&p).flowers.iter().all(|flower| flower.corolla.is_none()), "{inflorescence} {shape}");
-    }
 }

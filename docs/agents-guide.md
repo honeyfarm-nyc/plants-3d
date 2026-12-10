@@ -158,6 +158,14 @@ show `ok: false` for that job, and the exit code is 3.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip
   branches.
+- **Light competition**: `selfShading` (0–1) grows the plant in steps toward the
+  light (`lightAzimuth`, `lightElevation`); shaded shoots grow shorter and branches
+  in deep shade are shed. `neighbor` volumes (`--volume neighbor:...,DENSITY`) are
+  other plants' crowns at this plant's maturity; they grow alongside it and hold
+  back growth on their side.
+- **Pruning and regrowth**: `--prune ID@AGE` (or `prunedAt` in a project) cuts a
+  segment at maturity AGE, so it grows until then. With `regrowth` > 0 each cut
+  sprouts `ID/regrowth-1` and `-2`, which lengthen after the cut and carry twigs.
 - **Game assets**: set `textures: "procedural"`, `animation: "wind"`, and a
   `budget`, and export a far LOD with `"lod": 2`. Add a far-distance impostor with an
   output `{ "path": "far.glb", "billboard": true }` (or `{ "planes": 4, "size": 1024 }`).
