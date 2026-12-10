@@ -1,0 +1,40 @@
+{
+  "name": "ivy-building",
+  "preset": "common-ivy",
+  "project": {
+    "height": 5,
+    "wall": null,
+    "branches": 8,
+    "spread": 1.2,
+    "leaves": 240,
+    "volumes": [
+      {
+        "kind": "obstacle",
+        "min": [
+          0.3,
+          0,
+          -2
+        ],
+        "max": [
+          3.3,
+          4,
+          2
+        ]
+      }
+    ],
+    "leafSize": 0.12
+  },
+  "outputs": [
+    {
+      "path": "out/ivy-building.glb"
+    }
+  ],
+  "preview": {
+    "path": "out/ivy-building.png",
+    "views": [
+      "front",
+      "iso"
+    ],
+    "size": 256
+  }
+}

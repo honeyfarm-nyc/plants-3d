@@ -36,6 +36,7 @@ export const parityInputs = [
   { ...presets["coconut-palm"].settings, leaves: 12, lod: 1 },
   { ...presets["saguaro"].settings, lod: 2 },
   { ...presets["english-oak"].settings, branches: 10, colliders: 20, colliderMin: 0.1, lod: 1 },
+  { form: "climber", height: 3, branches: 4, wall: null, leaves: 40, volumes: [{ kind: "obstacle", min: [0.2, 0, -0.06], max: [0.32, 2.4, 0.06] }, { kind: "obstacle", min: [0, 2.4, -0.1], max: [3, 2.6, 0.1] }] },
   { branches: 6, lod: 0, barkStyle: "plated", barkRelief: 0.2, knots: 0.8, moss: 0.5 },
   { ...presets["golden-bamboo"].settings, branches: 5, lod: 1 },
   { ...presets["umbrella-bamboo"].settings, branches: 6, age: 0.7, season: "winter" },

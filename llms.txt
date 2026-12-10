@@ -37,5 +37,5 @@ Add `--json` to get one result envelope on stdout: `{ok, outputs, stats, warning
 ## Docs
 
 - [Agent guide](docs/agents-guide.md): workflow, spec format, error recovery, and parameter tips.
-- [Example specs](examples/specs): a single tree, a game-ready tree with a budget and preview, forest variants, a mixed batch, a herb-garden batch of small plants, a flower-bed batch, an orchard batch with fruit and shaped leaves, a preset × seed library batch, a mixed forest with placements and an instanced scene, and a preview-only spec.
+- [Example specs](examples/specs): a single tree, a game-ready tree with a budget and preview, forest variants, a mixed batch, a herb-garden batch of small plants, a flower-bed batch, an orchard batch with fruit and shaped leaves, a preset × seed library batch, a mixed forest with placements and an instanced scene, ivy climbing a box building and a pergola of posts and beams, and a preview-only spec.
 - [README](README.md): the desktop Studio, mobile apps, and the full CLI reference.

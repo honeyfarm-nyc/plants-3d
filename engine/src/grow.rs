@@ -173,6 +173,141 @@ pub fn overlaps_card(points: &[Vec3; 4], volume: &Volume) -> bool {
     })
 }
 
+/// Nearest point on any box's surface to `point`: (surface point, outward normal, distance; negative inside a box).
+pub fn nearest_surface(point: Vec3, boxes: &[(Vec3, Vec3)]) -> Option<(Vec3, Vec3, f64)> {
+    let mut best: Option<(Vec3, Vec3, f64)> = None;
+    for (low, high) in boxes {
+        let clamped = [point[0].clamp(low[0], high[0]), point[1].clamp(low[1], high[1]), point[2].clamp(low[2], high[2])];
+        let offset = subtract(point, clamped);
+        let distance = hypot(offset);
+        let found = if distance > 1e-12 {
+            (clamped, scale(offset, 1.0 / distance), distance)
+        } else {
+            // Inside: leave through the nearest face.
+            let mut face = (f64::INFINITY, 0usize, 1.0);
+            for axis in 0..3 {
+                for (gap, sign) in [(point[axis] - low[axis], -1.0), (high[axis] - point[axis], 1.0)] {
+                    if gap < face.0 {
+                        face = (gap, axis, sign);
+                    }
+                }
+            }
+            let mut normal = [0.0; 3];
+            normal[face.1] = face.2;
+            let mut surface = point;
+            surface[face.1] = if face.2 > 0.0 { high[face.1] } else { low[face.1] };
+            (surface, normal, -face.0)
+        };
+        if best.map_or(true, |b| found.2 < b.2) {
+            best = Some(found);
+        }
+    }
+    best
+}
+
+/// A climber runner's walk over obstacle boxes (a wall, a building, pergola posts and beams): it crawls over the
+/// ground to the nearest box, climbs its faces (drifting `sideways`), crosses the top, and hangs down the far faces or
+/// trails off edges under gravity where nothing supports it. Points stay `offset` off the surfaces and above the
+/// ground. Returns `length` of path as 121 points.
+pub fn climb_path(start: Vec3, length: f64, boxes: &[(Vec3, Vec3)], offset: f64, sideways: f64, wander: f64, phase: f64) -> Vec<Vec3> {
+    const STEPS: usize = 120;
+    let step = length / STEPS as f64;
+    let adhesion = offset * 2.0 + step * 1.5;
+    let up = [0.0, 1.0, 0.0];
+    let flat = |v: Vec3| { let h = [v[0], 0.0, v[2]]; if hypot(h) > 1e-9 { unit(h) } else { [1.0, 0.0, 0.0] } };
+    let mut point = start;
+    point[1] = point[1].max(offset);
+    let mut heading = nearest_surface(point, boxes).map_or([phase.cos(), 0.0, phase.sin()], |(s, _, _)| flat(subtract(s, point)));
+    let (mut attached, mut over) = (false, false);
+    let mut topped: Option<usize> = None;
+    let mut path = vec![point];
+    for k in 0..STEPS {
+        let wobble = (k as f64 * 0.13 + wander).sin() * 0.6;
+        let near = nearest_surface(point, boxes);
+        let want = match near {
+            Some((_, normal, distance)) if distance <= adhesion => {
+                attached = true;
+                let along_face = unit(cross(up, normal));
+                let want = if normal[1] > 0.5 {
+                    // On top: keep heading across, wandering a little. A long, narrow top (a beam, a rail) is followed
+                    // along its length, toward its farther end.
+                    over = true;
+                    if let Some(index) = nearest_box(point, boxes).filter(|&i| topped != Some(i)) {
+                        topped = Some(index);
+                        let (low, high) = boxes[index];
+                        let (width, depth) = (high[0] - low[0], high[2] - low[2]);
+                        if width.max(depth) > 2.0 * width.min(depth) {
+                            let axis = if width > depth { 0 } else { 2 };
+                            let toward = if point[axis] - low[axis] < high[axis] - point[axis] { 1.0 } else { -1.0 };
+                            heading = [0.0; 3];
+                            heading[axis] = toward;
+                        }
+                    }
+                    add(heading, scale(cross(up, heading), wobble))
+                } else if normal[1] < -0.5 {
+                    // Under an overhang (a beam over a post): while climbing, crawl back out to its edge and around;
+                    // once over the top, keep going along the underside.
+                    let away = if over { heading } else { scale(heading, -1.0) };
+                    add(away, scale(cross(up, away), wobble * 0.3))
+                } else if over {
+                    // Past the top: hang down the face.
+                    add([0.0, -1.0, 0.0], scale(along_face, sideways * 0.3 + wobble * 0.3))
+                } else {
+                    heading = flat(scale(normal, -1.0));
+                    add(up, scale(along_face, sideways + wobble * 0.4))
+                };
+                let projected = subtract(want, scale(normal, dot3(want, normal)));
+                if hypot(projected) > 1e-9 { unit(projected) } else { up }
+            }
+            _ if attached => unit(add(scale(heading, 0.35), [0.0, -1.0, 0.0])),
+            Some((surface, _, _)) => flat(subtract(surface, point)),
+            None => unit(add(heading, [0.0, 0.2, 0.0])),
+        };
+        point = add(point, scale(want, step));
+        // Stick to the surface (this also carries the walk around convex edges) and never sink into a box.
+        if let Some((surface, normal, distance)) = nearest_surface(point, boxes) {
+            if distance < adhesion {
+                point = add(surface, scale(normal, offset));
+            }
+        }
+        // Where boxes touch (a post under a beam), leaving one can land in the other: push out until clear.
+        for _ in 0..4 {
+            match nearest_surface(point, boxes) {
+                Some((surface, normal, distance)) if distance < offset * 0.5 => point = add(surface, scale(normal, offset)),
+                _ => break,
+            }
+        }
+        point[1] = point[1].max(offset);
+        path.push(point);
+    }
+    path
+}
+
+/// Index of the box whose surface is nearest `point` (ties go to the first).
+fn nearest_box(point: Vec3, boxes: &[(Vec3, Vec3)]) -> Option<usize> {
+    (0..boxes.len()).map(|i| (i, nearest_surface(point, &boxes[i..=i]).map_or(f64::INFINITY, |n| n.2)))
+        .fold(None, |best: Option<(usize, f64)>, (i, d)| if best.map_or(true, |b| d < b.1) { Some((i, d)) } else { best })
+        .map(|(i, _)| i)
+}
+
+fn dot3(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The point at arc-length `fraction` along a polyline.
+pub fn along_path(path: &[Vec3], fraction: f64) -> Vec3 {
+    let total: f64 = path.windows(2).map(|w| hypot(subtract(w[1], w[0]))).sum();
+    let mut target = fraction.clamp(0.0, 1.0) * total;
+    for w in path.windows(2) {
+        let length = hypot(subtract(w[1], w[0]));
+        if target <= length && length > 0.0 {
+            return between(w[0], w[1], target / length);
+        }
+        target -= length;
+    }
+    *path.last().unwrap()
+}
+
 fn flexibility(id: &str) -> f64 {
     1.0 + 0.5 * id.matches('/').count() as f64
 }
@@ -693,6 +828,45 @@ impl<'a> Grower<'a> {
                     }
                 }
             };
+            // With obstacle boxes in the scene (and no wall), runners crawl to the nearest box and climb it instead of a pole.
+            if wall.is_none() && !self.obstacles.is_empty() && !p.pinned.contains_key(&id) {
+                let boxes: Vec<(Vec3, Vec3)> = self.obstacles.iter().map(|v| (v.min, v.max)).collect();
+                let sideways = (random(p.seed, &id, "drift") - 0.5) * 2.0 * p.spread.min(2.0) * 0.6;
+                let wander = random(p.seed, &id, "wander") * 2.0 * PI;
+                let walk = climb_path(start, rise * 1.4, &boxes, radius * 1.5 + 0.01, sideways, wander, phase);
+                let Some(index) = self.segment(id, Some("trunk"), start, subtract(*walk.last().unwrap(), start), radius, radius * 0.5) else { continue };
+                let runner = &mut self.segments[index];
+                // segment() shortens shoots that would enter an obstacle; the walk goes around them, so its end stands.
+                runner.end = *walk.last().unwrap();
+                runner.bend = [0.0; 3];
+                let (from, to) = (runner.start, runner.end);
+                let count = 48usize;
+                runner.nodes = Some((1..=count).map(|k| {
+                    let f = k as f64 / (count + 1) as f64;
+                    subtract(along_path(&walk, f), between(from, to, f))
+                }).collect());
+                // The smooth spine through the nodes can cut a box corner the walk went around: push such nodes out.
+                for _ in 0..8 {
+                    let mut moved = false;
+                    for k in 0..=200 {
+                        let f = k as f64 / 200.0;
+                        let point = centerline(runner, f);
+                        if let Some((_, normal, distance)) = nearest_surface(point, &boxes).filter(|n| n.2 < radius) {
+                            let node = ((f * (count + 1) as f64).round() as usize).clamp(1, count) - 1;
+                            let nodes = runner.nodes.as_mut().unwrap();
+                            nodes[node] = add(nodes[node], scale(normal, radius - distance + 0.005));
+                            moved = true;
+                        }
+                    }
+                    if !moved {
+                        break;
+                    }
+                }
+                if p.graph.twigs == "branches" {
+                    self.grow_twigs(index);
+                }
+                continue;
+            }
             let Some(index) = self.segment(id, Some("trunk"), start, subtract(path(1.0), start), radius, radius * 0.5) else { continue };
             let turns = if wall.is_some() { 1.5 } else { rise / pitch };
             let count = ((turns * 8.0).ceil() as usize).clamp(4, 48);
@@ -1045,6 +1219,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     let season = p.season.as_ref().and_then(|name| p.seasons.get(name));
     let parents: HashSet<String> = g.segments.iter().filter_map(|s| s.parent.clone()).collect();
     let obstacles = g.obstacles.clone();
+    let boxes: Vec<(Vec3, Vec3)> = obstacles.iter().map(|v| (v.min, v.max)).collect();
     let mut leaves = Vec::new();
     let keep = |points: &[Vec3; 4]| {
         p.wall.map_or(true, |wall| points.iter().all(|pt| pt[0] <= wall)) && !obstacles.iter().any(|v| overlaps_card(points, v))
@@ -1208,7 +1383,23 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
                     let azimuth = turn + random(p.seed, &item.id, "leaf") * 2.0 * PI;
                     let center = centerline(item, fraction);
                     let length = size * (1.0 - 0.35 * fraction);
+                    let surface = if p.form == "climber" && p.wall.is_none() { nearest_surface(center, &boxes) } else { None };
                     let points = match (p.form.as_str(), p.wall) {
+                        // Climbers on obstacle boxes lay their leaves on the nearest face, just off it, pointing up the
+                        // face (or any way on a top), like ivy on a building.
+                        ("climber", None) if surface.map_or(false, |(_, _, d)| d < item.radius * 3.0 + 0.05) => {
+                            let (_, normal, _) = surface.unwrap();
+                            let up = [0.0, 1.0, 0.0];
+                            let lifted = subtract(up, scale(normal, dot3(up, normal)));
+                            let rise = if hypot(lifted) > 1e-6 { unit(lifted) } else { [azimuth.cos(), 0.0, azimuth.sin()] };
+                            let side = unit(cross(normal, rise));
+                            let out = unit(add(scale(rise, 0.6 + 0.4 * azimuth.sin().abs()), scale(side, azimuth.cos())));
+                            let across = unit(cross(normal, out));
+                            let base = add(center, scale(normal, item.radius * 1.5 + 0.004));
+                            let middle = add(base, scale(out, length * 0.5));
+                            let half = length * p.leaf_width * 0.5;
+                            [base, add(middle, scale(across, half)), add(base, scale(out, length)), subtract(middle, scale(across, half))]
+                        }
                         // Wall climbers hold their leaves flat against the wall, facing out (like ivy).
                         ("climber", Some(_)) => {
                             let out = [0.0, azimuth.sin().abs() * 0.4 + 0.6, azimuth.cos()];
