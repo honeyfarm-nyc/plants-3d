@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, fields, forms, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets } from "./project.js";
+import { categories, connections, defaultGraph, leafSources, fields, forms, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { seasonNames } from "./season.js";
@@ -112,7 +112,9 @@ export function catalogue() {
     },
     parameters,
     graph: { connections: Object.fromEntries(Object.entries(connections).map(([node, sources]) =>
-      [node, { flag: "--" + node + "-from", values: Object.keys(sources), default: defaultGraph[node] }])) },
+      [node, { flag: "--" + node + "-from", values: Object.keys(sources), default: defaultGraph[node],
+        ...(node === "leaves" ? { byForm: Object.fromEntries(Object.keys(forms).map(form => [form, leafSources(form)])),
+          note: "Each form accepts the sources in byForm; the first is its default. all = every shoot." } : {}) }])) },
     edits: {
       "--prune ID": "Remove a segment and its children (repeatable).",
       "--pin ID=X,Y,Z": "Fix a segment's tip offset in metres (repeatable).",

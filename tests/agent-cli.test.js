@@ -25,7 +25,8 @@ test("describe lists every parameter with ranges, presets, and codes", () => {
   assert.deepEqual(Object.keys(info.presets), Object.keys(presets));
   assert.equal(info.exitCodes.invalid, 2);
   assert.ok(info.errorCodes.includes("INVALID_PARAMETER"));
-  assert.deepEqual(info.graph.connections.leaves.values, ["tips", "branches", "twigs", "trunk", "none"]);
+  assert.deepEqual(info.graph.connections.leaves.values, ["tips", "branches", "twigs", "trunk", "all", "none"]);
+  assert.deepEqual(info.graph.connections.leaves.byForm.rosette, ["trunk", "all", "none"]);
 });
 
 // Minimal JSON Schema check covering the keywords our schema uses.

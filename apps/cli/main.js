@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { deflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
-import { applyPreset, categories, connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
+import { applyPreset, categories, connections, fields, forms, leafSourceAfter, materials, presets, project, segmentId } from "../../src/project.js";
 import { mtl, obj } from "../../src/tree.js";
 
 import { billboardGlb, exportAges, glb, windDataModes } from "../../src/glb.js";
@@ -47,7 +47,7 @@ const help = `Plants 3D CLI
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
   --branches-from trunk|none --twigs-from branches|trunk|none
-  --leaves-from tips|branches|twigs|trunk|none
+  --leaves-from tips|branches|twigs|trunk|all|none (form-dependent; see describe)
   --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
@@ -145,7 +145,12 @@ export async function buildProject(values) {
     if (values[kebab(key)] !== undefined) data[key] = values[kebab(key)];
   }
   if (values.textures !== undefined) data.textures = values.textures;
-  if (values.form !== undefined) data.form = values.form;
+  if (values.form !== undefined) {
+    if (values["leaves-from"] === undefined && data.graph && Object.hasOwn(forms, values.form)) {
+      data.graph = { ...data.graph, leaves: leafSourceAfter(data.form ?? "woody", values.form, data.graph.leaves ?? "tips") };
+    }
+    data.form = values.form;
+  }
   if (values.inflorescence !== undefined) data.inflorescence = values.inflorescence;
   if (values["leaf-shape"] !== undefined) data.leafShape = values["leaf-shape"];
   if (values.phyllotaxis !== undefined) data.phyllotaxis = values.phyllotaxis;

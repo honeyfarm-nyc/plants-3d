@@ -121,10 +121,26 @@ export const formFields = { clump: ["grass"], supportDiameter: ["climber"], stal
 export const connections = {
   branches: { trunk: "Trunk", none: "Disconnected" },
   twigs: { branches: "Branches", trunk: "Trunk", none: "Disconnected" },
-  leaves: { tips: "Terminal shoots", branches: "Branches", twigs: "Twigs", trunk: "Trunk", none: "Disconnected" }
+  leaves: { tips: "Terminal shoots", branches: "Branches", twigs: "Twigs", trunk: "Trunk", all: "Every shoot", none: "Disconnected" }
 };
 
 export const defaultGraph = Object.freeze({ branches: "trunk", twigs: "branches", leaves: "tips" });
+
+// Leaf sources each growth form can use, default first. Rosettes, succulents, bulbs, and grasses grow leaves from
+// their crown (the trunk); ferns carry leaflets on their fronds (branches); stems and climbers take any source.
+// The Leaves source after switching growth form: a source left at the old form's default follows the new form's
+// default, and one the new form cannot use falls back to it; a chosen source the new form supports is kept.
+export function leafSourceAfter(previousForm, form, leaves) {
+  const sources = leafSources(form);
+  return leaves === leafSources(previousForm)[0] || !sources.includes(leaves) ? sources[0] : leaves;
+}
+
+export function leafSources(form) {
+  if (["rosette", "succulent", "bulb", "grass"].includes(form)) return ["trunk", "all", "none"];
+  if (form === "fern") return ["branches", "all", "none"];
+  if (form === "stem" || form === "climber") return ["all", "tips", "branches", "twigs", "trunk", "none"];
+  return ["tips", "branches", "twigs", "trunk", "all", "none"];
+}
 
 export const stages = [
   { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter"] },
@@ -205,7 +221,11 @@ export function project(data = {}) {
         Object.hasOwn(connections, node) ? Object.keys(connections[node]) : Object.keys(connections));
     }
   }
-  result.graph = { ...defaultGraph, ...graph };
+  const sources = leafSources(result.form);
+  if (graph.leaves !== undefined && !sources.includes(graph.leaves)) {
+    throw invalid("graph.leaves", "A " + result.form + " grows leaves from " + sources.join(", "), sources);
+  }
+  result.graph = { ...defaultGraph, leaves: sources[0], ...graph };
   const pruned = data.pruned ?? [];
   if (!Array.isArray(pruned) || !pruned.every(id => typeof id === "string" && segmentId.test(id))) {
     throw invalid("pruned", "Invalid pruned branch IDs");
