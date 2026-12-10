@@ -174,6 +174,9 @@ Regenerate these previews with `npm run thumbnails`.
 | ![Wild daffodil](docs/images/presets/wild-daffodil.png) | `wild-daffodil` | Wild daffodil (*Narcissus pseudonarcissus*). Bulb with strap leaves and one nodding yellow flower: pale petals around a deep trumpet. | Flowers |
 | ![Scarlet runner bean](docs/images/presets/scarlet-runner-bean.png) | `scarlet-runner-bean` | Scarlet runner bean (*Phaseolus coccineus*). Twining vine on a pole with broad leaves, red flower sprays, and hanging pods. | Climbers |
 | ![Common ivy](docs/images/presets/common-ivy.png) | `common-ivy` | Common ivy (*Hedera helix*). Evergreen climber spreading up a wall with flat, lobed leaves. | Climbers |
+| ![Saguaro](docs/images/presets/saguaro.png) | `saguaro` | Saguaro (*Carnegiea gigantea*). Tall, ribbed column with upturned arms and white flowers at the tips. | Cacti |
+| ![Golden barrel cactus](docs/images/presets/golden-barrel-cactus.png) | `golden-barrel-cactus` | Golden barrel cactus (*Echinocactus grusonii*). Round, deeply ribbed barrel covered in long golden spines, with a pup at its base. | Cacti |
+| ![Prickly pear](docs/images/presets/prickly-pear.png) | `prickly-pear` | Prickly pear (*Opuntia ficus-indica*). Branching chains of flat oval pads with small spines, yellow flowers and red fruit on the pad edges. | Cacti |
 
 ### Growth forms
 
@@ -203,6 +206,11 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
   metres. `frondType` is `pinnate` (feather fronds with `leaves` leaflet pairs, like coconut and date palms) or `fan`
   (a fan of `leaves` segments at the end of a bare stalk, like Washingtonia). Fruit hangs around the crown. Palms
   stay in metres.
+- `cactus`: `cactusShape` `columnar` (a stem of `height` metres with `branches` arms that turn upward, like saguaro),
+  `globular` (a barrel with `branches` offsets at its base) or `pads` (`branches` flat oval pads, each from an earlier
+  one, like prickly pear). `stemDiameter` is the stem or pad width, `ribs` and `ribDepth` shape the stems, and areoles
+  carry three spines of `spineLength` in `spineColor` (a **Spines** material). Cacti have no leaves; flowers and fruit
+  sit on top of every stem, arm and pad. Cacti stay in metres.
 
 `leafWidth` (all forms) and `leafAngle` (non-woody forms) shape the leaves. Herbaceous plants are usually a
 few centimetres to a metre tall, so Studio shows their height, stem diameter, and leaf length in centimetres.
@@ -384,7 +392,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, roots and buttresses, palms, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, cacti and bamboo, climbing on scene geometry, and more species |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, roots and buttresses, palms, cacti, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, bamboo, climbing on scene geometry, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, spatial shade boxes, stepped light competition (self-shading and neighbouring crowns, with shedding of shaded branches), and dated pruning with regrowth | Shade-avoidance stretching, root competition, and full light simulation across a whole forest |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |

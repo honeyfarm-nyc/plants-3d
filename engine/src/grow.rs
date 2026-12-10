@@ -211,7 +211,7 @@ impl<'a> Grower<'a> {
     /// Gravity and light steer the growth direction; mirrors `tropism` in src/tree.js.
     fn tropism(&self, id: &str, parent: Option<&str>, delta: Vec3) -> Vec3 {
         let p = self.p;
-        if (p.gravity == 0.0 && p.phototropism == 0.0) || is_root(id) {
+        if (p.gravity == 0.0 && p.phototropism == 0.0) || is_root(id) || p.form == "cactus" {
             return delta;
         }
         let size = hypot(delta);
@@ -279,7 +279,7 @@ impl<'a> Grower<'a> {
             None if is_root(&id) => [angle.cos() * length * 0.12, 0.0, angle.sin() * length * 0.12],
             None => [angle.cos() * amount, if parent.is_some() { -amount * 0.55 } else { 0.0 }, angle.sin() * amount],
         };
-        let sags = p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id) && !is_root(&id);
+        let sags = p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id) && !is_root(&id) && p.form != "cactus";
         let chord = scale(subtract(end, start), 1.0 / length);
         let along_chord = |vector: Vec3| -> f64 {
             vector.iter().zip(chord).map(|(value, axis)| *value * axis).sum()
@@ -359,6 +359,14 @@ impl<'a> Grower<'a> {
                 stalks
             }
             "fern" => return (Vec::new(), Vec::new()),
+            // Cacti flower at the top of every stem, arm, pad and offset.
+            "cactus" => {
+                let parents: HashSet<&str> = self.segments.iter().filter_map(|s| s.parent.as_deref()).collect();
+                (0..self.segments.len()).filter(|&i| {
+                    let item = &self.segments[i];
+                    !parents.contains(item.id.as_str()) || (item.id == "trunk" && p.cactus_shape != "pads")
+                }).collect()
+            }
             // Palms flower and fruit at the crown, among the frond bases (coconuts, dates).
             "palm" => trunk.into_iter().collect(),
             "stem" | "climber" => (0..self.segments.len()).collect(),
@@ -514,6 +522,75 @@ impl<'a> Grower<'a> {
             let direction = [elevation.cos() * azimuth.cos(), elevation.sin(), elevation.cos() * azimuth.sin()];
             let radius = crown.radius * 0.45;
             self.segment(id, Some("trunk"), start, scale(direction, reach), radius, radius * 0.25);
+        }
+    }
+
+    /// Cactus stems. Columnar: `branches` arms leave the trunk between a third and two thirds of its height, run out
+    /// briefly and turn upward (saguaro). Globular: `branches` small offsets cluster around the base. Pads: `branches`
+    /// flat pads, each growing from the upper edge of an earlier one (prickly pear). Young cacti have fewer.
+    fn cactus(&mut self, trunk: usize) {
+        let p = self.p;
+        let trunk = self.segments[trunk].clone();
+        let count = (p.branches as f64 * p.age).floor() as u32;
+        let r = trunk.radius;
+        let height = hypot(subtract(trunk.end, trunk.start));
+        match p.cactus_shape.as_str() {
+            "pads" => {
+                let mut pads = vec![trunk.clone()];
+                for i in 0..count {
+                    let id = format!("branch-{}", i + 1);
+                    let parent = pads[(i as usize) / 2].clone();
+                    let azimuth = random(p.seed, &id, "angle") * 2.0 * PI;
+                    let lean = (random(p.seed, &id, "lean") - 0.5) * 1.4;
+                    let direction = unit([azimuth.cos() * lean.sin(), lean.cos().abs().max(0.4), azimuth.sin() * lean.sin()]);
+                    let along = 0.8 + 0.15 * random(p.seed, &id, "along");
+                    let start = centerline(&parent, along);
+                    let size = 0.75 + 0.25 * random(p.seed, &id, "size");
+                    if let Some(index) = self.segment(id, Some(parent.id.as_str()), start, scale(direction, height * size), r * size, r * size) {
+                        self.segments[index].nodes = None;
+                        self.segments[index].bend = [0.0; 3];
+                        pads.push(self.segments[index].clone());
+                    }
+                }
+            }
+            "globular" => {
+                for i in 0..count {
+                    let id = format!("branch-{}", i + 1);
+                    let azimuth = (i as f64 + random(p.seed, &id, "angle")) * 2.0 * PI / count.max(1) as f64;
+                    let size = 0.35 + 0.25 * random(p.seed, &id, "size");
+                    let out = [azimuth.cos(), 0.0, azimuth.sin()];
+                    let start = add(scale(out, r * 0.9), [0.0, r * size * 0.3, 0.0]);
+                    let delta = add(scale(out, r * size * 0.4), [0.0, height * size, 0.0]);
+                    if let Some(index) = self.segment(id, Some("trunk"), start, delta, r * size, r * size) {
+                        self.segments[index].nodes = None;
+                        self.segments[index].bend = [0.0; 3];
+                    }
+                }
+            }
+            _ => {
+                for i in 0..count {
+                    let id = format!("branch-{}", i + 1);
+                    let azimuth = i as f64 * GOLDEN_ANGLE + random(p.seed, &id, "angle") * 0.6;
+                    let at = 0.35 + 0.3 * random(p.seed, &id, "height");
+                    let out = [azimuth.cos(), 0.0, azimuth.sin()];
+                    let radius = r * (0.6 + 0.15 * random(p.seed, &id, "size"));
+                    let reach = r * 2.2 + radius;
+                    let rise = height * (1.0 - at) * (0.45 + 0.4 * random(p.seed, &id, "rise"));
+                    let start = add(centerline(&trunk, at), scale(out, r * 0.5));
+                    // An arm is a short stub out to the side and an upright stem from its end (branch-N/twig-1).
+                    let stub = add(scale(out, reach), [0.0, radius * 0.8, 0.0]);
+                    if let Some(index) = self.segment(id.clone(), Some("trunk"), start, stub, radius, radius) {
+                        self.segments[index].nodes = None;
+                        self.segments[index].bend = [0.0; 3];
+                        let elbow = add(self.segments[index].end, scale(out, -radius * 0.3));
+                        let upright = format!("{}/twig-1", id);
+                        if let Some(up) = self.segment(upright, Some(id.as_str()), elbow, [out[0] * radius * 0.3, rise, out[2] * radius * 0.3], radius, radius) {
+                            self.segments[up].nodes = None;
+                            self.segments[up].bend = [0.0; 3];
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -814,7 +891,11 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
         cuts: Vec::new(),
     };
     // Herbaceous stems keep a nearly constant, user-set diameter; a rosette's "trunk" is its short basal crown.
-    let (trunk_radius, trunk_tip) = if p.form == "palm" {
+    let (trunk_radius, trunk_tip) = if p.form == "cactus" {
+        // stemDiameter is the stem (or pad width): constant along the stem, which ends in a dome.
+        let radius = p.stem_diameter * 0.5 * (0.5 + 0.5 * p.age);
+        (radius, radius)
+    } else if p.form == "palm" {
         // A palm trunk is nearly cylindrical: stemDiameter at the base, a little narrower under the crown.
         let radius = p.stem_diameter * 0.5 * (0.45 + 0.55 * p.age);
         (radius, radius * 0.8)
@@ -831,6 +912,8 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     // A fern's height is its frond length and a climber's its climb, so their own stems stay short.
     let trunk_height = match p.form.as_str() {
         "fern" => p.stem_diameter.max(0.005),
+        // Prickly-pear pads are about one and a half times as long as they are wide.
+        "cactus" if p.cactus_shape == "pads" => p.stem_diameter * 1.4 * (0.5 + 0.5 * p.age),
         "climber" => (height * 0.06).min(0.15),
         // A space-colonization crown grows from the top of a bare trunk at the crown base.
         "woody" if p.crown == "colonization" => (height * p.crown_base).max(height * 0.05),
@@ -838,7 +921,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     };
     let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, trunk_height, 0.0], trunk_radius, trunk_tip);
     let colonized = p.form == "woody" && p.crown == "colonization";
-    let generic = !crowned && p.form != "climber" && p.form != "palm" && !colonized;
+    let generic = !crowned && !matches!(p.form.as_str(), "climber" | "palm" | "cactus") && !colonized;
     let branch_count = if p.graph.branches == "trunk" && generic { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
     if colonized && p.graph.branches == "trunk" {
         if let Some(index) = trunk {
@@ -884,6 +967,14 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
             "fern" if p.graph.branches == "trunk" => g.fronds(index, height),
             "climber" if p.graph.branches == "trunk" => g.runners(index, height),
             "palm" if p.graph.branches == "trunk" => g.palm_fronds(index),
+            "cactus" => {
+                // A cactus trunk stands straight; its arms and pads carry the character.
+                g.segments[index].nodes = None;
+                g.segments[index].bend = [0.0; 3];
+                if p.graph.branches == "trunk" {
+                    g.cactus(index);
+                }
+            }
             "bulb" => {
                 // The bulb sits just below ground with its neck (the crown) rising from it.
                 let radius = p.stem_diameter * 0.5 * (0.6 + 0.4 * p.age);
@@ -1011,7 +1102,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
                     k += 1 << p.lod;
                 }
             }
-        } else if p.graph.leaves != "none" {
+        } else if p.graph.leaves != "none" && p.form != "cactus" {
             // Soft stems and climbers carry leaves at nodes along the shoots the Leaves source selects.
             // On climbers, leaves is the count along the longest runner; shorter shoots carry proportionally fewer.
             let longest = g.segments.iter().map(|item| hypot(subtract(item.end, item.start))).fold(1e-9, f64::max);

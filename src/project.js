@@ -9,7 +9,8 @@ export const materials = {
   leafColor: { label: "Leaf color", value: "#81aa52" },
   flowerColor: { label: "Flower color", value: "#f2c94c" },
   centerColor: { label: "Flower center color", value: "#7a5a1e" },
-  fruitColor: { label: "Fruit color", value: "#c0392b" }
+  fruitColor: { label: "Fruit color", value: "#c0392b" },
+  spineColor: { label: "Spine color", value: "#e6dcc0" }
 };
 
 import { applyPreset as presetOnto } from "./presets.js";
@@ -50,6 +51,9 @@ export const fields = {
   stalks: { label: "Flower stalks", min: 1, max: 32, value: 1, step: 1 },
   weld: { label: "Junction weld", min: 0, max: 1, value: 0, step: 0.05 },
   frondLength: { label: "Frond length (m)", min: 0.1, max: 12, value: 3, step: 0.05 },
+  ribs: { label: "Ribs", min: 0, max: 40, value: 12, step: 1 },
+  ribDepth: { label: "Rib depth", min: 0, max: 0.5, value: 0.12, step: 0.01 },
+  spineLength: { label: "Spine length (m)", min: 0, max: 0.2, value: 0.03, step: 0.005 },
   rootFlare: { label: "Trunk flare", min: 0, max: 1, value: 0, step: 0.05 },
   roots: { label: "Roots", min: 0, max: 16, value: 0, step: 1 },
   rootSize: { label: "Root thickness (× trunk)", min: 0.1, max: 1.5, value: 0.45, step: 0.05 },
@@ -85,7 +89,8 @@ export const forms = {
   succulent: "Succulent rosette",
   bulb: "Bulb",
   climber: "Climber (vine)",
-  palm: "Palm"
+  palm: "Palm",
+  cactus: "Cactus"
 };
 
 // Flower arrangements. Composite heads (sunflowers, daisies) are one head of ray petals around disc florets.
@@ -126,6 +131,9 @@ export const crownShapes = { ellipsoid: "Ellipsoid", cone: "Cone (conifer)", dom
 
 // Flower shapes. flat is open petals; the others loft a corolla (petals fused into a cup, bell, trumpet, or tube)
 // with stamens; corona sets a short trumpet among flat petals (daffodil). Composite heads ignore the shape.
+// Cactus shapes: tall ribbed columns with arms, ribbed barrels, or chains of flat pads.
+export const cactusShapes = { columnar: "Columnar (saguaro)", globular: "Globular (barrel)", pads: "Pads (prickly pear)" };
+
 // Palm fronds: feather (coconut, date) or fan (Washingtonia, Chamaerops).
 export const frondTypes = { pinnate: "Feather (pinnate)", fan: "Fan (palmate)" };
 
@@ -153,7 +161,7 @@ export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSi
 export const herbaceousFields = ["stemDiameter", "leafAngle"];
 
 // Settings that only apply to particular growth forms; Studio hides them for other forms.
-export const formFields = { frondType: ["palm"], frondLength: ["palm"], rootFlare: ["woody"], roots: ["woody"], rootSize: ["woody"], rootSpread: ["woody"], buttress: ["woody"], crown: ["woody"], crownShape: ["woody"], attractors: ["woody"], crownBase: ["woody"], clump: ["grass"], supportDiameter: ["climber"], stalks: ["rosette", "succulent", "bulb", "grass"] };
+export const formFields = { cactusShape: ["cactus"], ribs: ["cactus"], ribDepth: ["cactus"], spineLength: ["cactus"], spineColor: ["cactus"], frondType: ["palm"], frondLength: ["palm"], rootFlare: ["woody"], roots: ["woody"], rootSize: ["woody"], rootSpread: ["woody"], buttress: ["woody"], crown: ["woody"], crownShape: ["woody"], attractors: ["woody"], crownBase: ["woody"], clump: ["grass"], supportDiameter: ["climber"], stalks: ["rosette", "succulent", "bulb", "grass"] };
 
 export const connections = {
   branches: { trunk: "Trunk", none: "Disconnected" },
@@ -180,7 +188,7 @@ export function leafSources(form) {
 }
 
 export const stages = [
-  { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter", "frondType", "frondLength"] },
+  { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter", "frondType", "frondLength", "cactusShape", "ribs", "ribDepth", "spineLength", "spineColor"] },
   { name: "Roots", fields: ["rootFlare", "roots", "rootSize", "rootSpread", "buttress"] },
   { id: "branches", name: "Branches", fields: ["crown", "crownShape", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
@@ -198,7 +206,7 @@ export const segmentId = /^(?:root-[1-9][0-9]?|branch-[1-9][0-9]{0,2}(?:\/(?:twi
 // maturity, level of detail, textures (mode, images, bark tiling), season, and scene edits (volumes, pruning, pins, bends) are kept.
 // Bark tiling belongs with the imported images and texture mode, so presets keep it.
 const barkTiling = ["barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"];
-const presetOwned = ["form", "inflorescence", "flowerShape", "frondType", "leafShape", "phyllotaxis", "fruit", "leafProfile", "graph",
+const presetOwned = ["form", "inflorescence", "flowerShape", "frondType", "cactusShape", "leafShape", "phyllotaxis", "fruit", "leafProfile", "graph",
   ...Object.keys(fields).filter(key => !["seed", "age", "lod", ...barkTiling].includes(key)), ...Object.keys(materials)];
 
 export function applyPreset(state, id) {
@@ -220,7 +228,7 @@ export function project(data = {}) {
     throw invalid("inflorescence", "Unknown inflorescence " + inflorescence, Object.keys(inflorescences));
   }
   result.inflorescence = inflorescence;
-  for (const [key, table, fallback] of [["crown", crowns, "procedural"], ["crownShape", crownShapes, "ellipsoid"], ["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"], ["flowerShape", flowerShapes, "flat"], ["frondType", frondTypes, "pinnate"]]) {
+  for (const [key, table, fallback] of [["crown", crowns, "procedural"], ["crownShape", crownShapes, "ellipsoid"], ["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"], ["flowerShape", flowerShapes, "flat"], ["frondType", frondTypes, "pinnate"], ["cactusShape", cactusShapes, "columnar"]]) {
     const value = data[key] ?? fallback;
     if (!Object.hasOwn(table, value)) throw invalid(key, "Unknown " + key + " " + value, Object.keys(table));
     result[key] = value;

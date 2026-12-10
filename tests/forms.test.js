@@ -21,7 +21,8 @@ const examples = {
   succulent: ["echeveria", [0.02, 0.15], 0.15],
   bulb: ["garden-tulip", [0.3, 0.6], 0.3],
   climber: ["scarlet-runner-bean", [1.6, 2.6], 0.6],
-  palm: ["coconut-palm", [9, 12], 4]
+  palm: ["coconut-palm", [9, 12], 4],
+  cactus: ["saguaro", [6.5, 7.5], 2]
 };
 
 test("every growth form has a representative preset", () => {

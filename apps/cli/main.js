@@ -25,7 +25,7 @@ const help = `Plants 3D CLI
 
   node apps/cli/main.js describe            machine-readable parameters, presets, and codes
   node apps/cli/main.js schema              JSON Schema for .plants.json projects
-  node apps/cli/main.js presets [--category tree|shrub|flower|small-plant] [--json]
+  node apps/cli/main.js presets [--category tree|shrub|flower|small-plant|grass|climber|cactus] [--json]
                                             species library: IDs, names, categories, descriptions
   node apps/cli/main.js mcp [--backend B]   Model Context Protocol server on stdio for AI agents
   node apps/cli/main.js generate --spec FILE|- [--spec FILE ...] [--manifest FILE] [--backend B] [--json]
@@ -41,7 +41,8 @@ const help = `Plants 3D CLI
   timeline samples maturity between --from and --to (defaults: 12 frames, 0 to 1).
   export writes a Y-up OBJ or GLB. --animation selects a GLB animation. Omit --output to write to stdout.
 
-  --form woody|stem|rosette|grass|fern|succulent|bulb|climber|palm --frond-type pinnate|fan --frond-length N --stem-diameter N --leaf-width N --leaf-angle N
+  --form woody|stem|rosette|grass|fern|succulent|bulb|climber|palm|cactus --frond-type pinnate|fan --frond-length N
+  --cactus-shape columnar|globular|pads --ribs N --rib-depth N --spine-length N --spine-color HEX --stem-diameter N --leaf-width N --leaf-angle N
   --inflorescence none|single|spike|raceme|umbel|head --flower-size N --petals N --florets N
   --flower-shape flat|cup|bell|trumpet|tube|corona --flower-depth N --flower-flare N
   --floret-spacing N --flower-angle N --stalk-length N --flower-color '#RRGGBB' --center-color '#RRGGBB'
@@ -108,6 +109,7 @@ export function parse(argv) {
       fruit: { type: "string" },
       "flower-shape": { type: "string" },
       "frond-type": { type: "string" },
+      "cactus-shape": { type: "string" },
       "bark-image": { type: "string" }, "bark-normal-image": { type: "string" },
       "leaf-image": { type: "string" }, "leaf-normal-image": { type: "string" },
       "petal-image": { type: "string" }, "petal-normal-image": { type: "string" },
@@ -192,6 +194,7 @@ export async function buildProject(values) {
   if (values.fruit !== undefined) data.fruit = values.fruit;
   if (values["flower-shape"] !== undefined) data.flowerShape = values["flower-shape"];
   if (values["frond-type"] !== undefined) data.frondType = values["frond-type"];
+  if (values["cactus-shape"] !== undefined) data.cactusShape = values["cactus-shape"];
   if (values["leaf-profile"] !== undefined) {
     const text = values["leaf-profile"].trim();
     data.leafProfile = text === "" || text === "none" ? [] : text.split(",").map(value => value.trim() === "" ? NaN : Number(value));

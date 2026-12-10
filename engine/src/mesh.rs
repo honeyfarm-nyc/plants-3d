@@ -32,6 +32,9 @@ pub struct Mesh {
     /// Lofted corollas of cup, bell, trumpet and tube flowers (flower colour, untextured and opaque, because the petal
     /// texture's leaf cutout would punch holes in a wrapped surface).
     pub corolla: Vec<Vec<usize>>,
+    /// Cactus spines at the areoles (spine colour, untextured).
+    #[serde(default)]
+    pub spines: Vec<Vec<usize>>,
     pub parts: Vec<Part>,
 }
 
@@ -55,8 +58,18 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
     let index: HashMap<&str, &Segment> = tree.segments.iter().map(|s| (s.id.as_str(), s)).collect();
     // Bark texture v where each segment starts, so welded children continue their parent's bark.
     let mut v_start: HashMap<&str, f64> = HashMap::new();
-    for item in tree.segments.iter().filter(|s| lod != 2 || !s.id.contains('/')) {
-        let sides = sides_by_level[if item.parent.is_none() { 0 } else if item.id.contains('/') { 2 } else { 1 }];
+    // LOD 2 drops twigs, except on cacti, where the upright half of a saguaro arm is a twig.
+    for item in tree.segments.iter().filter(|s| lod != 2 || !s.id.contains('/') || p.form == "cactus") {
+        let cactus = p.form == "cactus";
+        let pad = cactus && p.cactus_shape == "pads";
+        // Ribbed cacti need a few sides per rib so the ridges and grooves show.
+        let sides = if cactus && !pad && p.ribs > 0 {
+            (p.ribs as usize * [4, 2, 2][lod]).max(sides_by_level[0])
+        } else if cactus {
+            [16, 10, 6][lod]
+        } else {
+            sides_by_level[if item.parent.is_none() { 0 } else if item.id.contains('/') { 2 } else { 1 }]
+        };
         let axis = direction_at(item, 0.5);
         let reference = if axis[1].abs() > 0.95 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
         let first = m.vertices.len() + 1;
@@ -64,8 +77,25 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         let length = hypot(subtract(item.end, item.start));
         let flared = item.parent.is_none() && p.root_flare > 0.0 && p.form == "woody";
         // A flared trunk gets extra rings packed toward the ground, where its radius changes fastest.
-        let rings = base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1) * if flared { 2 } else { 1 };
-        let spacing = |step: f64| if flared { step * step } else { step };
+        let body = base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1) * if flared || cactus { 2 } else { 1 };
+        // Domed cactus tips get their own rings, spaced evenly around the dome's curve.
+        let dome = if cactus && !pad { (item.radius / length.max(1e-9)).min(0.45) } else { 0.0 };
+        let dome_rings = if dome > 0.0 { [6usize, 4, 3][lod] } else { 0 };
+        let rings = body + dome_rings;
+        let split = body as f64 / rings as f64;
+        let spacing = |step: f64| {
+            if dome_rings > 0 {
+                if step <= split {
+                    step / split * (1.0 - dome)
+                } else {
+                    1.0 - dome + dome * ((step - split) / (1.0 - split) * PI / 2.0).sin()
+                }
+            } else if flared {
+                step * step
+            } else {
+                step
+            }
+        };
         let frame = |fraction: f64| {
             let tangent = direction_at(item, fraction);
             let transverse = cross(reference, tangent);
@@ -95,6 +125,19 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
                 let angle = 2.0 * PI * (side % sides) as f64 / sides as f64;
                 let mut radial = add(scale(u, angle.cos()), scale(v, angle.sin()));
                 let mut point = add(center, scale(radial, radius));
+                if pad {
+                    // A pad is a flattened oval: full width along u, thin along v.
+                    point = add(center, add(scale(u, angle.cos() * radius), scale(v, angle.sin() * radius * PAD_THICKNESS)));
+                    radial = unit(add(scale(u, angle.cos() * PAD_THICKNESS), scale(v, angle.sin())));
+                } else if cactus && p.ribs > 0 && p.rib_depth > 0.0 {
+                    // Ribs: crests at the full radius, grooves rib_depth deeper; normals tilt across the ribs.
+                    let phase = angle * p.ribs as f64;
+                    let depth = p.rib_depth * 0.5 * (1.0 - phase.cos());
+                    point = add(center, scale(radial, radius * (1.0 - depth)));
+                    let along_side = add(scale(u, -angle.sin()), scale(v, angle.cos()));
+                    let slope = p.rib_depth * 0.5 * phase.sin() * p.ribs as f64 * 0.35;
+                    radial = unit(add(radial, scale(along_side, slope)));
+                }
                 // Buttress roots are tall planks near the trunk: stretch the section vertically, easing out along it.
                 if root && p.buttress > 0.0 {
                     // Only the upper half rises, so the plank stands on the ground and climbs the trunk.
@@ -130,6 +173,9 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
                 cap.reverse();
             }
             m.wood.push(cap);
+        }
+        if cactus && p.spine_length > 0.0 {
+            spines(&mut m, p, item, &frame, &taper, lod);
         }
         m.parts.push(Part { id: item.id.clone(), parent: item.parent.clone(), first: first - 1,
             count: m.vertices.len() - first + 1, pivot: item.start });
@@ -281,9 +327,79 @@ impl Joint {
     }
 }
 
+const PAD_THICKNESS: f64 = 0.18;
+
+/// Areoles along the rib crests (or in a grid on both faces of a pad), each with three spines radiating out.
+fn spines(m: &mut Mesh, p: &Project, item: &Segment, frame: &dyn Fn(f64) -> (Vec3, Vec3), taper: &dyn Fn(f64) -> f64, lod: usize) {
+    let length = hypot(subtract(item.end, item.start));
+    let spacing = (p.spine_length * 1.6).max(0.01) * (1 << lod) as f64;
+    let rows = ((length / spacing) as usize).clamp(2, 120);
+    let pad = p.cactus_shape == "pads";
+    let columns: Vec<f64> = if pad {
+        // Across the pad face, on both sides.
+        let across = ((item.radius * 1.6 / spacing) as usize).clamp(2, 20);
+        (0..across).flat_map(|k| { let x = (k as f64 + 0.5) / across as f64 * 2.0 - 1.0; [x, -x - 3.0] }).collect()
+    } else {
+        (0..p.ribs.max(6)).map(|k| k as f64).collect()
+    };
+    let width = p.spine_length * 0.05;
+    for row in 0..rows {
+        let fraction = (row as f64 + if row % 2 == 0 { 0.5 } else { 0.75 }) / rows as f64;
+        if fraction > 0.985 {
+            continue;
+        }
+        let (u, v) = frame(fraction);
+        let center = centerline(item, fraction);
+        let tangent = direction_at(item, fraction);
+        let radius = taper(fraction);
+        if radius < item.radius * 0.15 {
+            continue;
+        }
+        for &column in &columns {
+            let (point, out) = if pad {
+                // column in [-1, 1] is the front face, below -2 the back face (mirrored).
+                let (x, side) = if column < -2.0 { (-(column + 3.0), -1.0) } else { (column, 1.0) };
+                let edge = (1.0 - x * x).max(0.0).sqrt();
+                (add(center, add(scale(u, x * radius * 0.85), scale(v, side * radius * PAD_THICKNESS * edge))), scale(v, side))
+            } else {
+                let angle = 2.0 * PI * column / p.ribs.max(6) as f64;
+                let radial = add(scale(u, angle.cos()), scale(v, angle.sin()));
+                (add(center, scale(radial, radius)), radial)
+            };
+            let side = unit(cross(out, tangent));
+            for (k, (lean, spread)) in [(0.15, 0.0), (-0.35, 0.5), (-0.35, -0.5)].iter().enumerate() {
+                let reach = p.spine_length * if k == 0 { 1.0 } else { 0.7 };
+                let direction = unit(add(add(out, scale(tangent, *lean)), scale(side, *spread)));
+                let tip = add(point, scale(direction, reach));
+                let across = unit(cross(direction, out));
+                let across = if hypot(across) > 0.5 { across } else { side };
+                let a = m.vertex(add(point, scale(across, width)), [0.0, 0.0], out, p.wall);
+                let b = m.vertex(tip, [0.5, 1.0], out, p.wall);
+                let c = m.vertex(subtract(point, scale(across, width)), [1.0, 0.0], out, p.wall);
+                m.spines.push(vec![a, b, c]);
+            }
+        }
+    }
+}
+
 /// Tube radius at `fraction` along a segment: the usual taper, widened near the ground on a flared woody trunk.
+/// Cactus stems keep their width and end in a dome; barrels bulge; pads are pointed ovals.
 pub fn radius_at(p: &Project, item: &Segment, fraction: f64) -> f64 {
     let radius = item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
+    if p.form == "cactus" {
+        let length = hypot(subtract(item.end, item.start)).max(1e-9);
+        return match p.cactus_shape.as_str() {
+            "pads" => radius * (PI * (0.03 + 0.94 * fraction)).sin().powf(0.45),
+            "globular" if item.parent.is_none() => radius * (PI * (0.08 + 0.92 * fraction)).sin().powf(0.45),
+            _ => {
+                // A hemispherical dome of the stem's own radius at the top, and a slight narrowing at the base.
+                let dome = (radius / length).min(0.45);
+                let top = if fraction > 1.0 - dome { (1.0 - ((fraction - 1.0 + dome) / dome).powi(2)).max(0.0).sqrt().max(0.05) } else { 1.0 };
+                let base = if item.parent.is_some() { 1.0 } else { 0.85 + 0.15 * (fraction / 0.05).min(1.0) };
+                radius * top * base
+            }
+        };
+    }
     if item.parent.is_some() || p.root_flare <= 0.0 || p.form != "woody" {
         return radius;
     }
