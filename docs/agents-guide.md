@@ -170,6 +170,9 @@ show `ok: false` for that job, and the exit code is 3.
   wood (at least `colliderMin` × trunk radius), largest first, named after their
   segment (`branch-3#2` for the second span of a curved branch). GLB: static
   `KHR_physics_rigid_bodies` nodes; USD: `UsdPhysics` capsules.
+- **Bamboo**: `form: "bamboo"` with `bambooHabit` (`clumping`, `running`),
+  `internodes`, `clump` (m), `branches` culms and `leaves` per spray. Presets:
+  `golden-bamboo` (running), `umbrella-bamboo` (clumping).
 - **Roots** (woody only): `rootFlare` (0–1) flares the trunk base, `roots` (0–16)
   adds surface roots `root-1` … `root-N` sized by `rootSize` (× trunk radius) and
   `rootSpread` (× default length), and `buttress` (0–1) makes them tall planks.

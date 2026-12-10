@@ -28,7 +28,7 @@ test("CLI authors, inspects, restores and exports a project", () => {
       crownBase: 0.35, crown: "procedural", crownShape: "ellipsoid", seed: 8, height: 10, age: 0.8, branches: 8,
       spread: 1.2, curvature: 0.12, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
       barkColor: "#88674b", leafColor: "#81aa52", textures: "none", images: {}, barkTileU: 1, barkTileV: 1, barkOffsetU: 0,
-      barkOffsetV: 0, colliders: 0, colliderMin: 0.25, frondType: "pinnate", frondLength: 3, cactusShape: "columnar", ribs: 12, ribDepth: 0.12, spineLength: 0.03, rootFlare: 0, roots: 0, rootSize: 0.45, rootSpread: 1, buttress: 0, volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}, spines: {}, twigDepth: 1, spineNodes: 1, gnarl: 0, gravity: 0, phototropism: 0, lightAzimuth: 0, lightElevation: 90, selfShading: 0, regrowth: 0, prunedAt: {}});
+      barkOffsetV: 0, colliders: 0, colliderMin: 0.25, frondType: "pinnate", frondLength: 3, cactusShape: "columnar", ribs: 12, ribDepth: 0.12, spineLength: 0.03, bambooHabit: "clumping", internodes: 14, rootFlare: 0, roots: 0, rootSize: 0.45, rootSpread: 1, buttress: 0, volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}, spines: {}, twigDepth: 1, spineNodes: 1, gnarl: 0, gravity: 0, phototropism: 0, lightAzimuth: 0, lightElevation: 90, selfShading: 0, regrowth: 0, prunedAt: {}});
     result = run("inspect", "--project", file);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!JSON.parse(result.stdout).segments.some(item => item.id === "branch-2"));

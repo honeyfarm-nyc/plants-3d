@@ -175,6 +175,18 @@ const species = [
       leafWidth: 0.45, barkColor: "#7d7466", leafColor: "#3f6f32" }
   },
   {
+    id: "golden-bamboo", category: "grass", label: "Golden bamboo", scientificName: "Phyllostachys aurea", version: 1,
+    description: "Running grove of straight, yellow-green canes with ringed nodes and airy sprays of narrow leaves.",
+    settings: { form: "bamboo", bambooHabit: "running", height: 7, stemDiameter: 0.05, branches: 16, clump: 0.9, internodes: 18,
+      curvature: 0.12, leaves: 9, leafSize: 0.14, leafWidth: 0.16, barkColor: "#b5b04a", leafColor: "#6b9a3c" }
+  },
+  {
+    id: "umbrella-bamboo", category: "grass", label: "Umbrella bamboo", scientificName: "Fargesia murielae", version: 1,
+    description: "Dense clump of slender canes arching out at the top under masses of small leaves.",
+    settings: { form: "bamboo", bambooHabit: "clumping", height: 3.5, stemDiameter: 0.015, branches: 24, clump: 0.5,
+      internodes: 14, curvature: 0.42, leaves: 10, leafSize: 0.1, leafWidth: 0.15, barkColor: "#7f9a4a", leafColor: "#5e9038" }
+  },
+  {
     id: "feather-reed-grass", category: "grass", label: "Feather reed grass", scientificName: "Calamagrostis × acutiflora", version: 1,
     description: "Upright clump of narrow, arching blades with tall, wheat-coloured seed spikes.",
     settings: { form: "grass", height: 0.01, stemDiameter: 0.01, clump: 0.25, leaves: 80, leafSize: 0.6, leafWidth: 0.03, leafAngle: 70,
@@ -259,7 +271,7 @@ const species = [
 ];
 
 // Seasonal foliage per preset: conifers and boxwood/rhododendron are evergreen; the rest are deciduous.
-const evergreen = new Set(["saguaro", "golden-barrel-cactus", "prickly-pear", "norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron", "english-lavender", "echeveria", "common-ivy"]);
+const evergreen = new Set(["golden-bamboo", "umbrella-bamboo", "saguaro", "golden-barrel-cactus", "prickly-pear", "norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron", "english-lavender", "echeveria", "common-ivy"]);
 const autumn = {
   "silver-birch": ["#e0b93a", "#d4a52c", "#c8962b"],
   "english-oak": ["#9c6a2c", "#7d5527", "#b0813a"],

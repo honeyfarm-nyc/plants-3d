@@ -49,6 +49,7 @@ pub fn effective_shape(p: &Project) -> Option<&str> {
     match p.form.as_str() {
         "grass" | "bulb" => Some("linear"),
         "fern" => Some("lanceolate"),
+        "bamboo" => Some("lanceolate"),
         "palm" => Some(if p.frond_type == "fan" { "linear" } else { "lanceolate" }),
         "succulent" => Some("obovate"),
         _ => None,

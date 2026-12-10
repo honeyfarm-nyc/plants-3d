@@ -34,6 +34,8 @@ export const parityInputs = [
   { ...presets["coconut-palm"].settings, leaves: 12, lod: 1 },
   { ...presets["saguaro"].settings, lod: 2 },
   { ...presets["english-oak"].settings, branches: 10, colliders: 20, colliderMin: 0.1, lod: 1 },
+  { ...presets["golden-bamboo"].settings, branches: 5, lod: 1 },
+  { ...presets["umbrella-bamboo"].settings, branches: 6, age: 0.7, season: "winter" },
   { ...presets["golden-barrel-cactus"].settings, lod: 1 },
   { ...presets["prickly-pear"].settings, age: 0.8, pruned: ["branch-2"] },
   { ...presets["mexican-fan-palm"].settings, age: 0.6, pruned: ["branch-3"], season: "autumn" },

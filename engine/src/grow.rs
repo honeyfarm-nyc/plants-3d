@@ -594,6 +594,52 @@ impl<'a> Grower<'a> {
         }
     }
 
+    /// Bamboo: `branches` culms from the clump (packed within `clump` metres, or spread over several times that when
+    /// running), each a straight cane of `internodes` segments that leans outward and nods at the top. From the upper
+    /// two thirds of the nodes, short side branches (`branch-N/twig-M`) alternate left and right and carry leaf sprays.
+    fn bamboo(&mut self, base: usize, height: f64) {
+        let p = self.p;
+        let base = self.segments[base].clone();
+        let count = (p.branches as f64 * (0.3 + 0.7 * p.age)).ceil().max(1.0) as u32;
+        let spread = p.clump * 0.5 * if p.bamboo_habit == "running" { 4.0 } else { 1.0 };
+        let radius = p.stem_diameter * 0.5 * (0.5 + 0.5 * p.age);
+        for i in 0..count {
+            let id = format!("branch-{}", i + 1);
+            let heading = i as f64 * GOLDEN_ANGLE + random(p.seed, &id, "angle") * 0.8;
+            let distance = spread * (random(p.seed, &id, "distance").sqrt() * 0.9 + if i == 0 { 0.0 } else { 0.1 });
+            let out = [heading.cos(), 0.0, heading.sin()];
+            // Younger, shorter culms grow around the tall ones.
+            let tall = 0.65 + 0.35 * random(p.seed, &id, "height");
+            let length = height * tall;
+            let lean = 0.04 + 0.1 * random(p.seed, &id, "lean") + distance / height.max(0.1) * 0.8;
+            let start = add(base.start, scale(out, distance));
+            let delta = [out[0] * lean * length, length, out[2] * lean * length];
+            let culm_radius = radius * (0.7 + 0.3 * tall);
+            let Some(index) = self.segment(id.clone(), Some("trunk"), start, delta, culm_radius, culm_radius * 0.55) else { continue };
+            // A straight cane whose upper part nods outward (curvature): one spine node pulls the middle back in line.
+            let nod = length * p.curvature * 0.4;
+            self.segments[index].bend = [out[0] * nod, -nod * 0.4, out[2] * nod];
+            self.segments[index].nodes = Some(vec![[-out[0] * nod * 0.9, 0.0, -out[2] * nod * 0.9]]);
+            let culm = self.segments[index].clone();
+            let nodes = p.internodes.max(2);
+            let first = nodes / 3;
+            let twig = length * 0.12 * (0.6 + 0.4 * p.age);
+            for k in first..nodes {
+                let twig_id = format!("{}/twig-{}", id, k - first + 1);
+                let along = k as f64 / nodes as f64;
+                let point = centerline(&culm, along);
+                let direction = direction_at(&culm, along);
+                let side_angle = heading + if k % 2 == 0 { PI / 2.0 } else { -PI / 2.0 } + (random(p.seed, &twig_id, "turn") - 0.5) * 0.8;
+                let side = [side_angle.cos(), 0.0, side_angle.sin()];
+                let reach = twig * (1.0 - 0.5 * along);
+                let up = add(scale(side, 0.75), scale(direction, 0.65));
+                if let Some(t) = self.segment(twig_id, Some(id.as_str()), point, scale(unit(up), reach), culm_radius * 0.25, culm_radius * 0.12) {
+                    self.segments[t].nodes = None;
+                }
+            }
+        }
+    }
+
     /// Palm crown: `branches` fronds of `frond_length` from the top of the trunk, the youngest near-vertical in the
     /// middle and older ones spreading and drooping outward (gravity arches them). Young palms carry fewer fronds.
     fn palm_fronds(&mut self, crown: usize) {
@@ -891,7 +937,11 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
         cuts: Vec::new(),
     };
     // Herbaceous stems keep a nearly constant, user-set diameter; a rosette's "trunk" is its short basal crown.
-    let (trunk_radius, trunk_tip) = if p.form == "cactus" {
+    let (trunk_radius, trunk_tip) = if p.form == "bamboo" {
+        // The trunk is only the rhizome knot the culms rise from.
+        let radius = p.stem_diameter * 0.6;
+        (radius, radius)
+    } else if p.form == "cactus" {
         // stemDiameter is the stem (or pad width): constant along the stem, which ends in a dome.
         let radius = p.stem_diameter * 0.5 * (0.5 + 0.5 * p.age);
         (radius, radius)
@@ -912,6 +962,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     // A fern's height is its frond length and a climber's its climb, so their own stems stay short.
     let trunk_height = match p.form.as_str() {
         "fern" => p.stem_diameter.max(0.005),
+        "bamboo" => p.stem_diameter * 0.6,
         // Prickly-pear pads are about one and a half times as long as they are wide.
         "cactus" if p.cactus_shape == "pads" => p.stem_diameter * 1.4 * (0.5 + 0.5 * p.age),
         "climber" => (height * 0.06).min(0.15),
@@ -921,7 +972,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     };
     let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, trunk_height, 0.0], trunk_radius, trunk_tip);
     let colonized = p.form == "woody" && p.crown == "colonization";
-    let generic = !crowned && !matches!(p.form.as_str(), "climber" | "palm" | "cactus") && !colonized;
+    let generic = !crowned && !matches!(p.form.as_str(), "climber" | "palm" | "cactus" | "bamboo") && !colonized;
     let branch_count = if p.graph.branches == "trunk" && generic { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
     if colonized && p.graph.branches == "trunk" {
         if let Some(index) = trunk {
@@ -967,6 +1018,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
             "fern" if p.graph.branches == "trunk" => g.fronds(index, height),
             "climber" if p.graph.branches == "trunk" => g.runners(index, height),
             "palm" if p.graph.branches == "trunk" => g.palm_fronds(index),
+            "bamboo" if p.graph.branches == "trunk" => g.bamboo(index, height),
             "cactus" => {
                 // A cactus trunk stands straight; its arms and pads carry the character.
                 g.segments[index].nodes = None;
@@ -1098,6 +1150,37 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
                         if shown(&id) && keep(&points) {
                             leaves.push(Leaf::new(p, id, frond.id.clone(), points));
                         }
+                    }
+                    k += 1 << p.lod;
+                }
+            }
+        } else if p.form == "bamboo" {
+            // Leaf sprays: each side branch ends in a fan of drooping lanceolate leaves.
+            for twig in g.segments.iter().filter(|s| s.id.contains("/twig-")) {
+                if p.graph.leaves == "none" {
+                    break;
+                }
+                let direction = direction_at(twig, 1.0);
+                let level = cross(direction, [0.0, 1.0, 0.0]);
+                let side = if hypot(level) > 1e-6 { unit(level) } else { [1.0, 0.0, 0.0] };
+                let count = p.leaves.max(1);
+                let mut k = 0u32;
+                while k < count {
+                    let id = format!("{}/leaf-{}", twig.id, k);
+                    let at = 0.35 + 0.65 * (k as f64 + 0.5) / count as f64;
+                    let base = centerline(twig, at);
+                    let swing = (k as f64 / count.max(2) as f64 - 0.5) * 2.4 + (random(p.seed, &id, "turn") - 0.5) * 0.4;
+                    let droop = elevation.min(0.6) - 0.5 - 0.3 * random(p.seed, &id, "droop");
+                    let out = unit(add(add(scale(direction, swing.cos()), scale(side, swing.sin())), [0.0, droop, 0.0]));
+                    let normal = unit(cross(cross(out, [0.0, 1.0, 0.0]), out));
+                    let normal = if hypot(normal) > 0.5 { normal } else { [0.0, 1.0, 0.0] };
+                    let across = unit(cross(normal, out));
+                    let length = size * (0.75 + 0.25 * random(p.seed, &id, "size"));
+                    let half = length * p.leaf_width * 0.5;
+                    let middle = add(base, scale(out, length * 0.5));
+                    let points = [base, add(middle, scale(across, half)), add(base, scale(out, length)), subtract(middle, scale(across, half))];
+                    if shown(&id) && keep(&points) {
+                        leaves.push(Leaf::new(p, id, twig.id.clone(), points));
                     }
                     k += 1 << p.lod;
                 }

@@ -85,6 +85,14 @@ fn flat_flower() -> String {
     "flat".into()
 }
 
+fn clumping() -> String {
+    "clumping".into()
+}
+
+fn internodes() -> u32 {
+    14
+}
+
 fn columnar() -> String {
     "columnar".into()
 }
@@ -271,6 +279,12 @@ pub struct Project {
     /// (prickly pear, `branches` pads); `ribs` and `rib_depth` shape the stems; areoles carry spines of `spine_length`.
     #[serde(default = "columnar")]
     pub cactus_shape: String,
+    /// Bamboo: "clumping" culms packed within `clump`, or "running" culms spread over several times that width;
+    /// `internodes` per culm (the node rings and branch sites).
+    #[serde(default = "clumping")]
+    pub bamboo_habit: String,
+    #[serde(default = "internodes")]
+    pub internodes: u32,
     #[serde(default = "ribs")]
     pub ribs: u32,
     #[serde(default = "rib_depth")]
