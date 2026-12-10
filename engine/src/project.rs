@@ -221,6 +221,16 @@ pub struct Project {
     pub graph: Graph,
     #[serde(default)]
     pub pruned: Vec<String>,
+    /// Maturity at which each pruned segment was cut. Before it the segment grows normally; a pruned ID without
+    /// an entry is cut from the start.
+    #[serde(default)]
+    pub pruned_at: HashMap<String, f64>,
+    /// Self-shading strength, 0-1: shaded shoots grow shorter and the darkest are shed over successive growth steps.
+    #[serde(default)]
+    pub self_shading: f64,
+    /// Regrowth vigour after pruning, 0-1: each cut sprouts two replacement shoots that lengthen after the cut.
+    #[serde(default)]
+    pub regrowth: f64,
     #[serde(default)]
     pub pinned: HashMap<String, Vec3>,
     #[serde(default)]

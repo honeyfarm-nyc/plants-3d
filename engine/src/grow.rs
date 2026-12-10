@@ -3,7 +3,7 @@ use crate::flower::{bloom, facing, fruit, tilt, Bloom, Fruit};
 use crate::leaf::{arrangement, blade, shaped};
 use crate::project::{Project, Vec3, Volume};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
 pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653_3; // PI * (3 - sqrt(5))
@@ -173,12 +173,34 @@ fn flexibility(id: &str) -> f64 {
     1.0 + 0.5 * id.matches('/').count() as f64
 }
 
+/// Light simulation state carried between growth steps: shoots shed for lack of light, and each shoot's light
+/// (0-1) at the previous step, which scales how far it grows.
+#[derive(Default)]
+struct Light {
+    shed: HashSet<String>,
+    vigor: HashMap<String, f64>,
+    skeleton: bool,
+}
+
+/// A pruning cut: where the removed shoot started and how it pointed, for regrowth.
+#[derive(Clone)]
+struct Cut {
+    id: String,
+    parent: String,
+    start: Vec3,
+    delta: Vec3,
+    radius: f64,
+    tip: f64,
+}
+
 struct Grower<'a> {
     p: &'a Project,
     obstacles: Vec<&'a Volume>,
     shades: Vec<&'a Volume>,
     pruned: HashSet<&'a str>,
     segments: Vec<Segment>,
+    light: &'a Light,
+    cuts: Vec<Cut>,
 }
 
 impl<'a> Grower<'a> {
@@ -212,7 +234,13 @@ impl<'a> Grower<'a> {
 
     fn segment(&mut self, id: String, parent: Option<&str>, start: Vec3, delta: Vec3, radius: f64, tip: f64) -> Option<usize> {
         let p = self.p;
-        if self.pruned.contains(id.as_str()) {
+        if self.light.shed.contains(&id) {
+            return None;
+        }
+        if self.pruned.contains(id.as_str()) && p.pruned_at.get(&id).map_or(true, |at| p.age >= *at) {
+            if let Some(parent) = parent {
+                self.cuts.push(Cut { id, parent: parent.to_string(), start, delta, radius, tip });
+            }
             return None;
         }
         let steered = self.tropism(&id, parent, delta);
@@ -521,6 +549,47 @@ impl<'a> Grower<'a> {
         }
     }
 
+    /// Growth factor from the light simulation: 1 in full light, down to 0.35 in deep shade.
+    fn vigor(&self, id: &str) -> f64 {
+        self.light.vigor.get(id).map_or(1.0, |light| 0.35 + 0.65 * light)
+    }
+
+    /// Each pruning cut sprouts two shoots from where the removed shoot started, turned to either side and
+    /// raised toward vertical. They lengthen over 0.3 maturity after the cut, then carry twigs and leaves like
+    /// any shoot. Cuts made on regrowth shoots regrow too.
+    fn regrow(&mut self) {
+        let p = self.p;
+        if p.regrowth <= 0.0 {
+            return;
+        }
+        let mut k = 0;
+        while k < self.cuts.len() {
+            let cut = self.cuts[k].clone();
+            k += 1;
+            let since = p.age - p.pruned_at.get(&cut.id).copied().unwrap_or(0.0);
+            let size = hypot(cut.delta);
+            if since <= 0.0 || size < 1e-9 || !self.segments.iter().any(|s| s.id == cut.parent) {
+                continue;
+            }
+            let maturity = (since / 0.3).min(1.0);
+            let raised = unit(add(scale(cut.delta, 1.0 / size), [0.0, 1.0, 0.0]));
+            for n in 1..=2 {
+                let id = format!("{}/regrowth-{}", cut.id, n);
+                let turn = if n == 1 { 0.6 } else { -0.6 } + (random(p.seed, &id, "angle") - 0.5) * 0.4;
+                let (c, s) = (turn.cos(), turn.sin());
+                let direction = [raised[0] * c - raised[2] * s, raised[1], raised[0] * s + raised[2] * c];
+                let length = size * p.regrowth * maturity * 0.75 * self.vigor(&id);
+                let radius = (cut.radius * 0.45 * maturity.max(0.3)).max(cut.tip);
+                let depth = id.matches('/').count() as u32;
+                if let Some(index) = self.segment(id, Some(&cut.parent), cut.start, scale(direction, length), radius, cut.tip) {
+                    if depth <= p.twig_depth && p.twigs > 0 {
+                        self.grow_twigs(index);
+                    }
+                }
+            }
+        }
+    }
+
     fn spatial_light(&self, start: Vec3, delta: Vec3) -> f64 {
         let end = add(start, delta);
         self.shades.iter().fold(1.0, |light, v| {
@@ -550,6 +619,7 @@ impl<'a> Grower<'a> {
                 // Climber side shoots are short relative to their long runners.
                 length *= 0.25;
             }
+            length *= self.vigor(&id);
             length *= self.spatial_light(start, [turn.cos() * length, length * 0.55, turn.sin() * length]);
             let rise = length * 0.55;
             let depth = id.matches('/').count() as u32;
@@ -587,7 +657,81 @@ fn herb_card(center: Vec3, azimuth: f64, elevation: f64, length: f64, width: f64
     points
 }
 
+/// Light reaching each shoot's tip (0-1) along the light direction: foliage clusters at other shoot tips in
+/// front of it (self-shading) and neighbouring plant crowns ("neighbor" volumes, given at maturity `final_age`
+/// and scaled down for younger steps) both block it.
+fn illumination(p: &Project, segments: &[Segment], neighbors: &[&Volume], final_age: f64) -> Vec<(String, f64)> {
+    let (azimuth, elevation) = (p.light_azimuth * PI / 180.0, p.light_elevation * PI / 180.0);
+    let sun = [elevation.cos() * azimuth.cos(), elevation.sin(), elevation.cos() * azimuth.sin()];
+    let dot = |a: Vec3, b: Vec3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let height = p.height * (0.25 + 0.75 * p.age);
+    let reach = (p.leaf_size * 1.5).max(height * 0.03);
+    let shoots: Vec<&Segment> = segments.iter().filter(|s| s.parent.is_some()).collect();
+    let growth = (0.25 + 0.75 * p.age) / (0.25 + 0.75 * final_age);
+    let crowns: Vec<(Vec3, Vec3, f64)> = neighbors.iter().map(|v| {
+        let center = [(v.min[0] + v.max[0]) * 0.5, v.min[1], (v.min[2] + v.max[2]) * 0.5];
+        let min = [center[0] + (v.min[0] - center[0]) * growth, v.min[1], center[2] + (v.min[2] - center[2]) * growth];
+        let max = [center[0] + (v.max[0] - center[0]) * growth, v.min[1] + (v.max[1] - v.min[1]) * growth,
+            center[2] + (v.max[2] - center[2]) * growth];
+        (min, max, v.strength.unwrap_or(0.7))
+    }).collect();
+    shoots.iter().map(|shoot| {
+        let tip = shoot.end;
+        let blocking = shoots.iter().filter(|other| {
+            let v = subtract(other.end, tip);
+            let along = dot(v, sun);
+            along > reach * 0.5 && dot(v, v) - along * along < reach * reach
+        }).count();
+        let mut light = (-p.self_shading * 0.5 * blocking as f64).exp();
+        for (min, max, strength) in &crowns {
+            // Slab test along the ray tip + t * sun, t >= 0.
+            let (mut enter, mut leave) = (0f64, f64::INFINITY);
+            for axis in 0..3 {
+                if sun[axis].abs() < 1e-12 {
+                    if tip[axis] < min[axis] || tip[axis] > max[axis] {
+                        leave = -1.0;
+                    }
+                    continue;
+                }
+                let (a, b) = ((min[axis] - tip[axis]) / sun[axis], (max[axis] - tip[axis]) / sun[axis]);
+                enter = enter.max(a.min(b));
+                leave = leave.min(a.max(b));
+            }
+            if leave > enter {
+                let depth = ((max[0] - min[0]).min(max[2] - min[2]) * 0.5).max(1e-6);
+                light *= 1.0 - 0.9 * strength * ((leave - enter) / depth).min(1.0);
+            }
+        }
+        (shoot.id.clone(), light)
+    }).collect()
+}
+
+/// Grows the plant. With self-shading or neighbouring crowns, growth runs in six steps up to the project's
+/// maturity: each step measures the light on every shoot of the previous one, shoots grow in proportion to it,
+/// and branches and twigs left in deep shade (light below 0.15) are shed for good. Deterministic for a seed.
 pub fn grow(p: &Project) -> Tree {
+    const STEPS: u32 = 6;
+    let neighbors: Vec<&Volume> = p.volumes.iter().filter(|v| v.kind == "neighbor").collect();
+    let mut light = Light::default();
+    if (p.self_shading > 0.0 || !neighbors.is_empty()) && p.age > 0.0 {
+        light.skeleton = true;
+        for k in 1..STEPS {
+            let mut step = p.clone();
+            step.age = p.age * k as f64 / STEPS as f64;
+            let tree = grow_with(&step, &light);
+            for (id, value) in illumination(&step, &tree.segments, &neighbors, p.age) {
+                if value < 0.15 && (id.starts_with("branch-") || id.starts_with("trunk/")) {
+                    light.shed.insert(id.clone());
+                }
+                light.vigor.insert(id, value);
+            }
+        }
+        light.skeleton = false;
+    }
+    grow_with(p, &light)
+}
+
+fn grow_with(p: &Project, light: &Light) -> Tree {
     let height = p.height * (0.25 + 0.75 * p.age);
     let herb = p.form != "woody";
     // Crown forms grow leaves (or fronds) from a short basal crown instead of branches.
@@ -598,6 +742,8 @@ pub fn grow(p: &Project) -> Tree {
         shades: p.volumes.iter().filter(|v| v.kind == "shade").collect(),
         pruned: p.pruned.iter().map(String::as_str).collect(),
         segments: Vec::new(),
+        light,
+        cuts: Vec::new(),
     };
     // Herbaceous stems keep a nearly constant, user-set diameter; a rosette's "trunk" is its short basal crown.
     let (trunk_radius, trunk_tip) = if herb {
@@ -622,7 +768,8 @@ pub fn grow(p: &Project) -> Tree {
         let angle = i as f64 * GOLDEN_ANGLE + (random(p.seed, &id, "angle") - 0.5) * 0.6;
         let maturity = 1f64.min(p.branches as f64 * p.age - i as f64);
         let light = 1.0 - p.shade * 0.8 * 0f64.max(angle.cos());
-        let mut reach = height * p.spread * (0.3 - 0.23 * fraction) * (0.8 + random(p.seed, &id, "reach") * 0.4) * light * maturity;
+        let mut reach = height * p.spread * (0.3 - 0.23 * fraction) * (0.8 + random(p.seed, &id, "reach") * 0.4) * light * maturity
+            * g.vigor(&id);
         // The trunk is never pruned or clipped, so it always exists here.
         let start = centerline(&g.segments[trunk.expect("trunk")], 0.34 + 0.59 * fraction);
         reach *= g.spatial_light(start, [angle.cos() * reach, reach * 0.5, angle.sin() * reach]);
@@ -653,6 +800,11 @@ pub fn grow(p: &Project) -> Tree {
             }
             _ => {}
         }
+    }
+
+    g.regrow();
+    if light.skeleton {
+        return Tree { segments: g.segments, leaves: Vec::new(), flowers: Vec::new(), fruit: Vec::new(), bodies };
     }
 
     let season = p.season.as_ref().and_then(|name| p.seasons.get(name));

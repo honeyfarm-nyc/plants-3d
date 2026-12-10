@@ -13,7 +13,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/engine-wasm.js`, `src/engine.js` | Load the WebAssembly engine (Node and browsers); `engine.js` exposes synchronous `generate`, `grow`, and `mesh` |
 | `src/tree.js` | Geometry helpers (centerline, spine offsets, vectors), OBJ serialization, and re-exports of the engine's `grow`/`mesh` |
 | `src/generation.js` | Shared backend helpers: in-process WebAssembly generation and the CUDA-pending warning |
-| `src/environment.js` | Scene volume validation and mobile obstacle/shade intersection tests |
+| `src/environment.js` | Scene volume validation (obstacle, shade, and neighbor crowns for the light simulation in `engine/src/grow.rs`) and mobile obstacle/shade intersection tests |
 | `src/glb.js` | GLB geometry, materials, wind attributes and metadata (docs/wind.md), animation, billboard impostors, and instanced multi-plant scenes (`glbScene`) |
 | `src/authoring.js` | Shape edits, viewport drag math, and undo/redo history |
 | `src/season.js` | Seasonal foliage profiles (deciduous and evergreen), validation, effective leaf colour, and per-leaf palette tints for renderers and GLB |

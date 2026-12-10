@@ -1,5 +1,6 @@
 export function sceneControls(container, readProject, updateProject, status) {
-  const addButtons = ["obstacle", "shade"].map(kind => ({
+  const names = { obstacle: "Obstacle", shade: "Shade", neighbor: "Neighbor plant" };
+  const addButtons = ["obstacle", "shade", "neighbor"].map(kind => ({
     kind, button: document.getElementById("add-" + kind)
   }));
 
@@ -9,7 +10,7 @@ export function sceneControls(container, readProject, updateProject, status) {
       const box = document.createElement("fieldset");
       box.className = "scene-volume";
       const title = document.createElement("legend");
-      title.textContent = (volume.kind === "shade" ? "Shade" : "Obstacle") + " " + (index + 1);
+      title.textContent = names[volume.kind] + " " + (index + 1);
       box.append(title);
 
       function change(patch, input, previous) {
@@ -43,10 +44,10 @@ export function sceneControls(container, readProject, updateProject, status) {
         }
         box.append(row);
       }
-      if (volume.kind === "shade") {
+      if (volume.kind !== "obstacle") {
         const label = document.createElement("label");
         label.className = "field";
-        label.textContent = "Strength";
+        label.textContent = volume.kind === "neighbor" ? "Crown density" : "Strength";
         const input = document.createElement("input");
         input.type = "number";
         input.min = 0;
@@ -60,7 +61,7 @@ export function sceneControls(container, readProject, updateProject, status) {
       }
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.textContent = "Remove " + volume.kind;
+      remove.textContent = "Remove " + names[volume.kind].toLowerCase();
       remove.onclick = () => {
         updateProject(readProject().volumes.filter((_, i) => i !== index));
         render();

@@ -445,7 +445,7 @@ function draw() {
     const [x0, y0, z0] = volume.min, [x1, y1, z1] = volume.max;
     const corners = [[x0,y0,z0], [x1,y0,z0], [x1,y1,z0], [x0,y1,z0],
       [x0,y0,z1], [x1,y0,z1], [x1,y1,z1], [x0,y1,z1]].map(screen);
-    graphics.strokeStyle = volume.kind === "shade" ? "#a48cc9" : "#c49b76";
+    graphics.strokeStyle = volume.kind === "shade" ? "#a48cc9" : volume.kind === "neighbor" ? "#7fb27a" : "#c49b76";
     for (const [a, b] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]) {
       path([corners[a], corners[b]]);
       graphics.stroke();
@@ -629,8 +629,10 @@ element("clear-bend").onclick = () => {
   delete spines[selection];
   setProject({ ...state, bends, spines });
 };
-element("prune").onclick = () => setProject({ ...state, pruned: [...state.pruned, selection] });
-element("restore").onclick = () => setProject({ ...state, pruned: [] });
+// Below full maturity the cut is dated, so the segment still grows before it and regrowth (if set) follows it.
+element("prune").onclick = () => setProject({ ...state, pruned: [...state.pruned, selection],
+  prunedAt: state.age < 1 ? { ...state.prunedAt, [selection]: state.age } : state.prunedAt });
+element("restore").onclick = () => setProject({ ...state, pruned: [], prunedAt: {} });
 
 async function save(name, mime, content) {
   try {

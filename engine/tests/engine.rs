@@ -417,3 +417,60 @@ fn climbers_twine_up_a_pole_or_spread_flat_across_a_wall() {
     }
     finite(&wall, &ivy);
 }
+
+fn reach(tree: &plants_engine::grow::Tree, side: f64) -> f64 {
+    tree.segments.iter().filter(|s| s.parent.is_some()).map(|s| s.end[0] * side).fold(0.0, f64::max)
+}
+
+#[test]
+fn self_shading_sheds_shaded_shoots_deterministically() {
+    let base = json!({ "branches": 16, "twigs": 3, "twigDepth": 2, "lightElevation": 50 });
+    let open = grow(&project(base.clone()));
+    let mut shaded_input = base.clone();
+    shaded_input["selfShading"] = json!(1);
+    let shaded = grow(&project(shaded_input.clone()));
+    assert!(shaded.segments.len() < open.segments.len(), "deep-shade shoots are shed");
+    let ids: Vec<&str> = shaded.segments.iter().map(|s| s.id.as_str()).collect();
+    assert!(ids.iter().all(|id| open.segments.iter().any(|s| s.id == *id)), "shedding never adds shoots");
+    let again = grow(&project(shaded_input));
+    assert_eq!(again.segments.iter().map(|s| (s.id.clone(), s.end)).collect::<Vec<_>>(),
+        shaded.segments.iter().map(|s| (s.id.clone(), s.end)).collect::<Vec<_>>());
+    let mut off = base;
+    off["selfShading"] = json!(0);
+    assert_eq!(grow(&project(off)).segments.iter().map(|s| s.end).collect::<Vec<_>>(),
+        open.segments.iter().map(|s| s.end).collect::<Vec<_>>(), "zero self-shading leaves growth unchanged");
+}
+
+#[test]
+fn a_neighbouring_crown_holds_back_growth_on_its_side() {
+    let base = json!({ "branches": 16, "twigs": 2 });
+    let open = grow(&project(base.clone()));
+    let mut crowded = base;
+    crowded["volumes"] = json!([{ "kind": "neighbor", "min": [1.5, 0, -6], "max": [9, 12, 6], "strength": 0.9 }]);
+    let crowded = grow(&project(crowded));
+    assert!(reach(&crowded, 1.0) < reach(&open, 1.0) * 0.8, "shorter toward the neighbour");
+    assert!(reach(&crowded, -1.0) > reach(&open, -1.0) * 0.9, "the open side keeps growing");
+}
+
+#[test]
+fn pruned_shoots_grow_until_the_cut_and_regrow_after_it() {
+    let at = |age: f64, regrowth: f64| grow(&project(json!({ "branches": 6, "twigs": 2, "age": age, "regrowth": regrowth,
+        "pruned": ["branch-3"], "prunedAt": { "branch-3": 0.5 } })));
+    let before = at(0.4, 0.8);
+    assert!(before.segments.iter().any(|s| s.id == "branch-3"), "not cut yet");
+    assert!(!before.segments.iter().any(|s| s.id.contains("regrowth")));
+    let soon = at(0.6, 0.8);
+    let later = at(0.9, 0.8);
+    assert!(!soon.segments.iter().any(|s| s.id == "branch-3"));
+    let shoot = |tree: &plants_engine::grow::Tree, n: u32| tree.segments.iter()
+        .find(|s| s.id == format!("branch-3/regrowth-{}", n)).cloned().expect("regrowth shoot");
+    for n in 1..=2 {
+        let (young, old) = (shoot(&soon, n), shoot(&later, n));
+        assert_eq!(young.parent.as_deref(), Some("trunk"));
+        assert!(old.end[1] - old.start[1] > 0.0, "regrowth rises");
+        let length = |s: &plants_engine::grow::Segment| ((0..3).map(|a| (s.end[a] - s.start[a]).powi(2)).sum::<f64>()).sqrt();
+        assert!(length(&old) > length(&young) * 1.5, "regrowth lengthens after the cut");
+    }
+    assert!(later.segments.iter().any(|s| s.id.starts_with("branch-3/regrowth-1/twig-")), "regrowth carries twigs");
+    assert!(!at(0.9, 0.0).segments.iter().any(|s| s.id.contains("regrowth")), "no regrowth unless enabled");
+}

@@ -50,12 +50,12 @@ const help = `Plants 3D CLI
   --leaves-from tips|branches|twigs|trunk|all|none (form-dependent; see describe)
   --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
-  --volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
+  --volume shade|neighbor:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
   --textures none|procedural --season none|spring|summer|autumn|winter --json
   --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
   --format obj|glb --animation none|growth|wind --wind-data attributes|uv
   --billboard --billboard-planes 1-8 --billboard-size 64-2048 --backend js|cpu|auto|cuda
-  --prune ID --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
+  --prune ID[@AGE] --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID --spine ID=X,Y,Z;X,Y,Z --unspine ID
   Prune, restore, pin, unpin, bend, and unbend flags may be repeated.`;
 
@@ -165,7 +165,7 @@ export async function buildProject(values) {
     const [kind, coordinates, extra] = value.split(":");
     const fields = coordinates?.split(",") ?? [];
     if (extra !== undefined || fields.some(field => !field.trim()) ||
-        fields.length !== (kind === "shade" ? 7 : 6)) throw invalid("volumes", "Invalid scene volume");
+        fields.length !== (kind === "obstacle" ? 6 : 7)) throw invalid("volumes", "Invalid scene volume");
     const numbers = fields.map(Number);
     data.volumes.push({ kind, min: numbers.slice(0, 3), max: numbers.slice(3, 6), strength: numbers[6] });
   }
@@ -179,11 +179,23 @@ export async function buildProject(values) {
     const source = values[node + "-from"];
     if (source !== undefined) data.graph[node] = source;
   }
-  const edits = [...values.prune ?? [], ...values.restore ?? [], ...values.unpin ?? []];
+  const prunes = (values.prune ?? []).map(value => {
+    const [id, at, extra] = value.split("@");
+    if (extra !== undefined || (at !== undefined && (!at.trim() || !(Number(at) >= 0 && Number(at) <= 1)))) {
+      throw invalid("prunedAt", "Use --prune ID or --prune ID@AGE with AGE between 0 and 1");
+    }
+    return { id, at: at === undefined ? undefined : Number(at) };
+  });
+  const edits = [...prunes.map(cut => cut.id), ...values.restore ?? [], ...values.unpin ?? []];
   if (edits.some(id => !segmentId.test(id))) throw invalid("pruned", "Invalid segment ID");
   const cuts = new Set(values["restore-all"] ? [] : data.pruned);
-  for (const id of values.restore ?? []) cuts.delete(id);
-  for (const id of values.prune ?? []) cuts.add(id);
+  data.prunedAt = values["restore-all"] ? {} : { ...data.prunedAt };
+  for (const id of values.restore ?? []) cuts.delete(id), delete data.prunedAt[id];
+  for (const { id, at } of prunes) {
+    cuts.add(id);
+    if (at === undefined) delete data.prunedAt[id];
+    else data.prunedAt[id] = at;
+  }
   data.pruned = [...cuts];
   for (const id of values.unpin ?? []) delete data.pinned[id];
   for (const pin of values.pin ?? []) {
