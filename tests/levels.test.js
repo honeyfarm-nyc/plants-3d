@@ -46,7 +46,8 @@ test("twig levels repeat with stable ancestry IDs that edits can target", () => 
   assert.deepEqual(pinned.end.map((value, i) => +(value - pinned.start[i]).toFixed(12)), [0.1, 0.2, 0.3]);
   const leaves = grow({ ...input, graph: { leaves: "twigs" } }).leaves;
   assert.ok(leaves.some(leaf => leaf.parent.split("/").length === 4), "deepest twigs carry leaves");
-  assert.throws(() => project({ pruned: ["branch-1/twig-1/twig-1/twig-1/twig-1/twig-1"] }));
+  // Space-colonization crowns name up to 12 twig levels; deeper IDs are still rejected.
+  assert.throws(() => project({ pruned: ["branch-1/" + Array(13).fill("twig-1").join("/")] }));
   assert.throws(() => project({ twigDepth: 5 }));
 });
 

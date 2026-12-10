@@ -103,6 +103,7 @@ Regenerate these previews with `npm run thumbnails`.
 | Preview | Preset | Species | Type |
 | --- | --- | --- | --- |
 | ![Silver birch](docs/images/presets/silver-birch.png) | `silver-birch` | Silver birch (*Betula pendula*). Slender, light crown with pale bark and small leaves. | Trees |
+| ![European beech](docs/images/presets/european-beech.png) | `european-beech` | European beech (*Fagus sylvatica*). Broad, rounded crown of smooth grey limbs, grown by space colonization with welded branch junctions. | Trees |
 | ![English oak](docs/images/presets/english-oak.png) | `english-oak` | English oak (*Quercus robur*). Broad, spreading crown on a stout trunk with crooked limbs. | Trees |
 | ![Sugar maple](docs/images/presets/sugar-maple.png) | `sugar-maple` | Sugar maple (*Acer saccharum*). Dense, rounded crown with upswept branches and large leaves. | Trees |
 | ![Weeping willow](docs/images/presets/weeping-willow.png) | `weeping-willow` | Weeping willow (*Salix babylonica*). Arching branches with long, hanging twigs and narrow leaves. | Trees |
@@ -136,6 +137,11 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
 - `woody` (default): trunk, branches, and twigs for trees and shrubs.
 - `stem`: a soft herbaceous stem of constant thickness (`stemDiameter`) with leaves at nodes along the stem and
   its side shoots. Branches become side shoots.
+- Woody plants choose a **crown** generator: `procedural` (branches and twigs) or `colonization`, which grows
+  branches toward `attractors` scattered in a `crownShape` envelope (`ellipsoid`, `cone`, `dome`, `column`, `vase`)
+  above `crownBase`, with pipe-model branch thickness. It avoids walls and obstacles and thins under shade. See the
+  `european-beech` preset. **Junction weld** (`weld`, 0–1) starts every child branch on its parent's surface with a
+  collar, blended normals, and continuous bark UVs instead of overlapping tubes.
 - `rosette`: leaves radiating from a short basal crown (`height` is the crown height). Outer leaves are the
   longest and flattest; inner leaves are shorter and more upright.
 - `grass`: a clump of arching strap blades (`leaves` blades of `leafSize`, rising inside a `clump` wide tuft), with
@@ -302,7 +308,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, merged branch junctions, roots, 3D flower shapes (bells, trumpets), climbing on scene geometry, and more species |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, fully merged (manifold) branch junctions, roots, 3D flower shapes (bells, trumpets), climbing on scene geometry, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |

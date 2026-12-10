@@ -117,19 +117,24 @@ pub fn crown(p: &Project, base: Vec3, height: f64, trunk_radius: f64, obstacles:
         }
         let mut growing: Vec<_> = pull.into_iter().collect();
         growing.sort_by_key(|(n, _)| *n);
+        let before = nodes.len();
         for (n, (direction, _)) in growing {
             let direction = add(unit(direction), tropism);
             if hypot(direction) < 1e-9 {
                 continue;
             }
             let position = add(nodes[n].position, scale(unit(direction), step));
-            if position[1] < 0.0 {
+            // A node that already grew a shoot this way would only duplicate it.
+            if position[1] < 0.0 || nodes[n].children.iter().any(|&c| hypot(subtract(nodes[c].position, position)) < step * 0.5) {
                 continue;
             }
             let index = nodes.len();
             nodes[n].children.push(index);
             nodes.push(Node { position, parent: Some(n), children: Vec::new() });
             grid.entry(key(position)).or_default().push(index);
+        }
+        if nodes.len() == before {
+            break;
         }
         points.retain(|q| {
             let (cx, cy, cz) = key(*q);
@@ -147,7 +152,9 @@ pub fn crown(p: &Project, base: Vec3, height: f64, trunk_radius: f64, obstacles:
     let total = tips[0].max(1) as f64;
     let radius_at = |n: usize| (trunk_radius * (tips[n] as f64 / total).powf(1.0 / 2.49)).max(tip_radius);
 
-    // Chains between branch points become segments: branch-N from the root, then <parent>/twig-M below them.
+    // Axes become segments: each follows its leader (the child carrying the most tips) through branch points, and
+    // the other children start lateral axes, named <axis>/twig-M. Axes deeper than 12 levels are dropped as fine
+    // twigs, so every ID stays editable.
     let mut segments = Vec::new();
     let mut queue: Vec<(usize, String, String)> = nodes[0].children.iter().enumerate()
         .map(|(i, &c)| (c, format!("branch-{}", i + 1), "trunk".to_string())).collect();
@@ -155,15 +162,18 @@ pub fn crown(p: &Project, base: Vec3, height: f64, trunk_radius: f64, obstacles:
     while let Some((first, id, parent)) = queue.pop() {
         let start_node = nodes[first].parent.unwrap_or(0);
         let mut chain = vec![start_node, first];
+        let mut laterals = Vec::new();
         let mut at = first;
-        while nodes[at].children.len() == 1 {
-            at = nodes[at].children[0];
+        while !nodes[at].children.is_empty() {
+            let leader = *nodes[at].children.iter().max_by_key(|&&c| (tips[c], std::cmp::Reverse(c))).unwrap();
+            laterals.extend(nodes[at].children.iter().copied().filter(|&c| c != leader));
+            at = leader;
             chain.push(at);
         }
         let positions: Vec<Vec3> = chain.iter().map(|&n| nodes[n].position).collect();
         let start = positions[0];
         let end = positions[positions.len() - 1];
-        // Up to five interior spine nodes, resampled evenly along the chain.
+        // Up to five interior spine nodes, resampled evenly along the axis.
         let interior = (positions.len() - 2).min(5);
         let nodes_out = if interior == 0 { None } else {
             Some((1..=interior).map(|k| {
@@ -174,8 +184,10 @@ pub fn crown(p: &Project, base: Vec3, height: f64, trunk_radius: f64, obstacles:
         };
         segments.push(Segment { id: id.clone(), parent: Some(parent), start, end, bend: [0.0; 3],
             radius: radius_at(first), tip: radius_at(at).min(radius_at(first)), nodes: nodes_out });
-        let children = nodes[at].children.clone();
-        for (i, &c) in children.iter().enumerate().rev() {
+        if id.matches('/').count() >= 12 {
+            continue;
+        }
+        for (i, &c) in laterals.iter().enumerate().rev() {
             queue.push((c, format!("{}/twig-{}", id, i + 1), id.clone()));
         }
     }

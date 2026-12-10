@@ -69,8 +69,8 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         let taper = |fraction: f64| item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
         // Welding: where the child leaves its parent, each side of the tube starts on the parent's surface.
         let joint = match (p.weld > 0.0, item.parent.as_deref().and_then(|id| index.get(id))) {
-            (true, Some(parent)) if length > 1e-9 => Some(junction(parent, item, &taper, &frame, sides, p.weld, length,
-                *v_start.get(parent.id.as_str()).unwrap_or(&0.0))),
+            (true, Some(parent)) if length > 1e-9 => junction(parent, item, &taper, &frame, sides, p.weld, length,
+                *v_start.get(parent.id.as_str()).unwrap_or(&0.0)),
             _ => None,
         };
         let v0 = joint.as_ref().map_or(0.0, |j| j.v);
@@ -241,7 +241,7 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
 
 #[allow(clippy::too_many_arguments)]
 fn junction(parent: &Segment, child: &Segment, taper: &dyn Fn(f64) -> f64, frame: &dyn Fn(f64) -> (Vec3, Vec3), sides: usize,
-    weld: f64, length: f64, parent_v: f64) -> Joint {
+    weld: f64, length: f64, parent_v: f64) -> Option<Joint> {
     // Attachment: the parent's centreline point nearest the child's base.
     let distance = |f: f64| hypot(subtract(centerline(parent, f), child.start));
     let mut best = (0..=32).map(|k| k as f64 / 32.0).fold((0.0, f64::INFINITY), |b, f| {
@@ -257,11 +257,17 @@ fn junction(parent: &Segment, child: &Segment, taper: &dyn Fn(f64) -> f64, frame
         }
         step *= 0.5;
     }
+    // A shoot continuing from its parent's tip (a leader) leaves through the end, not the side: no weld there.
+    if best > 0.95 {
+        return None;
+    }
     let center = centerline(parent, best);
     let axis = direction_at(parent, best);
     let parent_radius = parent.tip + (parent.radius - parent.tip) * (1.0 - best).powf(1.25);
     let parent_length = hypot(subtract(parent.end, parent.start));
-    let collar = weld * 0.8;
+    // The collar widens the child by up to 80% of its radius, but never beyond 95% of the parent's radius, so the
+    // joint ring always fits on the parent's surface (a child as thick as its parent narrows slightly instead).
+    let collar = (weld * 0.8).min(0.95 * parent_radius / taper(0.0).max(1e-9) - 1.0);
     let reach = (2.5 * parent_radius / length).clamp(0.02, 0.5);
     let mut joint = Joint { starts: Vec::new(), collar, reach, center, axis, v: parent_v + best * parent_length };
     let direction = direction_at(child, 0.0);
@@ -277,7 +283,9 @@ fn junction(parent: &Segment, child: &Segment, taper: &dyn Fn(f64) -> f64, frame
         let (a, b, c) = (dot(d, d), 2.0 * dot(q, d), dot(q, q) - parent_radius * parent_radius);
         let discriminant = b * b - 4.0 * a * c;
         let t = if a < 1e-9 || discriminant < 0.0 || c >= 0.0 { 0.0 } else { (-b + discriminant.sqrt()) / (2.0 * a) };
-        (t / length).clamp(0.0, 0.5)
+        // Never past the parent's own end: the seam stays where the parent's surface actually is.
+        let room = (1.0 - best) * parent_length / dot(direction, axis).abs().max(1e-9);
+        (t.min(room) / length).clamp(0.0, 0.5)
     }).collect();
-    joint
+    Some(joint)
 }

@@ -16,6 +16,7 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: t
 - `--inflorescence single|spike|raceme|umbel|head` with `--flower-size`, `--petals`, `--florets`, `--floret-spacing`, `--flower-angle`, `--stalk-length`, `--flower-color`, `--center-color`: flowers at the shoot tips (composite `head` for sunflowers and daisies). Sizes in metres.
 - `--leaf-shape ovate|lanceolate|cordate|lobed|linear|needle|…` or `--leaf-profile W,W,...` with `--petiole`, `--leaf-droop`, `--leaf-fold`, `--serration`, `--phyllotaxis spiral|alternate|opposite|whorled`: shaped leaves and their arrangement.
 - `--fruit round|pod|cone` with `--fruit-size`, `--fruit-count`, `--fruit-color`, and `--clusters N` (flowers and fruit down each shoot). OBJ exports write a sibling `.mtl` material library.
+- `--crown colonization --crown-shape ellipsoid|cone|dome|column|vase --attractors N --crown-base N`: space-colonization crowns; `--weld N` welds branch junctions.
 - `--season spring|summer|autumn|winter` (or `"season"` in a spec project): seasonal foliage on the same tree.
 - `inspect [project flags] --json`: segment hierarchy, triangle count, and bounds.
 - `export --billboard [--billboard-planes N] [--billboard-size PX]`: far-distance impostor GLB (crossed quads with a silhouette atlas). `--wind-data uv` packs wind pivots, weights, levels, and phases into TEXCOORD_1-3; see docs/wind.md.
