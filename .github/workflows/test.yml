@@ -15,9 +15,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - run: npm ci
       - name: Build the Rust engine (native and WebAssembly)
         run: |
@@ -25,6 +22,14 @@ jobs:
           cargo test --manifest-path engine/Cargo.toml
           npm run build:engine
           npm run build:engine:wasm
+      - if: runner.os == 'Linux'
+        name: Fail if the committed WebAssembly engine is stale
+        shell: bash
+        run: |
+          if ! git diff --quiet -- src/plants-engine.wasm; then
+            echo "::error file=src/plants-engine.wasm::The committed WebAssembly engine differs from a fresh Linux build. Commit the rebuilt file (npm run build:engine:wasm with the pinned toolchain), or wait for the WebAssembly engine workflow to commit it, then rerun."
+            exit 1
+          fi
       - run: npm test
       - run: npm run build
       - if: runner.os == 'Linux'

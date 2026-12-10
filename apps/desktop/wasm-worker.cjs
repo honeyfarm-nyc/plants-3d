@@ -1,3 +1,4 @@
+// Worker thread running the WebAssembly engine for the desktop app when the native Rust worker is not built.
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { createInterface } = require("node:readline");
@@ -10,8 +11,8 @@ reader.on("line", async line => {
   try {
     const request = JSON.parse(line);
     id = request.id;
-    const { javascriptGenerate } = await generation;
-    const result = javascriptGenerate(request.project, request.ages, request.includeMesh, request.summary);
+    const { wasmGenerate } = await generation;
+    const result = wasmGenerate(request.project, request.ages, request.includeMesh, request.summary);
     process.stdout.write(JSON.stringify({ id, result }) + "\n");
   } catch (error) {
     process.stdout.write(JSON.stringify({ id, error: error.message }) + "\n");

@@ -1,12 +1,11 @@
 import { applyPreset, categories, connections, fields, materials, presets, project, stages } from "./core/project.js";
-import { centerline, grow, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
+import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 
 import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
 import { exportAges, glb } from "./core/glb.js";
 import { sceneControls } from "./scene-controls.js";
 import { textureModes } from "./core/textures.js";
 import { createViewport } from "./viewport.js";
-import { loadWasmEngine } from "./core/engine-wasm.js";
 import { foliageColor, foliageTints, seasonNames } from "./core/season.js";
 
 const element = id => document.getElementById(id);
@@ -14,7 +13,6 @@ const canvas = element("view");
 const overlay = canvas.getContext("2d");
 const backdrop = element("view-back").getContext("2d");
 let gpu = null;
-let wasmEngine = null;
 let uploaded = null;
 let uploadedTints = "";
 let lastBackend = "";
@@ -126,23 +124,20 @@ function refresh() {
   growthSlider.setAttribute("aria-valuetext", maturity + "% mature");
   element("growth-value").value = maturity + "%";
   if (!engine) {
-    if (wasmEngine) {
-      try {
-        const { trees: [result], meshes: [surface] } = wasmEngine.generate(state, [state.age], "rust", true);
-        presentTree(state, result, "Rust (WebAssembly)", surface);
-        return;
-      } catch (error) {
-        console.warn("WebAssembly engine failed; using JavaScript:", error.message);
-        wasmEngine = null;
-      }
+    // Browser and mobile: the Rust engine compiled to WebAssembly, in this thread.
+    try {
+      const { trees: [result], meshes: [surface] } = generate(state, [state.age], true);
+      presentTree(state, result, "Rust (WebAssembly)", surface);
+    } catch (error) {
+      document.body.dataset.preview = "error";
+      status(error.message);
     }
-    presentTree(state, grow(state), "Web engine");
     return;
   }
   newestPreview = { snapshot: state, backend: backendPicker.value || undefined };
   document.body.dataset.preview = "pending";
   handles = [];
-  if (!tree) status("Starting Python generation…");
+  if (!tree) status("Starting the plant engine…");
   if (!previewRunning) void pumpPreview();
 }
 
@@ -663,11 +658,6 @@ stages.forEach((node, i) => {
 });
 new ResizeObserver(draw).observe(canvas);
 startRenderer();
-if (!engine) loadWasmEngine().then(loaded => {
-  if (!loaded) return;
-  wasmEngine = loaded;
-  refresh();
-}, error => console.warn("WebAssembly engine unavailable:", error.message));
 showStage(0);
 showVolumes();
 refresh();

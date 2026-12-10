@@ -9,9 +9,10 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/project.js` | Project defaults, validation, material settings, and graph connections |
 | `src/presets.js` | Species library: categories, presets with names and versions, and the `species` provenance record. Run `npm run thumbnails` and update the README table when presets change; bump `version` when a preset's settings change |
 | `engine/` | Rust plant engine (`grow`, `mesh`): native worker binary for the CLI and desktop, WebAssembly module for Studio and mobile |
-| `src/engine-wasm.js` | Loads the WebAssembly engine in Node and browsers |
-| `src/tree.js` | JavaScript mirror of the engine (fallback when Rust is not built), centerline helpers, and OBJ serialization |
-| `src/python/` | CuPy worker used only for `--backend cuda` until the Rust GPU backend lands (#31) |
+| `src/plants-engine.wasm` | Committed WebAssembly build of `engine/`. CI rebuilds and commits it when the engine changes; do not edit by hand |
+| `src/engine-wasm.js`, `src/engine.js` | Load the WebAssembly engine (Node and browsers); `engine.js` exposes synchronous `generate`, `grow`, and `mesh` |
+| `src/tree.js` | Geometry helpers (centerline, spine offsets, vectors), OBJ serialization, and re-exports of the engine's `grow`/`mesh` |
+| `src/generation.js` | Shared backend helpers: in-process WebAssembly generation and the CUDA-pending warning |
 | `src/environment.js` | Scene volume validation and mobile obstacle/shade intersection tests |
 | `src/glb.js` | GLB geometry, materials, wind attributes, and animation |
 | `src/authoring.js` | Shape edits, viewport drag math, and undo/redo history |
@@ -26,19 +27,19 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |
 | `apps/cli/spec.js` | `generate` command: JSON specs, batches, variants, triangle budgets, previews, and manifests |
 | `apps/cli/mcp.js` | `mcp` command: stdio Model Context Protocol server with describe, generate, render, and inspect tools |
-| `apps/cli/engine.js` | CLI generation backends: Python worker (CPU/CUDA) with a JavaScript fallback |
-| `apps/desktop/` | Electron shell, sandboxed IPC, and shared Python worker client |
+| `apps/cli/engine.js` | CLI generation backends: native Rust worker, else in-process WebAssembly |
+| `apps/desktop/` | Electron shell, sandboxed IPC, and engine workers (native Rust process or WebAssembly worker thread) |
 | `android/`, `ios/` | Capacitor app wrappers for the same Studio build |
 | `llms.txt`, `docs/agents-guide.md`, `examples/specs/` | Docs and runnable example specs for AI agents that call the CLI or MCP server; tests run every example |
 | `scripts/`, `tests/` | Build tools, optional platform checks, and local tests |
 
 ## Engine and compatibility
 
-- Put plant algorithms in `engine/` (Rust). Until #31 phase 3 removes it, mirror every change in `src/tree.js` and keep `tests/rust-engine.test.js` parity passing; `src/python/` only needs changes that CUDA generation depends on. Keep the engine independent of UI APIs; the CLI and desktop use its newline-delimited JSON protocol.
-- For new generation settings, either implement and test them in the CuPy worker or update `cudaUnsupportedFields` in `src/generation.js` and its fallback tests. The CLI and desktop use this check to keep unsupported projects on CPU.
+- Put plant algorithms only in `engine/` (Rust); there is no second implementation. Keep the engine independent of UI APIs; the CLI and desktop use its newline-delimited JSON protocol, and JavaScript calls it through `src/engine.js`. Add parity projects to `tests/rust-engine.test.js` for new features so the native and WebAssembly builds are checked against each other.
+- After changing `engine/`, push and let the "WebAssembly engine" workflow commit the rebuilt `src/plants-engine.wasm` (or run `npm run build:engine:wasm` locally with the pinned toolchain in `rust-toolchain.toml`). Local tests use the committed file, so rebuild it before relying on them for engine changes.
 - Regenerate preset thumbnails with `npm run thumbnails` when engine changes alter their rendered appearance.
-- Build with `npm run build:engine` (native) and `npm run build:engine:wasm` (needs `rustup target add wasm32-unknown-unknown`). Run `cargo test --manifest-path engine/Cargo.toml` for engine changes.
-- Keep rendering and input handling in Studio. Keep Python process lifecycle, host configuration, and IPC outside the renderer.
+- Build with `npm run build:engine` (native) and `npm run build:engine:wasm` (needs `rustup target add wasm32-unknown-unknown`). If the pinned toolchain cannot be downloaded, set `RUSTUP_TOOLCHAIN=stable` for local native builds. Run `cargo test --manifest-path engine/Cargo.toml` for engine changes.
+- Keep rendering and input handling in Studio. Keep worker process lifecycle, host configuration, and IPC outside the renderer.
 - Use `project()` to validate and normalize project data at the boundary. Saved `.plants.json` projects currently use schema version 1. Default optional fields so older projects still load. Plan a migration and test it before introducing an incompatible format change.
 - Preserve deterministic output for the same seed and settings. Keep segment IDs and parent relationships stable so pins, bends, pruning, and animation still refer to the intended segments after regeneration.
 - Keep internal geometry and OBJ/GLB export Y-up in meters. Convert centimetre-scale display and authoring inputs at the boundary.
@@ -51,7 +52,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/python-worker.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.
