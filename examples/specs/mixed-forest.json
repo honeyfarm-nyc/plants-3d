@@ -1,0 +1,41 @@
+{
+  "name": "mixed-wood",
+  "forest": {
+    "seed": 7,
+    "area": [
+      40,
+      30
+    ],
+    "count": 40,
+    "spacing": 4,
+    "scale": [
+      0.8,
+      1.2
+    ],
+    "species": [
+      {
+        "preset": "silver-birch",
+        "weight": 2,
+        "variants": 3
+      },
+      {
+        "preset": "scots-pine",
+        "variants": 2
+      },
+      {
+        "name": "small-oak",
+        "preset": "english-oak",
+        "project": {
+          "height": 9
+        },
+        "weight": 0.5
+      }
+    ]
+  },
+  "assets": "out/forest/assets/{name}.glb",
+  "placements": "out/forest/forest.json",
+  "scene": "out/forest/forest.glb",
+  "budget": {
+    "maxTriangles": 40000
+  }
+}

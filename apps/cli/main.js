@@ -5,14 +5,14 @@ import { applyPreset, categories, connections, fields, materials, presets, proje
 import { mtl, obj } from "../../src/tree.js";
 
 import { exportAges, glb } from "../../src/glb.js";
-import { catalogue, schema } from "../../src/describe.js";
+import { catalogue, cliVersion, schema } from "../../src/describe.js";
 import { errorEnvelope, exitCodeFor, invalid, PlantsError } from "../../src/errors.js";
 import { plantStats } from "../../src/stats.js";
 import { faceGroups } from "../../src/surfaces.js";
 import { renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 import { loadJobs, runJob } from "./spec.js";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 const commands = ["describe", "schema", "presets", "generate", "mcp", "project", "inspect", "timeline", "export", "render"];
 
@@ -320,10 +320,16 @@ async function generate(values) {
   }
   const ok = entries.every(entry => entry.ok);
   let manifest;
-  if (values.manifest || jobs.length > 1) {
+  if (values.manifest || jobs.length > 1 || jobs.some(job => job.kind === "forest")) {
     manifest = resolve(values.manifest ?? resolve(jobs[0].base, "manifest.json"));
-    await write(manifest, JSON.stringify({ tool: "plants-3d", jobs: entries }, null, 2) + "\n");
+    // Reproducible: paths relative to the manifest, checksums, the tool version, and no timestamps.
+    const folder = dirname(manifest);
+    const portable = entry => ({ ...entry,
+      ...(entry.outputs ? { outputs: entry.outputs.map(output => ({ ...output, path: relative(folder, output.path).split(sep).join("/") })) } : {}),
+      ...(entry.preview ? { preview: { ...entry.preview, path: relative(folder, entry.preview.path).split(sep).join("/") } } : {}) });
+    await write(manifest, JSON.stringify({ tool: "plants-3d", version: cliVersion, jobs: entries.map(portable) }, null, 2) + "\n");
   }
+  for (const entry of entries) for (const warning of entry.warnings ?? []) engine.warnings.push(entry.name + ": " + warning);
   const outputs = entries.flatMap(entry => [...entry.outputs ?? [], ...entry.preview ? [entry.preview] : []]);
   if (values.json) {
     process.stdout.write(JSON.stringify({ ok, command: "generate", outputs, jobs: entries,
@@ -331,7 +337,9 @@ async function generate(values) {
   } else {
     for (const warning of engine.warnings) console.error("plants-3d: warning: " + warning);
     for (const entry of entries) {
-      if (entry.ok) console.log(entry.name + ": " + [...entry.outputs, ...entry.preview ? [entry.preview] : []]
+      if (entry.ok && entry.kind === "forest") console.log(entry.name + ": " + entry.placed + " trees from " + entry.assets +
+        " assets, " + entry.outputs.filter(output => !output.asset).map(output => output.path).join(", "));
+      else if (entry.ok) console.log(entry.name + ": " + [...entry.outputs, ...entry.preview ? [entry.preview] : []]
         .map(output => output.path).join(", ") + " (" + entry.stats.triangles + " triangles, LOD " + entry.lod + ")");
       else console.error("plants-3d: " + entry.name + ": " + entry.error.message);
     }

@@ -245,6 +245,13 @@ start with [llms.txt](llms.txt), the [agent guide](docs/agents-guide.md), and th
   animation, LOD), an optional `budget.maxTriangles` (lowers LOD automatically),
   a `preview` PNG, and `variants` for numbered copies with different seeds. Use
   `{ "jobs": [...] }` or repeat `--spec` for batches; batches write `manifest.json`.
+  `batch: { presets, seeds }` generates every preset with every seed, and paths may use
+  `{name}`, `{preset}`, `{seed}`, and `{index}`. Manifests list each file's SHA-256, the tool
+  and preset versions, and paths relative to the manifest, so a rerun reproduces them byte for byte.
+- A `forest` spec scatters trees over an area with a minimum spacing: each species writes a few
+  reusable asset variants once, `placements` lists every instance (asset, position, rotation, scale,
+  height) with per-asset metadata, and `scene` writes one GLB that stores each asset mesh once and
+  instances it per tree. See `examples/specs/mixed-forest.json`.
 - `node apps/cli/main.js render --preset silver-birch --views front,side,top --output preview.png`
   writes a PNG preview without a browser or GPU so an agent can check its result.
 - `node apps/cli/main.js mcp` runs a Model Context Protocol server on stdio with
