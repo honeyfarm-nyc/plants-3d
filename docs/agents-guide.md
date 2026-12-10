@@ -37,6 +37,11 @@ Call it from the command line or as an MCP server.
 ```
 
 - `project` takes any project field (see `schema`). It is applied on top of the preset.
+- `nodePresets: ["needle-twigs", "my-flowers.json"]` applies node presets (built-in IDs from
+  `describe`'s `nodePresets`, preset objects, or saved files) after `preset` and before `project`. Each
+  changes only its own nodes' settings, so one twig or flower setup can be reused on any species. Forest
+  `species` entries take `nodePresets` too. Files saved per node by Studio
+  (`{"version": 1, "name": "Short twigs", "nodes": {"twigs": {"twigs": 2}}}`) are accepted as well.
 - `outputs[].format` is inferred from `.glb`, `.obj`, or `.usda` (OpenUSD). Animations (`growth`, `wind`), wind data, and billboards need GLB.
 - `budget.maxTriangles` lowers the level of detail until the plant fits. If even
   LOD 2 is too large, the job fails with `BUDGET_EXCEEDED`.
@@ -166,6 +171,14 @@ show `ok: false` for that job, and the exit code is 3.
   `ribs`, `ribDepth`, `spineLength` and `spineColor`. `branches` is arms, offsets or
   pads; `stemDiameter` the stem or pad width. Presets: `saguaro`,
   `golden-barrel-cactus`, `prickly-pear` (category `cactus`).
+- **Smaller files**: `--quantize` (or `quantize: true` on a spec output) writes
+  int16 positions and int8 normals (KHR_mesh_quantization). Forest specs take
+  `"instancing": "gpu"` (one draw per asset with EXT_mesh_gpu_instancing) and
+  `"quantize": true`; the scene output reports `drawCalls` and `bytes`.
+- **Colliders**: `colliders` (0–64, default 0) adds capsules for the thickest
+  wood (at least `colliderMin` × trunk radius), largest first, named after their
+  segment (`branch-3#2` for the second span of a curved branch). GLB: static
+  `KHR_physics_rigid_bodies` nodes; USD: `UsdPhysics` capsules.
 - **Bamboo**: `form: "bamboo"` with `bambooHabit` (`clumping`, `running`),
   `internodes`, `clump` (m), `branches` culms and `leaves` per spray. Presets:
   `golden-bamboo` (running), `umbrella-bamboo` (clumping).
@@ -214,16 +227,3 @@ native worker) or `"rust-wasm"` (the committed WebAssembly module, used when the
 native build is missing, with a warning). `--backend js` runs WebAssembly in
 process. `--backend cuda` currently runs on the CPU with a warning, until the Rust
 GPU backend lands. All backends produce the same geometry.
-
-
-### Reusable node presets
-
-Pass `--node-preset needle-twigs` or `--node-preset path/to/custom.plants-nodes.json`
-with a project command. Repeat the flag to apply several recipes in order.
-Species settings are applied first, then node presets, then individual flags.
-Run `describe` for built-in IDs and the settings each node accepts.
-
-In generation specs or forest species entries, provide `"nodePresets": ["needle-twigs"]`
-or use a recipe path relative to the spec. You can also put a recipe object in
-the array, for example `{"version":1,"name":"Short twigs","nodes":{"twigs":{"twigs":2}}}`.
-The spec's explicit `project` settings take priority.

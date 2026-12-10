@@ -109,6 +109,14 @@ fn spine_length() -> f64 {
     0.03
 }
 
+fn furrowed() -> String {
+    "furrowed".into()
+}
+
+fn collider_min() -> f64 {
+    0.25
+}
+
 fn pinnate() -> String {
     "pinnate".into()
 }
@@ -289,6 +297,23 @@ pub struct Project {
     pub spine_length: f64,
     /// Trunk flare at the ground (0-1), and woody roots: count, base radius as a fraction of the trunk's, length as a
     /// multiple of the default, and buttress (0-1: roots start higher and are tall, narrow planks near the trunk).
+    /// Collision capsules for game engines: at most `colliders` (0 = none) for wood at least `collider_min` of the
+    /// trunk's base radius thick.
+    #[serde(default)]
+    pub colliders: u32,
+    /// Bark style shared with the procedural texture: "furrowed", "plated" or "smooth"; at LOD 0 `bark_relief` (fraction
+    /// of the radius) carves it into the trunk and limbs. `knots` (0-1) raises collars where branches leave and pruned
+    /// knots; `moss` (0-1) moves north-facing, low, up-facing bark into the moss surface.
+    #[serde(default = "furrowed")]
+    pub bark_style: String,
+    #[serde(default)]
+    pub bark_relief: f64,
+    #[serde(default)]
+    pub knots: f64,
+    #[serde(default)]
+    pub moss: f64,
+    #[serde(default = "collider_min")]
+    pub collider_min: f64,
     #[serde(default)]
     pub root_flare: f64,
     #[serde(default)]

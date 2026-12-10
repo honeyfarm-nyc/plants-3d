@@ -15,16 +15,17 @@ export const categories = {
 
 const species = [
   {
-    id: "silver-birch", category: "tree", label: "Silver birch", scientificName: "Betula pendula", version: 1,
+    id: "silver-birch", category: "tree", label: "Silver birch", scientificName: "Betula pendula", version: 2,
     description: "Slender, light crown with pale bark and small leaves.",
     settings: { height: 13, branches: 30, spread: 0.86, curvature: 0.21, twigs: 3, leaves: 12, leafSize: 0.11,
-      barkColor: "#cdc6b3", leafColor: "#91af56" }
+      barkStyle: "smooth", barkRelief: 0.04, knots: 0.3, barkColor: "#cdc6b3", leafColor: "#91af56" }
   },
   {
-    id: "english-oak", category: "tree", label: "English oak", scientificName: "Quercus robur", version: 2,
+    id: "english-oak", category: "tree", label: "English oak", scientificName: "Quercus robur", version: 3,
     description: "Broad, spreading crown on a stout, flared trunk with crooked limbs and surface roots.",
     settings: { graph: { leaves: "twigs" }, height: 16, branches: 26, spread: 2.1, curvature: 0.3, twigs: 3, twigDepth: 2, spineNodes: 4, gnarl: 0.13,
-      gravity: 0.1, leaves: 14, leafSize: 0.2, rootFlare: 0.5, roots: 6, rootSize: 0.4, barkColor: "#5e4a39", leafColor: "#5f7f34" }
+      gravity: 0.1, leaves: 14, leafSize: 0.2, rootFlare: 0.5, roots: 6, rootSize: 0.4, barkStyle: "furrowed", barkRelief: 0.18,
+      knots: 0.6, moss: 0.3, barkColor: "#5e4a39", leafColor: "#5f7f34" }
   },
   {
     id: "sugar-maple", category: "tree", label: "Sugar maple", scientificName: "Acer saccharum", version: 1,
@@ -52,10 +53,10 @@ const species = [
       fruit: "cone", fruitSize: 0.12, fruitColor: "#6b4a2b" }
   },
   {
-    id: "scots-pine", category: "tree", label: "Scots pine", scientificName: "Pinus sylvestris", version: 2,
+    id: "scots-pine", category: "tree", label: "Scots pine", scientificName: "Pinus sylvestris", version: 3,
     description: "Tall bare trunk with an irregular, flat-topped crown of twisted limbs and small cones.",
     settings: { height: 18, branches: 18, spread: 1.3, curvature: 0.28, twigs: 3, twigDepth: 2, spineNodes: 4, gnarl: 0.14,
-      gravity: -0.1, leaves: 16, leafSize: 0.12, barkColor: "#9a5c3a", leafColor: "#466b3f",
+      gravity: -0.1, leaves: 16, leafSize: 0.12, barkStyle: "plated", barkRelief: 0.2, knots: 0.4, barkColor: "#9a5c3a", leafColor: "#466b3f",
       fruit: "cone", fruitSize: 0.05, fruitColor: "#7a5a3a" }
   },
   {

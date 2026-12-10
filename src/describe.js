@@ -1,6 +1,6 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
-import { builtInNodePresets, nodeStages } from "./node-presets.js";
+import { barkStyles, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { nodePresets } from "./node-presets.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { imageSlots } from "./images.js";
@@ -10,7 +10,7 @@ import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.4.0";
 
-const units = { ribDepth: "fraction of stem radius", spineLength: "m", frondLength: "m", rootFlare: "fraction 0-1", rootSize: "fraction of trunk radius", rootSpread: "multiple of default length", buttress: "fraction 0-1", barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { colliderMin: "fraction of trunk radius", ribDepth: "fraction of stem radius", spineLength: "m", frondLength: "m", rootFlare: "fraction 0-1", rootSize: "fraction of trunk radius", rootSpread: "multiple of default length", buttress: "fraction 0-1", barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -50,12 +50,18 @@ const descriptions = {
   ribDepth: "Cacti only: rib groove depth as a fraction of the stem radius.",
   spineLength: "Cacti only: spine length in metres (0 none). Each areole has three spines; spacing follows the length.",
   spineColor: "Cacti only: spine colour, #RRGGBB.",
+  barkRelief: "Woody plants and palms, LOD 0 only: carve the bark style's ridges and furrows into the trunk and limbs, as a fraction of their radius (0 none; 0.15-0.25 for close-ups). Adds sides and rings to those tubes.",
+  knots: "Woody plants, LOD 0 only: branch collars where limbs leave the trunk and pruned-branch knots on the trunk and limbs (0 none, 1 pronounced).",
+  moss: "Woody plants and palms: moss and lichen on low, north-facing (-Z) and upward-facing bark, in patches (0 none, 1 heavy). Those faces move to the Moss surface (mossColor over the bark texture).",
+  mossColor: "Moss colour, #RRGGBB; tints the bark texture on mossy faces.",
   frondLength: "Palms only: frond length in metres at maturity (young palms have shorter fronds).",
   rootFlare: "Woody trunks only: how much the trunk widens where it meets the ground (0 none, 1 about 2.4 times the radius at the base).",
   roots: "Woody plants only: roots root-1 … root-N running out over the ground from the trunk base (0 none). They can be pruned, pinned, bent and given spines like branches; set weld to blend them into the trunk.",
   rootSize: "Root base radius as a fraction of the trunk radius.",
   rootSpread: "Root length as a multiple of the default (about 9 trunk radii at maturity).",
   buttress: "Buttress roots (0-1): roots start higher on the trunk and are tall, narrow planks near it, as on figs and kapok trees.",
+  colliders: "Collision capsules for game engines (0 none, up to 64): the thickest wood spans, largest first. GLB adds them as static KHR_physics_rigid_bodies nodes with KHR_implicit_shapes capsules (plus mesh extras plants3dColliders); USD as UsdPhysics Capsule prims under /<name>/Colliders. Studio outlines them.",
+  colliderMin: "Thinnest wood that gets a collider, as a fraction of the trunk's base radius.",
   weld: "Welded branch junctions: 0 keeps overlapping tubes (classic); above 0 each child branch starts on its parent's surface with a collar this wide (fraction of its radius), blended normals, continuous bark UVs, and no hidden end cap.",
   attractors: "Space-colonization crowns: attraction points scattered in the crown envelope (more gives denser, finer crowns; scaled by age).",
   crownBase: "Space-colonization crowns: where the crown starts, as a fraction of height (the trunk is bare below it).",
@@ -113,6 +119,8 @@ export function catalogue() {
     description: "Leaf arrangement along stems and shoots: spiral (golden angle), alternate, opposite (decussate pairs), or whorled (threes). Rosettes always spiral." };
   parameters.bambooHabit = { flag: "--bamboo-habit", type: "enum", values: Object.keys(bambooHabits), default: "clumping",
     description: "Bamboo only: clumping packs the branches culms within clump metres; running spreads them over about four times that, as from running rhizomes." };
+  parameters.barkStyle = { flag: "--bark-style", type: "enum", values: Object.keys(barkStyles), default: "furrowed",
+    description: "Bark style of the procedural bark texture and of barkRelief: furrowed (oak), plated (pine), smooth (birch, with lenticel dashes)." };
   parameters.cactusShape = { flag: "--cactus-shape", type: "enum", values: Object.keys(cactusShapes), default: "columnar",
     description: "Cacti only: columnar (a tall stem of height metres with branches arms that turn upward, like saguaro), globular (a ribbed barrel of height metres with branches offsets at its base) or pads (branches flat oval pads stemDiameter wide and 1.4 times as long, each growing from an earlier one, like prickly pear; the pad chain, not height, sets the plant's height). stemDiameter is the stem or pad width; flowers and fruit sit on top of every stem, arm and pad." };
   parameters.frondType = { flag: "--frond-type", type: "enum", values: Object.keys(frondTypes), default: "pinnate",
@@ -149,11 +157,10 @@ export function catalogue() {
       "--json": "Write one JSON result envelope to stdout, including on errors.",
       "--project FILE": "Start from a saved project.",
       "--preset ID": "Apply a species preset before other flags.",
-      "--node-preset ID|FILE": "Apply node presets after the species preset and before modelling flags. Repeat to apply in order.",
+      "--node-preset ID|FILE.json": "Apply a node preset (repeatable) after --preset and before other flags.",
       "--backend rust|js|cpu|auto|cuda": "Generation backend; all run the Rust engine. Default (and rust/cpu/auto): native worker, else the committed WebAssembly module with a warning. js: WebAssembly in process. cuda: runs on CPU with a warning until the Rust GPU backend lands (#31 phase 2)."
     },
     parameters,
-    nodePresets: { builtIn: Object.keys(builtInNodePresets), stages: nodeStages, specField: "nodePresets" },
     graph: { connections: Object.fromEntries(Object.entries(connections).map(([node, sources]) =>
       [node, { flag: "--" + node + "-from", values: Object.keys(sources), default: defaultGraph[node],
         ...(node === "leaves" ? { byForm: Object.fromEntries(Object.keys(forms).map(form => [form, leafSources(form)])),
@@ -176,19 +183,23 @@ export function catalogue() {
     flowerShapes,
     frondTypes,
     cactusShapes,
+    barkStyles,
     bambooHabits,
     segmentIds: "trunk, root-N (woody roots), branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]; space-colonization crowns number every split (twig-M up to 999, up to 12 levels).",
     export: { formats: ["glb", "obj", "usda"], animations: ["none", "growth", "wind"], note: "Animations, wind data, billboards and textures require GLB; USDA (OpenUSD text) carries geometry, normals, UVs and UsdPreviewSurface colours.",
       windData: { flag: "--wind-data", values: ["attributes", "uv"], default: "attributes",
         description: "GLB wind data: custom attributes _BRANCH_PIVOT, _WIND_WEIGHT, _BRANCH_LEVEL, _WIND_PHASE (always), plus with uv the same data packed into TEXCOORD_1-3 for engines that drop custom attributes. The layout is in mesh.extras.plants3dWind; see docs/wind.md." },
+      quantize: { flag: "--quantize", outputField: "quantize: true",
+        description: "Smaller GLB with KHR_mesh_quantization (a required extension): int16 positions, int8 normals and tangents, 16-bit indices when they fit. The mesh moves to a child node \"Plant mesh\" whose translation and scale convert back to metres; _BRANCH_PIVOT is in the same quantized units. Not with animation or billboards." },
       billboard: { flags: ["--billboard", "--billboard-planes 1-8 (default 3)", "--billboard-size 64-2048 (default 512)"],
         description: "Far-distance impostor GLB: crossed, double-sided quads textured from an atlas of the plant rendered from each plane's direction, alpha-masked so the crown keeps its silhouette. 2 triangles per plane; layout in mesh.extras.plants3dBillboard." } },
     spec: {
       fields: {
         name: "Optional job name used in results.",
         preset: "Optional preset ID applied first.",
+        nodePresets: "Optional list of node presets (built-in IDs, preset objects, or .json files relative to the spec) applied after preset and before project.",
         project: "Partial or full project; overrides the preset.",
-        outputs: "[{ path, format?: glb|obj|usda, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
+        outputs: "[{ path, format?: glb|obj|usda, animation?: none|growth|wind, lod?: 0|1|2, windData?: attributes|uv, quantize?: true, billboard?: true|{ planes?, size? } }]; paths are relative to the spec file. A billboard output writes the far-distance impostor GLB instead of the mesh.",
         budget: "{ maxTriangles }: picks the most detailed LOD that fits, else BUDGET_EXCEEDED.",
         preview: "{ path, views?, size?, background? }: PNG preview of the generated plant.",
         variants: "{ count: 1-1000, seed?: sequential|random }: numbered copies with different seeds.",
@@ -200,10 +211,12 @@ export function catalogue() {
       forest: {
         fields: {
           name: "Forest name (scene root and placements).",
-          forest: "{ seed?, area?: [width, depth] m (default [20, 20], centred on the origin), count?: trees (default 10), spacing?: minimum distance m, scale?: [min, max], rotate?: true, lod?: 0|1|2, species: [{ preset?, project?, name?, weight?: 1, variants?: 1 }] }",
+          forest: "{ seed?, area?: [width, depth] m (default [20, 20], centred on the origin), count?: trees (default 10), spacing?: minimum distance m, scale?: [min, max], rotate?: true, lod?: 0|1|2, species: [{ preset?, nodePresets?, project?, name?, weight?: 1, variants?: 1 }] }",
           assets: "Asset path template (default assets/{name}.glb; .glb or .obj). Each species writes `variants` assets named <name>-<n>, once each.",
           placements: "Required .json: tool version, assets (path relative to this file, preset, presetVersion, seed, project, stats, sha256) and instances (id, asset, position, rotation radians about +Y, scale, height).",
           scene: "Optional .glb scene: each asset mesh stored once, one node per instance referencing it (glTF instancing), node extras.asset names the asset.",
+          instancing: "nodes (default: one node per tree) or gpu: one node per asset with EXT_mesh_gpu_instancing (a required extension), one draw call per asset and material; tree IDs in node extras.plants3dInstances. The scene output reports drawCalls and bytes.",
+          quantize: "true stores the scene's meshes with KHR_mesh_quantization (int16 positions, int8 normals, 16-bit indices; a required extension).",
           budget: "{ maxTriangles } per asset: picks each asset's most detailed LOD that fits."
         },
         example: { name: "mixed-wood", forest: { seed: 7, area: [40, 30], count: 40, spacing: 4, scale: [0.8, 1.2],
@@ -221,6 +234,10 @@ export function catalogue() {
     presets: Object.fromEntries(Object.entries(presets).map(([id, preset]) =>
       [id, { label: preset.label, category: preset.category, scientificName: preset.scientificName,
         description: preset.description, version: preset.version, settings: preset.settings }])),
+    nodePresets: { note: "Reusable settings for one or more nodes (e.g. a twig or flower setup). Apply with --node-preset ID|FILE.json (repeatable) or spec nodePresets; they apply after the species preset and before explicit settings. Only the listed nodes' settings change.",
+      file: { format: "plants-3d-node-preset", version: 1, name: "optional-id", nodes: ["twigs"], settings: { twigs: 3 } },
+      builtIn: Object.fromEntries(Object.entries(nodePresets).map(([id, preset]) =>
+        [id, { label: preset.label, description: preset.description, nodes: preset.nodes, settings: preset.settings }])) },
     species: "Applying a preset records { preset, presetVersion, name, scientificName, category } in project.species; edits keep it.",
     exitCodes,
     errorCodes: Object.keys(errorCodes)
@@ -263,6 +280,7 @@ export function schema() {
     description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };
   properties.phyllotaxis = { enum: Object.keys(phyllotaxes), default: "spiral", description: "Leaf arrangement along shoots." };
   properties.bambooHabit = { enum: Object.keys(bambooHabits), default: "clumping", description: "Bamboo habit." };
+  properties.barkStyle = { enum: Object.keys(barkStyles), default: "furrowed", description: "Bark style." };
   properties.cactusShape = { enum: Object.keys(cactusShapes), default: "columnar", description: "Cactus shape." };
   properties.frondType = { enum: Object.keys(frondTypes), default: "pinnate", description: "Palm frond type." };
   properties.flowerShape = { enum: Object.keys(flowerShapes), default: "flat", description: "Flower shape: flat petals or a lofted corolla." };

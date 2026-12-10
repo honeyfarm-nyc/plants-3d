@@ -1,15 +1,16 @@
 // One-call asset generation from JSON specs, with batches, variants, triangle budgets, and previews.
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
-import { applyNodePresets } from "./node-presets.js";
 import { embedImages, resolveImages } from "./images.js";
 import { textureFiles } from "../../src/texture-files.js";
-import { billboardGlb, exportAges, glb, glbScene, windDataModes } from "../../src/glb.js";
+import { billboardGlb, drawCalls, exportAges, glb, glbScene, instancingModes, windDataModes } from "../../src/glb.js";
 import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
+import { applyNodePreset, nodePresets, validNodePreset } from "../../src/node-presets.js";
 import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { plantStats, triangleCount } from "../../src/stats.js";
 import { mtl, obj } from "../../src/tree.js";
@@ -18,7 +19,7 @@ import { usda } from "../../src/usd.js";
 const specError = (field, message, allowed) => new PlantsError("INVALID_SPEC", message, { field, allowed });
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const specKeys = ["name", "preset", "nodePresets", "project", "outputs", "budget", "preview", "variants", "batch"];
-const forestKeys = ["name", "forest", "assets", "placements", "scene", "budget"];
+const forestKeys = ["name", "forest", "assets", "placements", "scene", "instancing", "quantize", "budget"];
 const forestFields = ["seed", "area", "count", "spacing", "scale", "rotate", "species", "lod"];
 const speciesKeys = ["name", "preset", "nodePresets", "project", "weight", "variants"];
 export const sha256 = content => createHash("sha256").update(content).digest("hex");
@@ -110,7 +111,11 @@ function expand(spec, base, prefix) {
       if (format !== "glb") throw specError(field + ".billboard", "Billboard export requires GLB");
       if (animation !== "none") throw specError(field + ".animation", "Billboards are not animated");
     }
-    return { path: output.path, format, animation, lod: output.lod, windData,
+    if (output.quantize !== undefined && typeof output.quantize !== "boolean") throw specError(field + ".quantize", "quantize must be true or false");
+    if (output.quantize && (format !== "glb" || animation !== "none" || billboard)) {
+      throw specError(field + ".quantize", "Quantization applies to unanimated GLB mesh outputs");
+    }
+    return { path: output.path, format, animation, lod: output.lod, windData, ...(output.quantize ? { quantize: true } : {}),
       ...(billboard ? { billboard: billboard === true ? {} : billboard } : {}) };
   });
   const maxTriangles = spec.budget?.maxTriangles;
@@ -125,6 +130,7 @@ function expand(spec, base, prefix) {
       variants.count < 1 || variants.count > 1000 || !["sequential", "random", undefined].includes(variants.seed))) {
     throw specError(at("variants"), "variants needs count 1-1000 and seed sequential or random");
   }
+  const nodePresetList = specNodePresets(spec.nodePresets, base, at("nodePresets"));
   // A named batch crosses presets with explicit seeds; variants derive seeds from the project's own.
   const batch = spec.batch;
   if (batch !== undefined) {
@@ -147,11 +153,9 @@ function expand(spec, base, prefix) {
   }
   const choices = batch?.presets ?? [spec.preset];
   const states = choices.map(preset => {
-    const initial = preset ? applyPreset({}, preset) : {};
-    const settings = {
-      ...(spec.nodePresets === undefined ? initial : applyNodePresets(initial, spec.nodePresets, base, at("nodePresets"))),
-      ...(spec.project ?? {})
-    };
+    let configured = preset ? applyPreset({}, preset) : {};
+    for (const nodePreset of nodePresetList) configured = applyNodePreset(project(configured), nodePreset);
+    const settings = { ...configured, ...(spec.project ?? {}) };
     try {
       const state = project(settings);
       // Image paths in a spec are relative to the spec file.
@@ -199,12 +203,41 @@ function generator(seed) {
 
 // A forest spec: a few reusable asset variants per species, scattered as instances over a rectangle centred on
 // the origin with a minimum spacing. Writes the assets, a placements JSON, and optionally an instanced scene GLB.
+// Node presets in a spec or forest species entry: built-in IDs, preset objects, or .json preset files relative to the spec.
+function specNodePresets(list, base, field) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > 20) throw specError(field, "nodePresets must be a list of up to 20 node presets");
+  return list.map((reference, i) => {
+    const at = field + "." + i;
+    if (typeof reference === "string" && /\.json$/i.test(reference) && !Object.hasOwn(nodePresets, reference)) {
+      let data;
+      try {
+        data = JSON.parse(readFileSync(resolve(base, reference), "utf8"));
+      } catch (error) {
+        throw new PlantsError("READ_FAILED", "Could not read node preset " + reference + ": " + error.message, { field: at });
+      }
+      return validNodePreset(data, at);
+    }
+    if (typeof reference === "string") {
+      if (!Object.hasOwn(nodePresets, reference)) {
+        throw new PlantsError("UNKNOWN_PRESET", "Unknown node preset " + reference, { field: at, allowed: Object.keys(nodePresets) });
+      }
+      return nodePresets[reference];
+    }
+    return validNodePreset(reference, at);
+  });
+}
+
 function expandForest(spec, base, at) {
   for (const key of Object.keys(spec)) {
     if (!forestKeys.includes(key)) throw specError(at(key), "Unknown forest spec field " + key, forestKeys);
   }
   const forest = spec.forest;
   if (!record(forest)) throw specError(at("forest"), "forest must be an object");
+  if (spec.instancing !== undefined && !instancingModes.includes(spec.instancing)) {
+    throw specError(at("instancing"), "instancing must be nodes or gpu", instancingModes);
+  }
+  if (spec.quantize !== undefined && typeof spec.quantize !== "boolean") throw specError(at("quantize"), "quantize must be true or false");
   for (const key of Object.keys(forest)) {
     if (!forestFields.includes(key)) throw specError(at("forest." + key), "Unknown forest field " + key, forestFields);
   }
@@ -247,9 +280,10 @@ function expandForest(spec, base, at) {
     if (typeof name !== "string" || !/^[a-z0-9-]{1,64}$/.test(name)) throw specError(field + ".name", "name must be 1-64 of a-z, 0-9, and -");
     if (names.has(name)) throw specError(field + ".name", "Species names must be unique; set name");
     names.add(name);
-    const initial = entry.preset ? applyPreset({}, entry.preset) : {};
-    const configured = entry.nodePresets === undefined ? initial
-      : applyNodePresets(initial, entry.nodePresets, base, field + ".nodePresets");
+    let configured = entry.preset ? applyPreset({}, entry.preset) : {};
+    for (const preset of specNodePresets(entry.nodePresets, base, field + ".nodePresets")) {
+      configured = applyNodePreset(project(configured), preset);
+    }
     let state;
     try {
       state = project({ ...configured, ...(entry.project ?? {}),
@@ -305,7 +339,8 @@ function expandForest(spec, base, at) {
       position: [round(x), 0, round(z)], rotation: round(rotation), scale: round(size) };
   });
   return { kind: "forest", name: spec.name ?? "forest", base, seed, area, count, spacing, assets, instances,
-    placements: place(spec.placements), scene: spec.scene && place(spec.scene), budget: maxTriangles };
+    placements: place(spec.placements), scene: spec.scene && place(spec.scene), budget: maxTriangles,
+    instancing: spec.instancing ?? "nodes", quantize: spec.quantize ?? false };
 }
 
 async function save(path, content) {
@@ -396,7 +431,7 @@ export async function runJob(job, engine) {
     const textures = output.format !== "glb" ? textureFiles(state, stem, { deflate: deflateSync, geometry: result.meshes[0] }) : { files: [], maps: {} };
     const content = output.format === "obj" ? obj(state, result.meshes[0], { materials })
       : output.format === "usda" ? usda(state, result.meshes[0], { name: stem, maps: textures.maps })
-      : glb(state, { animation: output.animation, windData: output.windData, meshAtAge: age => byAge.get(age) });
+      : glb(state, { animation: output.animation, windData: output.windData, quantize: output.quantize, meshAtAge: age => byAge.get(age) });
     outputs.push({ path: output.path, format: output.format, animation: output.animation, lod: level,
       ...(output.windData !== "attributes" ? { windData: output.windData } : {}), triangles, ...await written(output.path, content) });
     if (materials) {
@@ -467,10 +502,13 @@ async function runForest(job, engine) {
   };
   const outputs = [{ path: job.placements, format: "json", ...await written(job.placements, JSON.stringify(placements, null, 2) + "\n") }];
   if (job.scene) {
-    const scene = glbScene(built.map(asset => ({ ...asset, extras: { asset: asset.name } })), instances.map(instance => ({
+    const sceneAssets = built.map(asset => ({ ...asset, extras: { asset: asset.name } }));
+    const sceneInstances = instances.map(instance => ({
       name: instance.id, asset: index.get(instance.asset), position: instance.position, rotation: instance.rotation,
-      scale: instance.scale, extras: { asset: instance.asset } })), { name: job.name });
-    outputs.push({ path: job.scene, format: "glb", ...await written(job.scene, scene) });
+      scale: instance.scale, extras: { asset: instance.asset } }));
+    const scene = glbScene(sceneAssets, sceneInstances, { name: job.name, instancing: job.instancing, quantize: job.quantize });
+    outputs.push({ path: job.scene, format: "glb", instancing: job.instancing, ...(job.quantize ? { quantize: true } : {}),
+      drawCalls: drawCalls(sceneAssets, sceneInstances, job.instancing), ...await written(job.scene, scene) });
   }
   outputs.push(...records.map(record => ({ path: record.path, format: record.format, asset: record.name,
     triangles: record.stats.triangles, bytes: record.bytes, sha256: record.sha256 })));

@@ -747,3 +747,71 @@ fn bamboo_grows_ringed_culms_with_side_branches_and_leaf_sprays() {
     assert!(reach(&running) > reach(&tree) * 2.0, "running bamboo spreads wider");
     assert!(mesh(&p, &tree).vertices.iter().flatten().all(|v| v.is_finite()));
 }
+
+#[test]
+fn colliders_follow_the_thickest_wood_within_the_count() {
+    let p = project(json!({ "branches": 20, "twigs": 3, "spineNodes": 3, "colliders": 12 }));
+    let tree = grow(&p);
+    let m = mesh(&p, &tree);
+    assert_eq!(m.colliders.len(), 12);
+    let trunk = &tree.segments[0];
+    let volume = |c: &plants_engine::mesh::Collider| plants_engine::grow::hypot(plants_engine::grow::subtract(c.end, c.start)) * c.radius * c.radius;
+    assert!(m.colliders.windows(2).all(|w| volume(&w[0]) >= volume(&w[1])), "largest first");
+    assert_eq!(m.colliders[0].start, trunk.start, "the trunk's first span comes first");
+    for collider in &m.colliders {
+        let id = collider.id.split('#').next().unwrap();
+        let item = tree.segments.iter().find(|s| s.id == id).expect("named after its segment");
+        assert!(item.radius >= trunk.radius * 0.25, "{} is thick enough", collider.id);
+        assert!(!id.contains('/'), "no twigs at the default threshold");
+    }
+    // Spans follow a curved segment: three spine nodes give four capsules that meet end to end.
+    let spans: Vec<_> = m.colliders.iter().filter(|c| c.id.starts_with("trunk#")).collect();
+    assert!(spans.len() >= 2);
+    assert!(mesh(&project(json!({ "branches": 20 })), &tree).colliders.is_empty(), "off by default");
+}
+
+#[test]
+fn bark_relief_knots_and_moss_add_close_up_detail_only_at_lod_zero() {
+    let plain = project(json!({ "branches": 8, "lod": 0 }));
+    let rich = project(json!({ "branches": 8, "lod": 0, "barkStyle": "plated", "barkRelief": 0.2, "knots": 0.8, "moss": 0.6 }));
+    let (a, b) = (mesh(&plain, &grow(&plain)), mesh(&rich, &grow(&rich)));
+    assert!(b.vertices.len() > a.vertices.len(), "relief and knots add rings and sides");
+    assert!(a.moss.is_empty() && !b.moss.is_empty());
+    assert!(b.normals.iter().all(|n| (n.iter().map(|x| x * x).sum::<f64>().sqrt() - 1.0).abs() < 1e-6));
+    let faces = |m: &plants_engine::mesh::Mesh| m.wood.len() + m.moss.len();
+    // Moss only moves bark faces; it is the north side of the plant (-Z) that gets it.
+    let mossy = project(json!({ "branches": 8, "lod": 0, "moss": 0.6 }));
+    let c = mesh(&mossy, &grow(&mossy));
+    assert_eq!(faces(&c), a.wood.len());
+    let mean_z = c.moss.iter().map(|f| c.normals[f[0] - 1][2]).sum::<f64>() / c.moss.len() as f64;
+    assert!(mean_z < 0.0, "moss faces north on average ({mean_z})");
+    // LOD 1 keeps plain tubes.
+    let lod1 = |p: &Project| { let mut p = p.clone(); p.lod = 1; mesh(&p, &grow(&p)).vertices.len() };
+    assert_eq!(lod1(&plain), lod1(&rich));
+    // Deterministic.
+    assert_eq!(mesh(&rich, &grow(&rich)).vertices, b.vertices);
+    // Growth animation: each part keeps its vertex count at every maturity.
+    let mut young = rich.clone();
+    young.age = 0.4;
+    let y = mesh(&young, &grow(&young));
+    for part in &y.parts {
+        let mature = b.parts.iter().find(|q| q.id == part.id).expect("young parts exist when mature");
+        assert_eq!(part.count, mature.count, "{}", part.id);
+    }
+}
+
+#[test]
+fn bark_relief_keeps_tubes_closed_at_the_seam() {
+    let p = project(json!({ "branches": 4, "lod": 0, "barkRelief": 0.25, "barkTileU": 1.3 }));
+    let tree = grow(&p);
+    let m = mesh(&p, &tree);
+    let trunk = &m.parts[0];
+    // The trunk's first ring: the seam vertex repeats side 0's position.
+    let ring: Vec<_> = m.vertices[trunk.first..trunk.first + 200].to_vec();
+    let sides = (1..ring.len()).find(|&i| plants_engine::grow::hypot(plants_engine::grow::subtract(ring[i], ring[0])) < 1e-9).unwrap();
+    assert!(sides >= 12);
+    for k in [0.0f64, 0.37, 0.71, 0.99] {
+        let h = plants_engine::bark::bark_height(k, k * 0.5, "plated");
+        assert!((0.0..=1.0).contains(&h));
+    }
+}

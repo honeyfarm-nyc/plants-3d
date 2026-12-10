@@ -1,12 +1,14 @@
 # Export formats and engine import
 
-Every export is Y-up, in meters, with one material per surface (Wood, Foliage, Petals, Florets, Fruit; empty
-surfaces are left out). Pick the format by what the destination needs:
+Every export is Y-up, in meters, with one material per surface (Wood, Foliage, Petals, Florets, Fruit, Corolla, Spines,
+Moss; empty surfaces are left out; Moss uses the bark texture tinted by the moss colour). Pick the format by what the destination needs:
 
 | | GLB (`.glb`) | USD (`.usda`) | OBJ (`.obj` + `.mtl`) |
 | --- | --- | --- | --- |
 | Geometry, normals, UVs | ✓ | ✓ | ✓ |
 | Materials | PBR colours, roughness, double-sided | UsdPreviewSurface colours, roughness, double-sided | Diffuse colours |
+| Colliders (`colliders` > 0) | Static capsule nodes: `KHR_physics_rigid_bodies` + `KHR_implicit_shapes`, and `plants3dColliders` extras | `UsdPhysics` `Capsule` prims (`PhysicsCollisionAPI`, purpose guide) under `/<name>/Colliders` | — |
+| Size options | `--quantize` (KHR_mesh_quantization); forest scenes `instancing: "gpu"` (EXT_mesh_gpu_instancing) | — | — |
 | Textures | Procedural bark and cutout leaf PNGs, or imported PNG/JPEG images (bark, leaf, petal), with normal maps and tangents (embedded) | The same images as files beside the `.usda` (`<name>_bark.png`, …): UsdUVTexture colour, cut-out opacity and normal map | The same images as files beside the `.obj`: `map_Kd`, `map_d` cut-out, `map_Bump` normal map |
 | Seasonal leaf tints | Vertex colours | — | — |
 | Wind data ([docs/wind.md](wind.md)) | Custom attributes or UV channels | — | — |

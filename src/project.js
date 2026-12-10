@@ -1,5 +1,6 @@
 import { validateVolumes } from "./environment.js";
-import { textureModes } from "./textures.js";
+import { barkStyles, textureModes } from "./textures.js";
+export { barkStyles };
 import { validImages } from "./images.js";
 import { invalid, PlantsError } from "./errors.js";
 import { deciduousSeasons, seasonNames, validateSeasons } from "./season.js";
@@ -10,7 +11,8 @@ export const materials = {
   flowerColor: { label: "Flower color", value: "#f2c94c" },
   centerColor: { label: "Flower center color", value: "#7a5a1e" },
   fruitColor: { label: "Fruit color", value: "#c0392b" },
-  spineColor: { label: "Spine color", value: "#e6dcc0" }
+  spineColor: { label: "Spine color", value: "#e6dcc0" },
+  mossColor: { label: "Moss color", value: "#6b8a3a" }
 };
 
 import { applyPreset as presetOnto } from "./presets.js";
@@ -50,6 +52,9 @@ export const fields = {
   fruitCount: { label: "Fruit per cluster", min: 1, max: 12, value: 1, step: 1 },
   stalks: { label: "Flower stalks", min: 1, max: 32, value: 1, step: 1 },
   weld: { label: "Junction weld", min: 0, max: 1, value: 0, step: 0.05 },
+  barkRelief: { label: "Bark relief", min: 0, max: 0.3, value: 0, step: 0.01 },
+  knots: { label: "Knots and collars", min: 0, max: 1, value: 0, step: 0.05 },
+  moss: { label: "Moss", min: 0, max: 1, value: 0, step: 0.05 },
   frondLength: { label: "Frond length (m)", min: 0.1, max: 12, value: 3, step: 0.05 },
   internodes: { label: "Internodes", min: 2, max: 60, value: 14, step: 1 },
   ribs: { label: "Ribs", min: 0, max: 40, value: 12, step: 1 },
@@ -73,6 +78,8 @@ export const fields = {
   selfShading: { label: "Self-shading", min: 0, max: 1, value: 0, step: 0.05 },
   regrowth: { label: "Regrowth after pruning", min: 0, max: 1, value: 0, step: 0.05 },
   lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 },
+  colliders: { label: "Colliders (max)", min: 0, max: 64, value: 0, step: 1 },
+  colliderMin: { label: "Collider min thickness (× trunk)", min: 0.02, max: 1, value: 0.25, step: 0.01 },
   barkTileU: { label: "Bark repeats around", min: 0.05, max: 50, value: 1, step: 0.05 },
   barkTileV: { label: "Bark repeats per metre", min: 0.05, max: 50, value: 1, step: 0.05 },
   barkOffsetU: { label: "Bark offset around", min: 0, max: 1, value: 0, step: 0.01 },
@@ -166,7 +173,7 @@ export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSi
 export const herbaceousFields = ["stemDiameter", "leafAngle"];
 
 // Settings that only apply to particular growth forms; Studio hides them for other forms.
-export const formFields = { bambooHabit: ["bamboo"], internodes: ["bamboo"], cactusShape: ["cactus"], ribs: ["cactus"], ribDepth: ["cactus"], spineLength: ["cactus"], spineColor: ["cactus"], frondType: ["palm"], frondLength: ["palm"], rootFlare: ["woody"], roots: ["woody"], rootSize: ["woody"], rootSpread: ["woody"], buttress: ["woody"], crown: ["woody"], crownShape: ["woody"], attractors: ["woody"], crownBase: ["woody"], clump: ["grass", "bamboo"], supportDiameter: ["climber"], stalks: ["rosette", "succulent", "bulb", "grass"] };
+export const formFields = { bambooHabit: ["bamboo"], internodes: ["bamboo"], cactusShape: ["cactus"], ribs: ["cactus"], ribDepth: ["cactus"], spineLength: ["cactus"], spineColor: ["cactus"], frondType: ["palm"], frondLength: ["palm"], rootFlare: ["woody"], roots: ["woody"], rootSize: ["woody"], rootSpread: ["woody"], buttress: ["woody"], crown: ["woody"], crownShape: ["woody"], attractors: ["woody"], crownBase: ["woody"], clump: ["grass", "bamboo"], supportDiameter: ["climber"], barkRelief: ["woody", "palm"], knots: ["woody"], moss: ["woody", "palm"], mossColor: ["woody", "palm"], stalks: ["rosette", "succulent", "bulb", "grass"] };
 
 export const connections = {
   branches: { trunk: "Trunk", none: "Disconnected" },
@@ -194,13 +201,13 @@ export function leafSources(form) {
 }
 
 export const stages = [
-  { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter", "frondType", "frondLength", "cactusShape", "ribs", "ribDepth", "spineLength", "spineColor", "bambooHabit", "internodes"] },
+  { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter", "frondType", "frondLength", "cactusShape", "ribs", "ribDepth", "spineLength", "spineColor", "bambooHabit", "internodes", "barkStyle", "barkRelief", "knots", "moss", "mossColor"] },
   { name: "Roots", fields: ["rootFlare", "roots", "rootSize", "rootSpread", "buttress"] },
   { id: "branches", name: "Branches", fields: ["crown", "crownShape", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
   { name: "Flowers", fields: ["inflorescence", "flowerShape", "flowerDepth", "flowerFlare", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
-  { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures", "images", "barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"] }
+  { name: "Output", fields: ["lod", "colliders", "colliderMin", "barkColor", "leafColor", "textures", "images", "barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"] }
 ];
 
 // Twig numbers above 3 and levels below 4 come from space-colonization crowns. Regrowth shoots sprout from pruning
@@ -212,7 +219,7 @@ export const segmentId = /^(?:root-[1-9][0-9]?|branch-[1-9][0-9]{0,2}(?:\/(?:twi
 // maturity, level of detail, textures (mode, images, bark tiling), season, and scene edits (volumes, pruning, pins, bends) are kept.
 // Bark tiling belongs with the imported images and texture mode, so presets keep it.
 const barkTiling = ["barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"];
-const presetOwned = ["form", "inflorescence", "flowerShape", "frondType", "cactusShape", "bambooHabit", "leafShape", "phyllotaxis", "fruit", "leafProfile", "graph",
+const presetOwned = ["form", "inflorescence", "flowerShape", "frondType", "cactusShape", "bambooHabit", "barkStyle", "leafShape", "phyllotaxis", "fruit", "leafProfile", "graph",
   ...Object.keys(fields).filter(key => !["seed", "age", "lod", ...barkTiling].includes(key)), ...Object.keys(materials)];
 
 export function applyPreset(state, id) {
@@ -234,7 +241,7 @@ export function project(data = {}) {
     throw invalid("inflorescence", "Unknown inflorescence " + inflorescence, Object.keys(inflorescences));
   }
   result.inflorescence = inflorescence;
-  for (const [key, table, fallback] of [["crown", crowns, "procedural"], ["crownShape", crownShapes, "ellipsoid"], ["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"], ["flowerShape", flowerShapes, "flat"], ["frondType", frondTypes, "pinnate"], ["cactusShape", cactusShapes, "columnar"], ["bambooHabit", bambooHabits, "clumping"]]) {
+  for (const [key, table, fallback] of [["crown", crowns, "procedural"], ["crownShape", crownShapes, "ellipsoid"], ["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"], ["flowerShape", flowerShapes, "flat"], ["frondType", frondTypes, "pinnate"], ["cactusShape", cactusShapes, "columnar"], ["bambooHabit", bambooHabits, "clumping"], ["barkStyle", barkStyles, "furrowed"]]) {
     const value = data[key] ?? fallback;
     if (!Object.hasOwn(table, value)) throw invalid(key, "Unknown " + key + " " + value, Object.keys(table));
     result[key] = value;

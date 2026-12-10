@@ -23,7 +23,7 @@ test("projects validate the inflorescence and flower settings", () => {
   assert.throws(() => project({ flowerAngle: -100 }), error => error.field === "flowerAngle");
   assert.throws(() => project({ centerColor: "yellow" }), error => error.field === "centerColor");
   assert.deepEqual(surfaceColors(project({ flowerColor: "#ff0000" })).slice(2, 4), ["#ff0000", "#7a5a1e"]);
-  assert.deepEqual(faceGroups({ wood: [[1, 2, 3]], foliage: [] }), [[[1, 2, 3]], [], [], [], [], [], []], "older meshes have no flower groups");
+  assert.deepEqual(faceGroups({ wood: [[1, 2, 3]], foliage: [] }), [[[1, 2, 3]], [], [], [], [], [], [], []], "older meshes have no flower groups");
 });
 
 test("describe and schema document the flower controls", () => {
@@ -66,7 +66,7 @@ test("the CLI grows flowers, counts their triangles, and exports petal materials
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-  assert.equal(surfaces.length, 7);
+  assert.equal(surfaces.length, 8);
   const bad = envelope(["inspect", "--inflorescence", "cluster"]);
   assert.equal(bad.error.field, "inflorescence");
 });

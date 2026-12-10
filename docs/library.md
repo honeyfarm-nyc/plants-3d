@@ -34,12 +34,14 @@ too. Invalid input throws a `PlantsError` whose `code` (one of `errorCodes`) and
 | --- | --- |
 | `project(input)` | Validate a project and return it with defaults filled in. |
 | `applyPreset(project, id)`, `presets`, `categories`, `speciesRecord(id)` | Built-in species presets. |
+| `applyNodePreset(project, idOrPreset)`, `captureNodePreset(project, nodes, {name})`, `nodePresets`, `nodeIds`, `validNodePreset(data)`, `resolveNodePreset(ref, field, load?)` | Reusable per-node settings (twigs, flowers, fronds) that change only the listed nodes. |
 | `fields`, `forms`, `materials`, `connections`, `defaultGraph`, `leafShapes`, `inflorescences`, `phyllotaxes`, `fruitKinds`, `stages` | The parameter vocabulary, with ranges and labels. |
 | `catalogue()`, `schema()` | Every parameter and preset as data, and a JSON Schema for project files. |
 | `grow(project)`, `mesh(project)`, `generate(project, ages, includeMesh)` | Skeleton, triangle mesh, or both for several ages. |
 | `engineAvailable`, `engineError` | Whether the WebAssembly engine loaded, and why not. |
-| `glb(project, { animation, windData })` | Binary glTF; `animation` is `"none"`, `"growth"` or `"wind"`, `windData` one of `windDataModes`. |
-| `glbScene(assets, instances)` | One GLB that instances several plants. |
+| `glb(project, { animation, windData, quantize })` | Binary glTF; `animation` is `"none"`, `"growth"` or `"wind"`, `windData` one of `windDataModes`; `quantize: true` writes KHR_mesh_quantization (no animation). |
+| `glbScene(assets, instances, { instancing, quantize })` | One GLB that instances several plants; `instancing` is one of `instancingModes` (`"nodes"`, `"gpu"` for EXT_mesh_gpu_instancing). |
+| `drawCalls(assets, instances, instancing)` | Draw calls such a scene needs. |
 | `obj(project, mesh, { materials })`, `mtl(project)` | Wavefront OBJ and its material library. |
 | `usda(project, mesh, { name })` | OpenUSD text stage: one mesh per surface with UsdPreviewSurface materials. |
 | `renderPreview(project, mesh, { views, size })`, `billboardAtlas`, `billboardGlb`, `views` | Software-rendered previews (`{ png, width, height, views }`) and billboard impostors. |

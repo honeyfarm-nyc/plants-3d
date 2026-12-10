@@ -12,7 +12,9 @@ test("projects without the new settings produce byte-identical files", () => {
   // OBJ texture coordinates switched to bottom-left origin (vt v = 1 - v), with every other line unchanged.
   const golden = {
     default: [{}, "208d4be71aaf461a", "83f82f93b2f78922"],
-    birch: [{ ...presets["silver-birch"].settings }, "ddddcb7057d41c37", "8ce9277775589727"],
+    // Silver birch version 1 settings (version 2 added smooth bark).
+    birch: [{ height: 13, branches: 30, spread: 0.86, curvature: 0.21, twigs: 3, leaves: 12, leafSize: 0.11,
+      barkColor: "#cdc6b3", leafColor: "#91af56" }, "ddddcb7057d41c37", "8ce9277775589727"],
     edited: [{ branches: 9, curvature: 0.3, wall: 1.2, pruned: ["branch-2"], pinned: { "branch-1": [1, 0.5, -0.3] },
       bends: { "branch-3": [0.2, 0.1, 0] }, volumes: [{ kind: "obstacle", min: [0.8, 0, -1], max: [2, 9, 1] }] },
       "2e205830a2301842", "8ebc7db7ebc2691f"],

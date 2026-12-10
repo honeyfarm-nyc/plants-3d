@@ -7,6 +7,7 @@ export {
   leafShapes, inflorescences, phyllotaxes, fruitKinds, stages
 } from "./project.js";
 export { catalogue, schema } from "./describe.js";
+export { applyNodePreset, captureNodePreset, nodeIds, nodePresets, resolveNodePreset, validNodePreset } from "./node-presets.js";
 
 // Generation.
 export { engineAvailable, engineError, generate, grow, mesh } from "./engine.js";
@@ -15,7 +16,7 @@ export { plantStats, triangleCount } from "./stats.js";
 // Export.
 export { obj, mtl } from "./tree.js";
 export { usda } from "./usd.js";
-export { glb, glbScene, billboardGlb, windDataModes } from "./glb.js";
+export { glb, glbScene, billboardGlb, windDataModes, instancingModes, drawCalls } from "./glb.js";
 export { renderPreview, billboardAtlas, views } from "./render.js";
 export { seasonNames } from "./season.js";
 

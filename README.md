@@ -100,10 +100,10 @@ slider to set the plant age precisely. Saving the project or exporting geometry
 uses the current maturity. For GLB growth animation, the exporter samples the
 plant from sapling to maturity and interpolates those samples over five seconds.
 
-- Open **Node presets** to capture one or more nodes, apply a built-in recipe,
-  or import a saved recipe. Studio remembers captured and imported presets
+- Open **Node presets** to capture one or more nodes, apply a built-in or saved
+  preset, or import a preset file. Studio remembers captured and imported presets
   between sessions. Use **Save JSON** to keep a portable copy beside a project.
-  Applying a recipe changes only its node settings and can be undone.
+  Applying a preset changes only its nodes' settings and can be undone.
 - Choose a plant type and a preset from the toolbar to start from a species in
   the library (below). Presets are artistic starting points. The project records
   which preset and version it came from in `species`, and keeps it when you edit.
@@ -128,6 +128,21 @@ plant from sapling to maturity and interpolates those samples over five seconds.
 - The viewport renders on the GPU with WebGPU, falls back to WebGL2, and uses a
   Canvas 2D painter when neither is available. The status bar names the renderer.
   Add `?renderer=webgl2` or `?renderer=canvas` to the Studio URL to force a path.
+
+### Smaller GLBs and GPU instancing
+
+`--quantize` stores a GLB with 16-bit positions and 8-bit normals (`KHR_mesh_quantization`), about 20% smaller for a
+typical tree. Forest specs take `"instancing": "gpu"`, which draws every tree of an asset in one call
+(`EXT_mesh_gpu_instancing`; 15 draw calls instead of 1,254 for a 500-tree birch and pine forest), and `"quantize": true`.
+Both are required extensions, so check that your engine supports them; plain nodes remain the default.
+
+### Colliders for game engines
+
+Set **Colliders** on the Output node (`colliders`, up to 64) to add collision capsules for the thickest wood; **Collider
+min thickness** (`colliderMin`) sets the thinnest branch that gets one, as a fraction of the trunk. Studio outlines
+them in blue. GLB exports add them as static `KHR_physics_rigid_bodies` capsule nodes named after their segments (and
+list them in the plant node's `plants3dColliders` extras); USD exports add `UsdPhysics` capsules. For example,
+`node apps/cli/main.js export --preset english-oak --colliders 24 --output oak.glb`.
 
 ### Roots
 
@@ -183,6 +198,36 @@ Regenerate these previews with `npm run thumbnails`.
 | ![Saguaro](docs/images/presets/saguaro.png) | `saguaro` | Saguaro (*Carnegiea gigantea*). Tall, ribbed column with upturned arms and white flowers at the tips. | Cacti |
 | ![Golden barrel cactus](docs/images/presets/golden-barrel-cactus.png) | `golden-barrel-cactus` | Golden barrel cactus (*Echinocactus grusonii*). Round, deeply ribbed barrel covered in long golden spines, with a pup at its base. | Cacti |
 | ![Prickly pear](docs/images/presets/prickly-pear.png) | `prickly-pear` | Prickly pear (*Opuntia ficus-indica*). Branching chains of flat oval pads with small spines, yellow flowers and red fruit on the pad edges. | Cacti |
+
+### Bark close-ups
+
+Bark has three styles, shared by the procedural texture and the geometry: **furrowed** (oak), **plated** (pine), and
+**smooth** (birch, with lenticel dashes). At LOD 0 three Trunk controls add close-up detail: **Bark relief** carves the
+style's ridges and plates into the trunk and limbs, **Knots and collars** raises collars where branches leave and a few
+pruned knots, and **Moss** grows moss and lichen on low, north-facing (−Z) and upward-facing bark as a separate Moss
+material tinted by **Moss color**. LOD 1 and 2 keep their plain tubes (moss still shows). The oak, pine, and birch presets
+use them; from the command line: `--bark-style plated --bark-relief 0.2 --knots 0.4 --moss 0.3`.
+
+### Node presets
+
+A node preset saves the settings of one or more nodes, such as a twig setup or a flower head, so you can reuse it on any
+plant. Applying one changes only those nodes' settings; the rest of the plant stays as it is. Built-ins:
+
+| ID | Nodes | What it sets |
+| --- | --- | --- |
+| `broadleaf-twigs` | twigs, leaves | Two levels of twigs carrying alternate, ovate, slightly drooping leaves (oak, beech, maple). |
+| `needle-twigs` | twigs, leaves | Dense twigs covered in short needles in a spiral (pine, spruce, fir). |
+| `palm-fronds` | trunk, leaves | Turns the plant into a feather palm: an unbranched trunk crowned by long pinnate fronds. |
+| `daisy-heads` | flowers | Composite flower heads with white rays around a yellow disc, one per shoot tip. |
+| `bell-racemes` | flowers | Spikes of drooping bell-shaped flowers (foxglove, bluebell). |
+| `red-apples` | flowers | Pink-white blossom in spring and clusters of round red fruit in autumn. |
+
+In Studio each node has a **Node preset** row: pick one and press **Apply**, or type a name and press **Save node** to
+keep the current node's settings for later (saved presets stay in the app); the **Node presets** panel captures several
+nodes at once and saves or imports `.plants-nodes.json` files. From the command line use
+`--node-preset needle-twigs` (repeatable, or a saved `.json` file) after `--preset`, and in specs and forest species
+entries `"nodePresets": ["daisy-heads", "my-twigs.json"]`. A preset file looks like
+`{"format": "plants-3d-node-preset", "version": 1, "name": "my-twigs", "nodes": ["twigs"], "settings": {"twigs": 3}}`.
 
 ### Growth forms
 

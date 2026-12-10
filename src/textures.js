@@ -37,18 +37,35 @@ function image(paint) {
   return { width: size, height: size, pixels };
 }
 
-// Bark: u wraps around the branch, v is metres along it. Vertical furrows broken by noise.
-// The height field (0 in the furrows, 1 on the ridges) drives both the colour and the normal map.
-function barkHeight(u, v) {
+// Bark styles: furrowed (oak: long vertical ridges), plated (pine: flat plates split by furrows and cross cracks), and
+// smooth (birch: smooth bark with horizontal lenticel dashes).
+export const barkStyles = { furrowed: "Furrowed (oak)", plated: "Plated (pine)", smooth: "Smooth (birch)" };
+
+// Bark: u wraps around the branch, v is metres along it. The height field (0 in the furrows, 1 on the ridges) drives
+// the colour, the normal map, and the engine's geometric bark relief (bark_height in engine/src/bark.rs; keep the two
+// in step).
+export function barkHeight(u, v, style = "furrowed") {
+  const grain = noise(u, v, 32, 3);
+  if (style === "plated") {
+    const column = u * 5 + noise(u, v, 4, 1) * 0.5;
+    const plate = Math.abs(Math.sin(Math.PI * column)) ** 0.3;
+    const shift = hash(((Math.floor(column) % 5) + 5) % 5, 0, 5);
+    const crack = Math.abs(Math.sin(Math.PI * (v * 3 + shift + noise(u, v, 8, 4) * 0.3))) ** 0.25;
+    return { ridge: plate * crack, grain };
+  }
+  if (style === "smooth") {
+    const band = Math.abs(Math.sin(Math.PI * (v * 10 + noise(u, v, 4, 6) * 0.8)));
+    const dash = Math.min(1, Math.max(0, (noise(u, v, 16, 7) - 0.5) * 5));
+    return { ridge: 1 - 0.6 * dash * Math.max(0, (band - 0.85) / 0.15), grain };
+  }
   const wobble = noise(u, v, 4, 1) * 0.6 + noise(u, v, 16, 2) * 0.15;
-  const ridge = Math.abs(Math.sin(Math.PI * (u * 9 + wobble))) ** 0.6;
-  return { ridge, grain: noise(u, v, 32, 3) };
+  return { ridge: Math.abs(Math.sin(Math.PI * (u * 9 + wobble))) ** 0.6, grain };
 }
 
-export function barkTexture() {
+export function barkTexture(style = "furrowed") {
   return image((u, v) => {
-    const { ridge, grain } = barkHeight(u, v);
-    return [0.62 + 0.3 * ridge + 0.12 * (grain - 0.5), 1];
+    const { ridge, grain } = barkHeight(u, v, style);
+    return style === "smooth" ? [0.78 + 0.22 * ridge + 0.05 * (grain - 0.5), 1] : [0.62 + 0.3 * ridge + 0.12 * (grain - 0.5), 1];
   });
 }
 
@@ -93,10 +110,10 @@ function normalImage(height, wrap) {
 }
 
 // Relief per texture width, tuned so bark ridges tilt the normal about 25° (median) and leaf veins about 15°.
-export function barkNormalTexture() {
+export function barkNormalTexture(style = "furrowed") {
   return normalImage((u, v) => {
-    const { ridge, grain } = barkHeight(u, v);
-    return 0.03 * ridge + 0.006 * grain;
+    const { ridge, grain } = barkHeight(u, v, style);
+    return (style === "smooth" ? 0.012 : 0.03) * ridge + 0.006 * grain;
   }, true);
 }
 
@@ -107,11 +124,16 @@ export function leafNormalTexture() {
   }, false);
 }
 
-let cached;
-export function materialTextures() {
-  cached ??= { bark: barkTexture(), leaf: leafTexture(), barkNormal: barkNormalTexture(), leafNormal: leafNormalTexture() };
-  return cached;
+// Procedural images by bark style (leaf images are shared).
+const cached = {};
+export function materialTextures(style = "furrowed") {
+  cached[style] ??= { bark: barkTexture(style), leaf: cached.furrowed?.leaf ?? leafTexture(), barkNormal: barkNormalTexture(style),
+    leafNormal: cached.furrowed?.leafNormal ?? leafNormalTexture() };
+  return cached[style];
 }
+
+// Name of a procedural image ("bark", "barkNormal", "leaf", ...) qualified by bark style, for caches and file names.
+export const proceduralName = (built, style = "furrowed") => built.startsWith("bark") && style !== "furrowed" ? built + "-" + style : built;
 
 // Textured surface slots. Petals use the leaf cut-out procedurally but take their own imported images.
 export const textureSlots = ["bark", "leaf", "petal"];
@@ -136,7 +158,7 @@ export const usesNormalMaps = state => Object.values(textureSources(state)).some
 // image source into pixels, or returns null when it cannot (then the slot falls back to procedural, or none).
 export function texturePixels(state, decode = () => null) {
   const sources = textureSources(state);
-  const built = materialTextures();
+  const built = materialTextures(state.barkStyle);
   const result = {};
   for (const slot of textureSlots) {
     const fallback = state.textures === "procedural";

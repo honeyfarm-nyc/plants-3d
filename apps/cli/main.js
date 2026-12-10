@@ -1,4 +1,3 @@
-import { applyNodePresets } from "./node-presets.js";
 import { parseArgs } from "node:util";
 import { deflateSync, inflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
@@ -14,6 +13,7 @@ import { faceGroups } from "../../src/surfaces.js";
 import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 import { embedImages, relativeImages, resolveImages } from "./images.js";
+import { applyNodePreset, resolveNodePreset } from "../../src/node-presets.js";
 import { textureFiles } from "../../src/texture-files.js";
 import { usesTextures } from "../../src/textures.js";
 import { imageSlots } from "../../src/images.js";
@@ -44,6 +44,7 @@ const help = `Plants 3D CLI
 
   --form woody|stem|rosette|grass|fern|succulent|bulb|climber|palm|cactus|bamboo --frond-type pinnate|fan --frond-length N
   --bamboo-habit clumping|running --internodes N
+  --bark-style furrowed|plated|smooth --bark-relief N --knots N --moss N --moss-color HEX
   --cactus-shape columnar|globular|pads --ribs N --rib-depth N --spine-length N --spine-color HEX --stem-diameter N --leaf-width N --leaf-angle N
   --inflorescence none|single|spike|raceme|umbel|head --flower-size N --petals N --florets N
   --flower-shape flat|cup|bell|trumpet|tube|corona --flower-depth N --flower-flare N
@@ -61,13 +62,12 @@ const help = `Plants 3D CLI
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
   --branches-from trunk|none --twigs-from branches|trunk|none
   --leaves-from tips|branches|twigs|trunk|all|none (form-dependent; see describe)
-  --node-preset NAME|FILE                   apply a reusable node recipe (repeatable)
-  --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
+  --preset silver-birch --node-preset needle-twigs|FILE.json (repeatable) --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade|neighbor:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
   --textures none|procedural --season none|spring|summer|autumn|winter --json
   --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
-  --format obj|glb|usda --animation none|growth|wind --wind-data attributes|uv
+  --format obj|glb|usda --animation none|growth|wind --wind-data attributes|uv --quantize
   --billboard --billboard-planes 1-8 --billboard-size 64-2048 --backend js|cpu|auto|cuda
   --prune ID[@AGE] --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID --spine ID=X,Y,Z;X,Y,Z --unspine ID
@@ -100,6 +100,7 @@ export function parse(argv) {
       "billboard-planes": { type: "string" },
       "billboard-size": { type: "string" },
       "wind-data": { type: "string" },
+      quantize: { type: "boolean" },
       backend: { type: "string" },
       textures: { type: "string" },
       season: { type: "string" },
@@ -115,6 +116,7 @@ export function parse(argv) {
       "frond-type": { type: "string" },
       "cactus-shape": { type: "string" },
       "bamboo-habit": { type: "string" },
+      "bark-style": { type: "string" },
       "bark-image": { type: "string" }, "bark-normal-image": { type: "string" },
       "leaf-image": { type: "string" }, "leaf-normal-image": { type: "string" },
       "petal-image": { type: "string" }, "petal-normal-image": { type: "string" },
@@ -163,6 +165,20 @@ async function loadProject(path) {
   return data;
 }
 
+async function readJsonFile(path) {
+  let text;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    throw new PlantsError("READ_FAILED", "Could not read " + path + ": " + error.message, { field: "nodePreset" });
+  }
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new PlantsError("INVALID_PARAMETER", path + " is not valid JSON: " + error.message, { field: "nodePreset" });
+  }
+}
+
 // Builds a validated project from --project, --preset, and modelling flags.
 export async function buildProject(values) {
   const data = project(values.project ? await loadProject(values.project) : {});
@@ -173,8 +189,10 @@ export async function buildProject(values) {
     }
     Object.assign(data, applyPreset(data, values.preset));
   }
-  if (values["node-preset"]) {
-    Object.assign(data, applyNodePresets(data, values["node-preset"], process.cwd(), "node-preset"));
+  // Node presets (built-in IDs or saved .json files) apply after the species preset and before explicit flags.
+  for (const [i, reference] of (values["node-preset"] ?? []).entries()) {
+    const preset = await resolveNodePreset(reference, "nodePreset." + i, readJsonFile);
+    Object.assign(data, applyNodePreset(data, preset));
   }
   for (const key of Object.keys(materials)) {
     if (values[kebab(key)] !== undefined) data[key] = values[kebab(key)];
@@ -204,6 +222,7 @@ export async function buildProject(values) {
   if (values["frond-type"] !== undefined) data.frondType = values["frond-type"];
   if (values["cactus-shape"] !== undefined) data.cactusShape = values["cactus-shape"];
   if (values["bamboo-habit"] !== undefined) data.bambooHabit = values["bamboo-habit"];
+  if (values["bark-style"] !== undefined) data.barkStyle = values["bark-style"];
   if (values["leaf-profile"] !== undefined) {
     const text = values["leaf-profile"].trim();
     data.leafProfile = text === "" || text === "none" ? [] : text.split(",").map(value => value.trim() === "" ? NaN : Number(value));
@@ -336,8 +355,8 @@ async function run() {
     throw usage("--frames, --from, and --to are timeline options");
   }
   if (command !== "export" && (values.format || values.animation || values.billboard ||
-      ["billboard-planes", "billboard-size", "wind-data"].some(key => values[key] !== undefined))) {
-    throw usage("--format, --animation, --wind-data, and --billboard options are export options");
+      ["billboard-planes", "billboard-size", "wind-data", "quantize"].some(key => values[key] !== undefined))) {
+    throw usage("--format, --animation, --wind-data, --quantize, and --billboard options are export options");
   }
   if (command !== "render" && ["views", "size", "background"].some(key => values[key] !== undefined)) {
     throw usage("--views, --size, and --background are render options");
@@ -467,7 +486,10 @@ async function evaluate(command, state, values, json, engine) {
   const windData = values["wind-data"] ?? "attributes";
   if (!windDataModes.includes(windData)) throw invalid("windData", "Invalid wind data mode", windDataModes);
   if (format !== "glb" && values["wind-data"] !== undefined) throw invalid("windData", "Wind data export requires GLB");
+  if (values.quantize && format !== "glb") throw invalid("quantize", "Quantization requires GLB");
+  if (values.quantize && animation !== "none") throw invalid("quantize", "Quantized GLBs cannot carry growth or wind animation");
   if (values.billboard || values["billboard-planes"] !== undefined || values["billboard-size"] !== undefined) {
+    if (values.quantize) throw invalid("quantize", "Billboards are not quantized");
     if (format !== "glb") throw invalid("billboard", "Billboard export requires GLB");
     if (animation !== "none") throw invalid("animation", "Billboards are not animated");
     const integer = (flag, fallback) => values[flag] === undefined ? fallback : Number(values[flag]);
@@ -495,7 +517,7 @@ async function evaluate(command, state, values, json, engine) {
       companions: images };
   }
   const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
-  return { backend, stats, format, content: glb(state, { animation, windData, meshAtAge: age => byAge.get(age) }) };
+  return { backend, stats, format, content: glb(state, { animation, windData, quantize: values.quantize, meshAtAge: age => byAge.get(age) }) };
 }
 
 run().catch(error => {
