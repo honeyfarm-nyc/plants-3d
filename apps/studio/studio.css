@@ -66,3 +66,4 @@ footer { background: #1b2722; color: #c4d3c8; border-top: 1px solid #37473e; pad
 .node-presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #0002; }
 .node-presets .field { flex: 1 0 100%; }
 .node-presets select, .node-presets input { flex: 1; min-width: 0; }
+#node-preset-stages { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 8px 0; }

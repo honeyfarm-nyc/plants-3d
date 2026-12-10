@@ -39,7 +39,9 @@ Call it from the command line or as an MCP server.
 - `project` takes any project field (see `schema`). It is applied on top of the preset.
 - `nodePresets: ["needle-twigs", "my-flowers.json"]` applies node presets (built-in IDs from
   `describe`'s `nodePresets`, preset objects, or saved files) after `preset` and before `project`. Each
-  changes only its own nodes' settings, so one twig or flower setup can be reused on any species.
+  changes only its own nodes' settings, so one twig or flower setup can be reused on any species. Forest
+  `species` entries take `nodePresets` too. Files saved per node by Studio
+  (`{"version": 1, "name": "Short twigs", "nodes": {"twigs": {"twigs": 2}}}`) are accepted as well.
 - `outputs[].format` is inferred from `.glb`, `.obj`, or `.usda` (OpenUSD). Animations (`growth`, `wind`), wind data, and billboards need GLB.
 - `budget.maxTriangles` lowers the level of detail until the plant fits. If even
   LOD 2 is too large, the job fails with `BUDGET_EXCEEDED`.

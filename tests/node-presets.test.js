@@ -81,3 +81,33 @@ test("specs apply nodePresets between preset and project", async () => {
   assert.throws(() => expandSpec({ name: "t", nodePresets: ["nope"], outputs: [{ path: "t.glb" }] }, dir),
     error => error.field?.endsWith("nodePresets.0"));
 });
+
+test("per-node preset files are accepted and keep each setting with its node", () => {
+  const target = project({ ...applyPreset({}, "silver-birch"), seed: 127, pruned: ["branch-2"] });
+  const perNode = { version: 1, name: " Pine tips ", nodes: { twigs: { twigs: 2, twigDepth: 3 }, leaves: { leafShape: "needle" } } };
+  const preset = validNodePreset(JSON.parse(JSON.stringify(perNode)));
+  assert.equal(preset.label, "Pine tips");
+  assert.deepEqual(preset.nodes, ["twigs", "leaves"]);
+  assert.deepEqual(applyNodePreset(target, preset), project({ ...target, twigs: 2, twigDepth: 3, leafShape: "needle" }));
+  assert.throws(() => validNodePreset({ ...perNode, nodes: { twigs: { seed: 70 } } }), error => error.field === "nodePreset.nodes.twigs.seed");
+  assert.throws(() => validNodePreset({ ...perNode, nodes: { twigs: { leafShape: "needle" } } }),
+    error => error.field === "nodePreset.nodes.twigs.leafShape");
+  assert.throws(() => validNodePreset({ nodes: ["twigs"], settings: { twigs: 1000 } }), error => error.field === "nodePreset.settings.twigs");
+});
+
+test("explicit flags and spec project settings win over node presets, and forests take them per species", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "node-presets-order-"));
+  await writeFile(join(dir, "short.plants-nodes.json"), JSON.stringify({ version: 1, name: "Short twigs", nodes: { twigs: { twigs: 2, twigDepth: 3 } } }));
+  const { stdout } = await run(process.execPath, [cli, "project", "--json", "--preset", "silver-birch", "--node-preset", "needle-twigs",
+    "--node-preset", join(dir, "short.plants-nodes.json"), "--twigs", "1"], { maxBuffer: 1 << 28 });
+  const state = JSON.parse(stdout).result;
+  assert.deepEqual([state.twigs, state.twigDepth, state.leafShape, state.species.preset], [1, 3, "needle", "silver-birch"]);
+  const [job] = expandSpec({ preset: "silver-birch", nodePresets: ["needle-twigs", "short.plants-nodes.json"], project: { twigs: 1 },
+    outputs: [{ path: "plant.glb" }] }, dir);
+  assert.deepEqual(job.state, state);
+  const forest = expandSpec({ name: "f", placements: "p.json", forest: { count: 2, species: [{ preset: "silver-birch", nodePresets: ["needle-twigs"] }] } }, dir);
+  const birch = JSON.stringify(forest);
+  assert.match(birch, /"leafShape":"needle"/);
+  assert.throws(() => expandSpec({ name: "f", placements: "p.json", forest: { species: [{ preset: "silver-birch", nodePresets: ["missing.json"] }] } }, dir),
+    error => error.field?.endsWith("species.0.nodePresets.0"));
+});

@@ -21,7 +21,7 @@ const record = value => value !== null && typeof value === "object" && !Array.is
 const specKeys = ["name", "preset", "nodePresets", "project", "outputs", "budget", "preview", "variants", "batch"];
 const forestKeys = ["name", "forest", "assets", "placements", "scene", "instancing", "quantize", "budget"];
 const forestFields = ["seed", "area", "count", "spacing", "scale", "rotate", "species", "lod"];
-const speciesKeys = ["name", "preset", "project", "weight", "variants"];
+const speciesKeys = ["name", "preset", "nodePresets", "project", "weight", "variants"];
 export const sha256 = content => createHash("sha256").update(content).digest("hex");
 
 // Output paths may name a job's {name}, {preset}, {seed}, and {index} (1-based, zero-padded to 3 digits).
@@ -130,29 +130,7 @@ function expand(spec, base, prefix) {
       variants.count < 1 || variants.count > 1000 || !["sequential", "random", undefined].includes(variants.seed))) {
     throw specError(at("variants"), "variants needs count 1-1000 and seed sequential or random");
   }
-  // Node presets: built-in IDs, preset objects, or .json preset files relative to the spec.
-  if (spec.nodePresets !== undefined && (!Array.isArray(spec.nodePresets) || spec.nodePresets.length > 20)) {
-    throw specError(at("nodePresets"), "nodePresets must be a list of up to 20 node presets");
-  }
-  const nodePresetList = (spec.nodePresets ?? []).map((reference, i) => {
-    const field = at("nodePresets." + i);
-    if (typeof reference === "string" && /\.json$/i.test(reference) && !Object.hasOwn(nodePresets, reference)) {
-      let data;
-      try {
-        data = JSON.parse(readFileSync(resolve(base, reference), "utf8"));
-      } catch (error) {
-        throw new PlantsError("READ_FAILED", "Could not read node preset " + reference + ": " + error.message, { field });
-      }
-      return validNodePreset(data, field);
-    }
-    if (typeof reference === "string") {
-      if (!Object.hasOwn(nodePresets, reference)) {
-        throw new PlantsError("UNKNOWN_PRESET", "Unknown node preset " + reference, { field, allowed: Object.keys(nodePresets) });
-      }
-      return nodePresets[reference];
-    }
-    return validNodePreset(reference, field);
-  });
+  const nodePresetList = specNodePresets(spec.nodePresets, base, at("nodePresets"));
   // A named batch crosses presets with explicit seeds; variants derive seeds from the project's own.
   const batch = spec.batch;
   if (batch !== undefined) {
@@ -175,9 +153,9 @@ function expand(spec, base, prefix) {
   }
   const choices = batch?.presets ?? [spec.preset];
   const states = choices.map(preset => {
-    let base = preset ? applyPreset({}, preset) : {};
-    for (const preset of nodePresetList) base = applyNodePreset(project(base), preset);
-    const settings = { ...base, ...(spec.project ?? {}) };
+    let configured = preset ? applyPreset({}, preset) : {};
+    for (const nodePreset of nodePresetList) configured = applyNodePreset(project(configured), nodePreset);
+    const settings = { ...configured, ...(spec.project ?? {}) };
     try {
       const state = project(settings);
       // Image paths in a spec are relative to the spec file.
@@ -225,6 +203,31 @@ function generator(seed) {
 
 // A forest spec: a few reusable asset variants per species, scattered as instances over a rectangle centred on
 // the origin with a minimum spacing. Writes the assets, a placements JSON, and optionally an instanced scene GLB.
+// Node presets in a spec or forest species entry: built-in IDs, preset objects, or .json preset files relative to the spec.
+function specNodePresets(list, base, field) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > 20) throw specError(field, "nodePresets must be a list of up to 20 node presets");
+  return list.map((reference, i) => {
+    const at = field + "." + i;
+    if (typeof reference === "string" && /\.json$/i.test(reference) && !Object.hasOwn(nodePresets, reference)) {
+      let data;
+      try {
+        data = JSON.parse(readFileSync(resolve(base, reference), "utf8"));
+      } catch (error) {
+        throw new PlantsError("READ_FAILED", "Could not read node preset " + reference + ": " + error.message, { field: at });
+      }
+      return validNodePreset(data, at);
+    }
+    if (typeof reference === "string") {
+      if (!Object.hasOwn(nodePresets, reference)) {
+        throw new PlantsError("UNKNOWN_PRESET", "Unknown node preset " + reference, { field: at, allowed: Object.keys(nodePresets) });
+      }
+      return nodePresets[reference];
+    }
+    return validNodePreset(reference, at);
+  });
+}
+
 function expandForest(spec, base, at) {
   for (const key of Object.keys(spec)) {
     if (!forestKeys.includes(key)) throw specError(at(key), "Unknown forest spec field " + key, forestKeys);
@@ -277,9 +280,13 @@ function expandForest(spec, base, at) {
     if (typeof name !== "string" || !/^[a-z0-9-]{1,64}$/.test(name)) throw specError(field + ".name", "name must be 1-64 of a-z, 0-9, and -");
     if (names.has(name)) throw specError(field + ".name", "Species names must be unique; set name");
     names.add(name);
+    let configured = entry.preset ? applyPreset({}, entry.preset) : {};
+    for (const preset of specNodePresets(entry.nodePresets, base, field + ".nodePresets")) {
+      configured = applyNodePreset(project(configured), preset);
+    }
     let state;
     try {
-      state = project({ ...(entry.preset ? applyPreset({}, entry.preset) : {}), ...(entry.project ?? {}),
+      state = project({ ...configured, ...(entry.project ?? {}),
         ...(forest.lod !== undefined ? { lod: forest.lod } : {}) });
       state = { ...state, images: resolveImages(state.images, base) };
     } catch (error) {
