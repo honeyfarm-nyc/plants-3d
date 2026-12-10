@@ -769,3 +769,41 @@ fn colliders_follow_the_thickest_wood_within_the_count() {
     assert!(spans.len() >= 2);
     assert!(mesh(&project(json!({ "branches": 20 })), &tree).colliders.is_empty(), "off by default");
 }
+
+#[test]
+fn bark_relief_knots_and_moss_add_close_up_detail_only_at_lod_zero() {
+    let plain = project(json!({ "branches": 8, "lod": 0 }));
+    let rich = project(json!({ "branches": 8, "lod": 0, "barkStyle": "plated", "barkRelief": 0.2, "knots": 0.8, "moss": 0.6 }));
+    let (a, b) = (mesh(&plain, &grow(&plain)), mesh(&rich, &grow(&rich)));
+    assert!(b.vertices.len() > a.vertices.len(), "relief and knots add rings and sides");
+    assert!(a.moss.is_empty() && !b.moss.is_empty());
+    assert!(b.normals.iter().all(|n| (n.iter().map(|x| x * x).sum::<f64>().sqrt() - 1.0).abs() < 1e-6));
+    let faces = |m: &plants_engine::mesh::Mesh| m.wood.len() + m.moss.len();
+    // Moss only moves bark faces; it is the north side of the plant (-Z) that gets it.
+    let mossy = project(json!({ "branches": 8, "lod": 0, "moss": 0.6 }));
+    let c = mesh(&mossy, &grow(&mossy));
+    assert_eq!(faces(&c), a.wood.len());
+    let mean_z = c.moss.iter().map(|f| c.normals[f[0] - 1][2]).sum::<f64>() / c.moss.len() as f64;
+    assert!(mean_z < 0.0, "moss faces north on average ({mean_z})");
+    // LOD 1 keeps plain tubes.
+    let lod1 = |p: &Project| { let mut p = p.clone(); p.lod = 1; mesh(&p, &grow(&p)).vertices.len() };
+    assert_eq!(lod1(&plain), lod1(&rich));
+    // Deterministic.
+    assert_eq!(mesh(&rich, &grow(&rich)).vertices, b.vertices);
+}
+
+#[test]
+fn bark_relief_keeps_tubes_closed_at_the_seam() {
+    let p = project(json!({ "branches": 4, "lod": 0, "barkRelief": 0.25, "barkTileU": 1.3 }));
+    let tree = grow(&p);
+    let m = mesh(&p, &tree);
+    let trunk = &m.parts[0];
+    // The trunk's first ring: the seam vertex repeats side 0's position.
+    let ring: Vec<_> = m.vertices[trunk.first..trunk.first + 200].to_vec();
+    let sides = (1..ring.len()).find(|&i| plants_engine::grow::hypot(plants_engine::grow::subtract(ring[i], ring[0])) < 1e-9).unwrap();
+    assert!(sides >= 12);
+    for k in [0.0f64, 0.37, 0.71, 0.99] {
+        let h = plants_engine::bark::bark_height(k, k * 0.5, "plated");
+        assert!((0.0..=1.0).contains(&h));
+    }
+}

@@ -195,6 +195,15 @@ Regenerate these previews with `npm run thumbnails`.
 | ![Golden barrel cactus](docs/images/presets/golden-barrel-cactus.png) | `golden-barrel-cactus` | Golden barrel cactus (*Echinocactus grusonii*). Round, deeply ribbed barrel covered in long golden spines, with a pup at its base. | Cacti |
 | ![Prickly pear](docs/images/presets/prickly-pear.png) | `prickly-pear` | Prickly pear (*Opuntia ficus-indica*). Branching chains of flat oval pads with small spines, yellow flowers and red fruit on the pad edges. | Cacti |
 
+### Bark close-ups
+
+Bark has three styles, shared by the procedural texture and the geometry: **furrowed** (oak), **plated** (pine), and
+**smooth** (birch, with lenticel dashes). At LOD 0 three Trunk controls add close-up detail: **Bark relief** carves the
+style's ridges and plates into the trunk and limbs, **Knots and collars** raises collars where branches leave and a few
+pruned knots, and **Moss** grows moss and lichen on low, north-facing (−Z) and upward-facing bark as a separate Moss
+material tinted by **Moss color**. LOD 1 and 2 keep their plain tubes (moss still shows). The oak, pine, and birch presets
+use them; from the command line: `--bark-style plated --bark-relief 0.2 --knots 0.4 --moss 0.3`.
+
 ### Growth forms
 
 The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) picks the plant's structure:

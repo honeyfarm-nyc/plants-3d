@@ -2,7 +2,7 @@
 // the procedural bark and leaf textures and normal maps (PNG) and imported images (their own PNG or JPEG bytes).
 import { PlantsError } from "./errors.js";
 import { isEmbedded, parseDataUrl } from "./images.js";
-import { materialTextures, png, textureSlots, textureSources } from "./textures.js";
+import { materialTextures, png, proceduralName, textureSlots, textureSources } from "./textures.js";
 import { faceGroups, surfaces } from "./surfaces.js";
 
 // Returns { files: [{ name, bytes, mime }], maps: { slot: { color?: name, normal?: name } } } for the slots a
@@ -42,8 +42,8 @@ export function textureFiles(input, stem = "plant", { deflate, geometry } = {}) 
         name = file("image:" + data, stem + "_" + slot + suffix, () => parseDataUrl(data, imageKey), stem + "_" + slot + suffix + "_image");
       } else {
         const built = (slot === "bark" ? "bark" : "leaf") + (kind === "color" ? "" : "Normal");
-        name = file("procedural:" + built, stem + "_" + (slot === "bark" ? "bark" : "leaf") + suffix,
-          () => ({ bytes: png(materialTextures()[built], { deflate }), mime: "image/png" }), stem + "_" + slot + suffix);
+        name = file("procedural:" + proceduralName(built, state.barkStyle), stem + "_" + (slot === "bark" ? "bark" : "leaf") + suffix,
+          () => ({ bytes: png(materialTextures(state.barkStyle)[built], { deflate }), mime: "image/png" }), stem + "_" + slot + suffix);
       }
       (maps[slot] ??= {})[kind] = name;
     }

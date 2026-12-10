@@ -47,6 +47,9 @@ pub struct Mesh {
     /// Collision capsules for the thickest wood (see `colliders`), largest first.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub colliders: Vec<Collider>,
+    /// Moss and lichen on bark (moss colour over the bark texture; see `Project::moss`).
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub moss: Vec<Vec<usize>>,
     pub parts: Vec<Part>,
 }
 
@@ -100,18 +103,34 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
     let index: HashMap<&str, &Segment> = tree.segments.iter().map(|s| (s.id.as_str(), s)).collect();
     // Bark texture v where each segment starts, so welded children continue their parent's bark.
     let mut v_start: HashMap<&str, f64> = HashMap::new();
+    let knots = knot_bumps(p, tree, &index, lod);
     // LOD 2 drops twigs, except on cacti, where the upright half of a saguaro arm is a twig.
     for item in tree.segments.iter().filter(|s| lod != 2 || !s.id.contains('/') || p.form == "cactus") {
         let cactus = p.form == "cactus";
         let pad = cactus && p.cactus_shape == "pads";
         // Ribbed cacti need a few sides per rib so the ridges and grooves show.
-        let sides = if cactus && !pad && p.ribs > 0 {
+        let culm = is_culm(p, item);
+        // Close-up bark (LOD 0 trunk and limbs of woody plants and palms): relief carved from the bark texture, and
+        // knot and collar bumps; both need more sides and rings.
+        let detailed = lod == 0 && !cactus && !culm && ["woody", "palm"].contains(&p.form.as_str()) && !item.id.contains('/');
+        let relief = if detailed { p.bark_relief } else { 0.0 };
+        let bumps: &[Bump] = knots.get(item.id.as_str()).map_or(&[], |b| b.as_slice());
+        let mut sides = if cactus && !pad && p.ribs > 0 {
             (p.ribs as usize * [4, 2, 2][lod]).max(sides_by_level[0])
         } else if cactus {
             [16, 10, 6][lod]
         } else {
             sides_by_level[if item.parent.is_none() { 0 } else if item.id.contains('/') { 2 } else { 1 }]
         };
+        if relief > 0.0 {
+            // A few sides per ridge around the tube (fewer on limbs), so the furrows show in the silhouette.
+            let ridges = match p.bark_style.as_str() { "plated" => 5.0, "smooth" => 2.0, _ => 9.0 } * p.bark_tile_u.abs().max(0.25);
+            let per = if item.parent.is_none() { 4.0 } else { 2.5 };
+            sides = sides.max(((ridges * per).ceil() as usize).min(96));
+        }
+        if !bumps.is_empty() {
+            sides = sides.max(if item.parent.is_none() { 20 } else { 12 });
+        }
         let axis = direction_at(item, 0.5);
         let reference = if axis[1].abs() > 0.95 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
         let first = m.vertices.len() + 1;
@@ -119,13 +138,20 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         let length = hypot(subtract(item.end, item.start));
         let flared = item.parent.is_none() && p.root_flare > 0.0 && p.form == "woody";
         // A flared trunk gets extra rings packed toward the ground, where its radius changes fastest.
-        let culm = is_culm(p, item);
         // Bamboo culms get rings at every node (and two between), so the node ridges show.
-        let body = if culm {
+        let mut body = if culm {
             p.internodes.max(2) as usize * [3usize, 2, 1][lod]
         } else {
             base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1) * if flared || cactus { 2 } else { 1 }
         };
+        if relief > 0.0 {
+            // Rings per bark texture repeat along the tube: plates and lenticel bands need them, furrows less so.
+            let density = match p.bark_style.as_str() { "plated" => 14.0, "smooth" => 6.0, _ => 8.0 };
+            body = body.max(((length * p.bark_tile_v.abs() * density).ceil() as usize).min(200));
+        }
+        if !bumps.is_empty() {
+            body = body.max(((length / (item.radius.max(1e-4) * 0.6)).ceil() as usize).min(200));
+        }
         // Domed cactus tips get their own rings, spaced evenly around the dome's curve.
         let dome = if cactus && !pad { (item.radius / length.max(1e-9)).min(0.45) } else { 0.0 };
         let dome_rings = if dome > 0.0 { [6usize, 4, 3][lod] } else { 0 };
@@ -161,6 +187,7 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         };
         let v0 = joint.as_ref().map_or(0.0, |j| j.v);
         v_start.insert(item.id.as_str(), v0);
+        let mut faces = Vec::new();
         for ring in 0..=rings {
             let step = ring as f64 / rings as f64;
             for side in 0..=sides {
@@ -193,18 +220,55 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
                     point[1] += radial[1] * radius * stretch;
                     radial = unit([radial[0], radial[1] / (1.0 + stretch), radial[2]]);
                 }
+                let texture = [side as f64 / sides as f64 * p.bark_tile_u + p.bark_offset_u,
+                    (v0 + fraction * length) * p.bark_tile_v + p.bark_offset_v];
+                if relief > 0.0 {
+                    // Carve the texture's height field into the surface: ridges at the full radius, furrows deeper.
+                    // The seam side samples side 0, so the tube stays closed.
+                    let tu = (side % sides) as f64 / sides as f64 * p.bark_tile_u + p.bark_offset_u;
+                    let h = |du: f64, dv: f64| crate::bark::bark_height(tu + du, texture[1] + dv, &p.bark_style);
+                    let e = 0.002;
+                    let (dh_du, dh_dv) = ((h(e, 0.0) - h(-e, 0.0)) / (2.0 * e), (h(0.0, e) - h(0.0, -e)) / (2.0 * e));
+                    point = add(center, scale(radial, radius * (1.0 - relief * (1.0 - h(0.0, 0.0)))));
+                    let around = add(scale(u, -angle.sin()), scale(v, angle.cos()));
+                    let along = direction_at(item, fraction);
+                    let slope_around = dh_du * p.bark_tile_u / (2.0 * PI * radius.max(1e-6));
+                    let slope_along = dh_dv * p.bark_tile_v;
+                    radial = unit(subtract(radial, scale(add(scale(around, slope_around), scale(along, slope_along)), relief * radius)));
+                }
+                if !bumps.is_empty() {
+                    // Knots and collars: smooth bumps pushing the surface out, with normals tilted down their slopes.
+                    let surface = add(center, scale(unit(subtract(point, center)), radius));
+                    let (mut bulge, mut gradient) = (0.0, [0.0; 3]);
+                    for bump in bumps {
+                        let offset = subtract(surface, bump.at);
+                        let g = bump.height * (-dot3(offset, offset) / (bump.width * bump.width)).exp();
+                        bulge += g;
+                        gradient = add(gradient, scale(offset, -2.0 * g / (bump.width * bump.width)));
+                    }
+                    let out = unit(subtract(point, center));
+                    point = add(point, scale(out, bulge));
+                    let tangential = subtract(gradient, scale(out, dot3(gradient, out)));
+                    radial = unit(subtract(radial, tangential));
+                }
                 // The seam ring blends toward the parent's surface normal so lighting runs smoothly across the joint.
                 let normal = match (&joint, ring) {
                     (Some(j), 0) => j.blend(point, radial),
                     _ => radial,
                 };
-                let texture = [side as f64 / sides as f64 * p.bark_tile_u + p.bark_offset_u,
-                    (v0 + fraction * length) * p.bark_tile_v + p.bark_offset_v];
                 m.vertex(point, texture, normal, p.wall);
                 if side < sides && ring < rings {
                     let index = first + ring * stride + side;
-                    m.wood.push(vec![index, index + 1, index + stride + 1, index + stride]);
+                    faces.push(vec![index, index + 1, index + stride + 1, index + stride]);
                 }
+            }
+        }
+        // Moss settles on low, north-facing (-Z) and upward-facing bark, in patches.
+        for face in faces {
+            if p.moss > 0.0 && !cactus && !culm && moss_at(p, &m, &face) {
+                m.moss.push(face);
+            } else {
+                m.wood.push(face);
             }
         }
         for end in [0usize, 1] {
@@ -437,6 +501,102 @@ fn spines(m: &mut Mesh, p: &Project, item: &Segment, frame: &dyn Fn(f64) -> (Vec
 
 /// Tube radius at `fraction` along a segment: the usual taper, widened near the ground on a flared woody trunk.
 /// Cactus stems keep their width and end in a dome; barrels bulge; pads are pointed ovals.
+fn dot3(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// A smooth bump on a tube's surface: a branch collar or a pruned knot.
+struct Bump {
+    at: Vec3,
+    width: f64,
+    height: f64,
+}
+
+/// Parent fraction nearest a point (the child's base).
+fn attach_fraction(parent: &Segment, point: Vec3) -> f64 {
+    let distance = |f: f64| hypot(subtract(centerline(parent, f), point));
+    let mut best = (0..=32).map(|k| k as f64 / 32.0).fold((0.0, f64::INFINITY), |b, f| {
+        let d = distance(f);
+        if d < b.1 { (f, d) } else { b }
+    }).0;
+    let mut step = 1.0 / 64.0;
+    for _ in 0..12 {
+        for candidate in [best - step, best + step] {
+            if (0.0..=1.0).contains(&candidate) && distance(candidate) < distance(best) {
+                best = candidate;
+            }
+        }
+        step *= 0.5;
+    }
+    best
+}
+
+/// Knots (`Project::knots`) at LOD 0 on woody trunks and limbs: a collar where each branch leaves, and a few pruned
+/// knots placed from a hash of the segment ID. Keyed by the segment carrying them.
+fn knot_bumps<'a>(p: &Project, tree: &'a Tree, index: &HashMap<&str, &'a Segment>, lod: usize) -> HashMap<&'a str, Vec<Bump>> {
+    let mut bumps: HashMap<&str, Vec<Bump>> = HashMap::new();
+    if lod != 0 || p.knots <= 0.0 || p.form != "woody" {
+        return bumps;
+    }
+    let carries = |s: &Segment| !s.id.contains('/');
+    for child in &tree.segments {
+        let Some(parent) = child.parent.as_deref().and_then(|id| index.get(id)) else { continue };
+        if !carries(parent) || crate::grow::is_root(&child.id) {
+            continue;
+        }
+        let f = attach_fraction(parent, child.start);
+        if f > 0.95 {
+            continue; // a leader continuing from the tip
+        }
+        let axis = direction_at(parent, f);
+        let direction = direction_at(child, 0.0);
+        let side = subtract(direction, scale(axis, dot3(direction, axis)));
+        if hypot(side) < 1e-6 {
+            continue;
+        }
+        let parent_radius = radius_at(p, parent, f);
+        let at = add(centerline(parent, f), scale(unit(side), parent_radius));
+        let height = (p.knots * 0.5 * child.radius).min(0.35 * parent_radius);
+        bumps.entry(parent.id.as_str()).or_default().push(Bump { at, width: 1.4 * child.radius.max(1e-4), height });
+    }
+    for item in tree.segments.iter().filter(|s| carries(s) && !crate::grow::is_root(&s.id)) {
+        let length = hypot(subtract(item.end, item.start));
+        let count = ((p.knots * length / (item.radius.max(1e-4) * 6.0)).floor() as usize).min(6);
+        let mut state = item.id.bytes().fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193));
+        let mut next = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 8) as f64 / 16777216.0
+        };
+        let tangent = direction_at(item, 0.5);
+        let reference = if tangent[1].abs() > 0.95 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+        let u = unit(cross(reference, tangent));
+        let v = cross(tangent, u);
+        for _ in 0..count {
+            let f = 0.15 + 0.75 * next();
+            let angle = 2.0 * PI * next();
+            let radius = radius_at(p, item, f);
+            let at = add(centerline(item, f), scale(add(scale(u, angle.cos()), scale(v, angle.sin())), radius));
+            bumps.entry(item.id.as_str()).or_default().push(Bump { at, width: 0.55 * radius, height: p.knots * 0.2 * radius });
+        }
+    }
+    bumps
+}
+
+/// Whether a bark face gets moss: low, north-facing (-Z) and upward-facing faces score highest, broken into patches.
+fn moss_at(p: &Project, m: &Mesh, face: &[usize]) -> bool {
+    let n = face.len() as f64;
+    let (mut center, mut normal) = ([0.0; 3], [0.0; 3]);
+    for &i in face {
+        center = add(center, scale(m.vertices[i - 1], 1.0 / n));
+        normal = add(normal, m.normals[i - 1]);
+    }
+    let normal = unit(normal);
+    let reach = p.height.max(0.1) * (0.15 + 0.6 * p.moss);
+    let low = (1.0 - center[1].max(0.0) / reach).clamp(0.0, 1.0);
+    let score = 0.55 * -normal[2] + 0.25 * normal[1].max(0.0) + 0.6 * low + 0.35 * (crate::bark::patch(center) - 0.5);
+    score > 1.05 - 0.75 * p.moss
+}
+
 pub fn radius_at(p: &Project, item: &Segment, fraction: f64) -> f64 {
     let radius = item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
     if is_culm(p, item) {
@@ -476,20 +636,7 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
 fn junction(p: &Project, parent: &Segment, child: &Segment, taper: &dyn Fn(f64) -> f64, frame: &dyn Fn(f64) -> (Vec3, Vec3), sides: usize,
     weld: f64, length: f64, parent_v: f64) -> Option<Joint> {
     // Attachment: the parent's centreline point nearest the child's base.
-    let distance = |f: f64| hypot(subtract(centerline(parent, f), child.start));
-    let mut best = (0..=32).map(|k| k as f64 / 32.0).fold((0.0, f64::INFINITY), |b, f| {
-        let d = distance(f);
-        if d < b.1 { (f, d) } else { b }
-    }).0;
-    let mut step = 1.0 / 64.0;
-    for _ in 0..12 {
-        for candidate in [best - step, best + step] {
-            if (0.0..=1.0).contains(&candidate) && distance(candidate) < distance(best) {
-                best = candidate;
-            }
-        }
-        step *= 0.5;
-    }
+    let best = attach_fraction(parent, child.start);
     // A shoot continuing from its parent's tip (a leader) leaves through the end, not the side: no weld there.
     if best > 0.95 {
         return None;

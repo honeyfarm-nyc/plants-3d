@@ -1,7 +1,7 @@
 # Export formats and engine import
 
-Every export is Y-up, in meters, with one material per surface (Wood, Foliage, Petals, Florets, Fruit; empty
-surfaces are left out). Pick the format by what the destination needs:
+Every export is Y-up, in meters, with one material per surface (Wood, Foliage, Petals, Florets, Fruit, Corolla, Spines,
+Moss; empty surfaces are left out; Moss uses the bark texture tinted by the moss colour). Pick the format by what the destination needs:
 
 | | GLB (`.glb`) | USD (`.usda`) | OBJ (`.obj` + `.mtl`) |
 | --- | --- | --- | --- |

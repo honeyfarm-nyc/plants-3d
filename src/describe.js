@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { barkStyles, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { imageSlots } from "./images.js";
@@ -49,6 +49,10 @@ const descriptions = {
   ribDepth: "Cacti only: rib groove depth as a fraction of the stem radius.",
   spineLength: "Cacti only: spine length in metres (0 none). Each areole has three spines; spacing follows the length.",
   spineColor: "Cacti only: spine colour, #RRGGBB.",
+  barkRelief: "Woody plants and palms, LOD 0 only: carve the bark style's ridges and furrows into the trunk and limbs, as a fraction of their radius (0 none; 0.15-0.25 for close-ups). Adds sides and rings to those tubes.",
+  knots: "Woody plants, LOD 0 only: branch collars where limbs leave the trunk and pruned-branch knots on the trunk and limbs (0 none, 1 pronounced).",
+  moss: "Woody plants and palms: moss and lichen on low, north-facing (-Z) and upward-facing bark, in patches (0 none, 1 heavy). Those faces move to the Moss surface (mossColor over the bark texture).",
+  mossColor: "Moss colour, #RRGGBB; tints the bark texture on mossy faces.",
   frondLength: "Palms only: frond length in metres at maturity (young palms have shorter fronds).",
   rootFlare: "Woody trunks only: how much the trunk widens where it meets the ground (0 none, 1 about 2.4 times the radius at the base).",
   roots: "Woody plants only: roots root-1 … root-N running out over the ground from the trunk base (0 none). They can be pruned, pinned, bent and given spines like branches; set weld to blend them into the trunk.",
@@ -114,6 +118,8 @@ export function catalogue() {
     description: "Leaf arrangement along stems and shoots: spiral (golden angle), alternate, opposite (decussate pairs), or whorled (threes). Rosettes always spiral." };
   parameters.bambooHabit = { flag: "--bamboo-habit", type: "enum", values: Object.keys(bambooHabits), default: "clumping",
     description: "Bamboo only: clumping packs the branches culms within clump metres; running spreads them over about four times that, as from running rhizomes." };
+  parameters.barkStyle = { flag: "--bark-style", type: "enum", values: Object.keys(barkStyles), default: "furrowed",
+    description: "Bark style of the procedural bark texture and of barkRelief: furrowed (oak), plated (pine), smooth (birch, with lenticel dashes)." };
   parameters.cactusShape = { flag: "--cactus-shape", type: "enum", values: Object.keys(cactusShapes), default: "columnar",
     description: "Cacti only: columnar (a tall stem of height metres with branches arms that turn upward, like saguaro), globular (a ribbed barrel of height metres with branches offsets at its base) or pads (branches flat oval pads stemDiameter wide and 1.4 times as long, each growing from an earlier one, like prickly pear; the pad chain, not height, sets the plant's height). stemDiameter is the stem or pad width; flowers and fruit sit on top of every stem, arm and pad." };
   parameters.frondType = { flag: "--frond-type", type: "enum", values: Object.keys(frondTypes), default: "pinnate",
@@ -175,6 +181,7 @@ export function catalogue() {
     flowerShapes,
     frondTypes,
     cactusShapes,
+    barkStyles,
     bambooHabits,
     segmentIds: "trunk, root-N (woody roots), branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]; space-colonization crowns number every split (twig-M up to 999, up to 12 levels).",
     export: { formats: ["glb", "obj", "usda"], animations: ["none", "growth", "wind"], note: "Animations, wind data, billboards and textures require GLB; USDA (OpenUSD text) carries geometry, normals, UVs and UsdPreviewSurface colours.",
@@ -266,6 +273,7 @@ export function schema() {
     description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };
   properties.phyllotaxis = { enum: Object.keys(phyllotaxes), default: "spiral", description: "Leaf arrangement along shoots." };
   properties.bambooHabit = { enum: Object.keys(bambooHabits), default: "clumping", description: "Bamboo habit." };
+  properties.barkStyle = { enum: Object.keys(barkStyles), default: "furrowed", description: "Bark style." };
   properties.cactusShape = { enum: Object.keys(cactusShapes), default: "columnar", description: "Cactus shape." };
   properties.frondType = { enum: Object.keys(frondTypes), default: "pinnate", description: "Palm frond type." };
   properties.flowerShape = { enum: Object.keys(flowerShapes), default: "flat", description: "Flower shape: flat petals or a lofted corolla." };

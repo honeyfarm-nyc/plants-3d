@@ -1,6 +1,6 @@
 import { project } from "./project.js";
 import { mesh } from "./tree.js";
-import { materialTextures, png, textureSources, usesNormalMaps, wraps } from "./textures.js";
+import { materialTextures, png, proceduralName, textureSources, usesNormalMaps, wraps } from "./textures.js";
 import { foliageTints } from "./season.js";
 import { faceGroups, materialColors, surfaces } from "./surfaces.js";
 import { PlantsError } from "./errors.js";
@@ -320,8 +320,8 @@ function textureTable(out) {
       return texture("image:" + state.images[key], wraps[slot], label + " (imported)", () => imported(state, key));
     }
     const built = (slot === "bark" ? "bark" : "leaf") + (kind === "color" ? "" : "Normal");
-    return texture("procedural:" + built, wraps[slot], label.replace("Petal", "Leaf"),
-      () => ({ bytes: png(materialTextures()[built]), mime: "image/png" }));
+    return texture("procedural:" + proceduralName(built, state.barkStyle), wraps[slot], label.replace("Petal", "Leaf"),
+      () => ({ bytes: png(materialTextures(state.barkStyle)[built]), mime: "image/png" }));
   }
   return {
     color: (state, slot) => pick(state, slot, "color"),
