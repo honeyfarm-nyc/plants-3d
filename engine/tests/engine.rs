@@ -747,3 +747,25 @@ fn bamboo_grows_ringed_culms_with_side_branches_and_leaf_sprays() {
     assert!(reach(&running) > reach(&tree) * 2.0, "running bamboo spreads wider");
     assert!(mesh(&p, &tree).vertices.iter().flatten().all(|v| v.is_finite()));
 }
+
+#[test]
+fn colliders_follow_the_thickest_wood_within_the_count() {
+    let p = project(json!({ "branches": 20, "twigs": 3, "spineNodes": 3, "colliders": 12 }));
+    let tree = grow(&p);
+    let m = mesh(&p, &tree);
+    assert_eq!(m.colliders.len(), 12);
+    let trunk = &tree.segments[0];
+    let volume = |c: &plants_engine::mesh::Collider| plants_engine::grow::hypot(plants_engine::grow::subtract(c.end, c.start)) * c.radius * c.radius;
+    assert!(m.colliders.windows(2).all(|w| volume(&w[0]) >= volume(&w[1])), "largest first");
+    assert_eq!(m.colliders[0].start, trunk.start, "the trunk's first span comes first");
+    for collider in &m.colliders {
+        let id = collider.id.split('#').next().unwrap();
+        let item = tree.segments.iter().find(|s| s.id == id).expect("named after its segment");
+        assert!(item.radius >= trunk.radius * 0.25, "{} is thick enough", collider.id);
+        assert!(!id.contains('/'), "no twigs at the default threshold");
+    }
+    // Spans follow a curved segment: three spine nodes give four capsules that meet end to end.
+    let spans: Vec<_> = m.colliders.iter().filter(|c| c.id.starts_with("trunk#")).collect();
+    assert!(spans.len() >= 2);
+    assert!(mesh(&project(json!({ "branches": 20 })), &tree).colliders.is_empty(), "off by default");
+}

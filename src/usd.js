@@ -112,6 +112,35 @@ export function usda(input, geometry = mesh(input), { name = "Plant", maps = {} 
       ...(map.normal ? texture("Normal", map.normal, true) : []),
       "        }");
   });
-  rows.push("    }", "}");
+  rows.push("    }");
+  // Collision capsules (UsdPhysics), purpose "guide" so they are not rendered.
+  const colliders = geometry.colliders ?? [];
+  if (colliders.length) {
+    rows.push("", '    def Scope "Colliders"', "    {");
+    colliders.forEach(({ id, start, end, radius }, i) => {
+      const axis = [0, 1, 2].map(k => end[k] - start[k]);
+      const height = Math.hypot(...axis);
+      const [x, y, z, w] = rotationFromY(axis.map(value => value / (height || 1)));
+      rows.push(`        def Capsule ${quote("Collider_" + (i + 1))} (`, '            prepend apiSchemas = ["PhysicsCollisionAPI"]',
+        `            customData = { string segment = ${quote(id)} }`, "        )", "        {",
+        '            uniform token axis = "Y"',
+        `            double height = ${number(height)}`,
+        `            double radius = ${number(radius)}`,
+        '            uniform token purpose = "guide"',
+        `            float3 xformOp:translate = ${tuple(start.map((value, k) => value + axis[k] / 2))}`,
+        `            quatf xformOp:orient = (${[w, x, y, z].map(number).join(", ")})`,
+        '            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]',
+        "        }");
+    });
+    rows.push("    }");
+  }
+  rows.push("}");
   return rows.join("\n") + "\n";
+}
+
+// Unit quaternion [x, y, z, w] turning +Y onto the unit vector `to`.
+function rotationFromY([x, y, z]) {
+  if (y < -0.999999) return [1, 0, 0, 0];
+  const w = 1 + y, length = Math.hypot(z, w, x);
+  return [z / length, 0, -x / length, w / length];
 }

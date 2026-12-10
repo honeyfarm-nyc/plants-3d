@@ -73,6 +73,8 @@ export const fields = {
   selfShading: { label: "Self-shading", min: 0, max: 1, value: 0, step: 0.05 },
   regrowth: { label: "Regrowth after pruning", min: 0, max: 1, value: 0, step: 0.05 },
   lod: { label: "Level of detail", min: 0, max: 2, value: 0, step: 1 },
+  colliders: { label: "Colliders (max)", min: 0, max: 64, value: 0, step: 1 },
+  colliderMin: { label: "Collider min thickness (× trunk)", min: 0.02, max: 1, value: 0.25, step: 0.01 },
   barkTileU: { label: "Bark repeats around", min: 0.05, max: 50, value: 1, step: 0.05 },
   barkTileV: { label: "Bark repeats per metre", min: 0.05, max: 50, value: 1, step: 0.05 },
   barkOffsetU: { label: "Bark offset around", min: 0, max: 1, value: 0, step: 0.01 },
@@ -200,7 +202,7 @@ export const stages = [
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
   { name: "Flowers", fields: ["inflorescence", "flowerShape", "flowerDepth", "flowerFlare", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
-  { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures", "images", "barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"] }
+  { name: "Output", fields: ["lod", "colliders", "colliderMin", "barkColor", "leafColor", "textures", "images", "barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"] }
 ];
 
 // Twig numbers above 3 and levels below 4 come from space-colonization crowns. Regrowth shoots sprout from pruning
