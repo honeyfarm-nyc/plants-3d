@@ -22,7 +22,9 @@ try {
     dir: stage, out: join(root, "release"), electronVersion: electron.version,
     ...(process.platform === "linux" ? { name: "plants-3d", executableName: "plants-3d" } : {}),
     appBundleId: "com.plants3d.studio", appCategoryType: "public.app-category.graphics-design",
-    overwrite: true, prune: false
+    overwrite: true, prune: false,
+    // The native engine is spawned as a process, which cannot run from inside app.asar; keep it beside the archive.
+    asar: { unpack: "**/engine/bin/*" }
   });
   for (const directory of paths) console.log("Packaged " + directory);
 } finally {

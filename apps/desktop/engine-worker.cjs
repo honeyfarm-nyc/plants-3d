@@ -10,8 +10,10 @@ const binaryName = process.platform === "win32" ? "plants-engine.exe" : "plants-
 
 // The native Rust worker: PLANTS3D_ENGINE, then a packaged copy, then a local cargo build.
 function rustEnginePath() {
+  // Packaged builds unpack the binary to app.asar.unpacked; a path inside app.asar exists but cannot be spawned.
+  const unpacked = __dirname.replace(/app\.asar(?=[\\/])/, "app.asar.unpacked");
   const candidates = [process.env.PLANTS3D_ENGINE,
-    path.join(__dirname, "../../engine/bin", binaryName),
+    path.join(unpacked, "../../engine/bin", binaryName),
     path.join(__dirname, "../../engine/target/release", binaryName)];
   return candidates.find(candidate => candidate && existsSync(candidate)) ?? null;
 }
