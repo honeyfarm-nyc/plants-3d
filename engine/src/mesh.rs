@@ -1,4 +1,5 @@
 //! Tapered tube and leaf-card meshing. A port of `mesh` in src/tree.js; keep the two in step.
+use crate::flower::fruit_surface;
 use crate::grow::{add, centerline, cross, direction_at, hypot, scale, subtract, unit, Tree};
 use crate::project::{Project, Vec3};
 use serde::Serialize;
@@ -24,6 +25,8 @@ pub struct Mesh {
     /// Flower petals (flower colour) and flower centres and disc florets (centre colour).
     pub petals: Vec<Vec<usize>>,
     pub florets: Vec<Vec<usize>>,
+    /// Fruit surfaces (fruit colour).
+    pub fruit: Vec<Vec<usize>>,
     pub parts: Vec<Part>,
 }
 
@@ -89,10 +92,35 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
     for leaf in &tree.leaves {
         let first = m.vertices.len();
         let pts = leaf.points;
-        let normal = unit(cross(subtract(pts[1], pts[0]), subtract(pts[2], pts[0])));
-        let face: Vec<usize> = (0..4).map(|i| m.vertex(pts[i], TEXTURES[i], normal, p.wall)).collect();
-        m.foliage.push(face);
-        m.parts.push(Part { id: leaf.id.clone(), parent: Some(leaf.parent.clone()), first, count: 4, pivot: pts[0] });
+        if let (Some(rows), Some((along, edges))) = (&leaf.blade, &leaf.blade_uv) {
+            // Shaped blade: three vertices per row (left, midrib, right), two quads between rows.
+            for (r, row) in rows.iter().enumerate() {
+                let next = rows[(r + 1).min(rows.len() - 1)][1];
+                let previous = rows[r.saturating_sub(1)][1];
+                let forward = subtract(next, previous);
+                let across = subtract(row[2], row[0]);
+                let mut normal = cross(across, forward);
+                if hypot(normal) < 1e-12 {
+                    normal = cross(subtract(pts[1], pts[0]), subtract(pts[2], pts[0]));
+                }
+                let normal = unit(normal);
+                let us = [edges[r][0], 0.5, edges[r][1]];
+                for (k, point) in row.iter().enumerate() {
+                    m.vertex(*point, [us[k], along[r]], normal, p.wall);
+                }
+                if r + 1 < rows.len() {
+                    let a = first + 1 + r * 3;
+                    m.foliage.push(vec![a, a + 3, a + 4, a + 1]);
+                    m.foliage.push(vec![a + 1, a + 4, a + 5, a + 2]);
+                }
+            }
+        } else {
+            let normal = unit(cross(subtract(pts[1], pts[0]), subtract(pts[2], pts[0])));
+            let face: Vec<usize> = (0..4).map(|i| m.vertex(pts[i], TEXTURES[i], normal, p.wall)).collect();
+            m.foliage.push(face);
+        }
+        m.parts.push(Part { id: leaf.id.clone(), parent: Some(leaf.parent.clone()), first, count: m.vertices.len() - first,
+            pivot: pts[0] });
     }
     for flower in &tree.flowers {
         let first = m.vertices.len();
@@ -111,6 +139,25 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         }
         m.parts.push(Part { id: flower.id.clone(), parent: Some(flower.parent.clone()), first,
             count: m.vertices.len() - first, pivot: flower.center });
+    }
+    let (rings, sides) = [(6usize, 8usize), (4, 6), (3, 5)][lod];
+    for item in &tree.fruit {
+        let first = m.vertices.len();
+        let surface = fruit_surface(item, rings, sides);
+        for (ring, points) in surface.iter().enumerate() {
+            for (side, (point, normal)) in points.iter().enumerate() {
+                m.vertex(*point, [side as f64 / sides as f64, ring as f64 / rings as f64], *normal, p.wall);
+            }
+        }
+        for ring in 0..rings {
+            for side in 0..sides {
+                let a = first + 1 + ring * sides + side;
+                let b = first + 1 + ring * sides + (side + 1) % sides;
+                m.fruit.push(vec![a, a + sides, b + sides, b]);
+            }
+        }
+        m.parts.push(Part { id: item.id.clone(), parent: Some(item.parent.clone()), first, count: m.vertices.len() - first,
+            pivot: item.center });
     }
     m
 }

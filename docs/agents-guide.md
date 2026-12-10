@@ -113,6 +113,18 @@ show `ok: false` for that job, and the exit code is 3.
   `age` ≥ 0.5 and are hidden in autumn and winter. Many flowers on a big tree add up
   quickly, so keep `florets` low there or set a `budget`. See the `common-sunflower`,
   `oxeye-daisy`, `common-foxglove`, `giant-allium`, and `english-lavender` presets.
+- **Leaves**: `"leafShape"` swaps the leaf card for a shaped blade (`ovate`,
+  `lanceolate`, `cordate`, `lobed`, `linear`, `needle`, …) or give `"leafProfile"`
+  half-widths base to tip (`--leaf-profile 0.2,0.9,1,0.6,0`). Add `petiole` (stalk,
+  × length), `leafDroop`, `leafFold`, and `serration` (teeth). `phyllotaxis`:
+  `spiral`, `alternate`, `opposite`, `whorled`. Shaped blades cost ~10–50 triangles
+  per leaf instead of 2, so lower `leaves` on big trees or use a `budget`.
+- **Fruit**: `"fruit"` is `round` (apple, cherry, berry), `pod`, or `cone`, with
+  `fruitSize` (diameter, m), `fruitCount` per cluster, and `fruitColor`. It grows where
+  flowers would; `clusters` > 1 also spreads flowers and fruit down each shoot
+  (blossom along branches). Fruit needs `age` ≥ 0.6 and shows in summer/autumn.
+- **Materials**: GLB primitives are named Bark, Foliage, Petals, Flower centres, and
+  Fruit; OBJ written with `--output` gets a sibling `.mtl` and `usemtl` per group.
 - **Age**: `age` 0.2–0.4 gives a sapling and 1 a mature plant. An `animation: "growth"` GLB animates from sapling to maturity.
 - **Surroundings**: `wall` flattens growth against a plane at +X (espalier).
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip

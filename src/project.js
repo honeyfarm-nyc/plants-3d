@@ -7,7 +7,8 @@ export const materials = {
   barkColor: { label: "Bark color", value: "#88674b" },
   leafColor: { label: "Leaf color", value: "#81aa52" },
   flowerColor: { label: "Flower color", value: "#f2c94c" },
-  centerColor: { label: "Flower center color", value: "#7a5a1e" }
+  centerColor: { label: "Flower center color", value: "#7a5a1e" },
+  fruitColor: { label: "Fruit color", value: "#c0392b" }
 };
 
 export { applyPreset, categories, presets, speciesRecord } from "./presets.js";
@@ -34,6 +35,13 @@ export const fields = {
   floretSpacing: { label: "Floret spacing (m)", min: 0.001, max: 0.3, value: 0.015, step: 0.001 },
   flowerAngle: { label: "Flower angle (°)", min: -90, max: 90, value: 60, step: 5 },
   stalkLength: { label: "Flower stalk (m)", min: 0, max: 3, value: 0.25, step: 0.005 },
+  petiole: { label: "Leaf stalk (× length)", min: 0, max: 1, value: 0, step: 0.05 },
+  leafDroop: { label: "Leaf droop", min: -1, max: 1, value: 0, step: 0.05 },
+  leafFold: { label: "Leaf fold", min: 0, max: 1, value: 0, step: 0.05 },
+  serration: { label: "Leaf teeth", min: 0, max: 1, value: 0, step: 0.05 },
+  clusters: { label: "Clusters per shoot", min: 1, max: 12, value: 1, step: 1 },
+  fruitSize: { label: "Fruit size (m)", min: 0.002, max: 0.5, value: 0.05, step: 0.001 },
+  fruitCount: { label: "Fruit per cluster", min: 1, max: 12, value: 1, step: 1 },
   gravity: { label: "Gravity", min: -1, max: 1, value: 0, step: 0.05 },
   phototropism: { label: "Light seeking", min: 0, max: 1, value: 0, step: 0.05 },
   lightAzimuth: { label: "Light azimuth (°)", min: 0, max: 360, value: 0, step: 5 },
@@ -61,8 +69,37 @@ export const inflorescences = {
   head: "Composite head"
 };
 
+// Leaf outlines. "card" is the classic four-point leaf card; the rest are shaped blades.
+export const leafShapes = {
+  card: "Card (classic)",
+  elliptic: "Elliptic",
+  ovate: "Ovate (widest near base)",
+  obovate: "Obovate (widest near tip)",
+  lanceolate: "Lanceolate (long, tapering)",
+  linear: "Linear (strap, grass)",
+  needle: "Needle",
+  round: "Round",
+  cordate: "Cordate (heart)",
+  lobed: "Lobed (oak, maple)"
+};
+
+// How leaves are arranged along stems and shoots.
+export const phyllotaxes = {
+  spiral: "Spiral (golden angle)",
+  alternate: "Alternate",
+  opposite: "Opposite pairs",
+  whorled: "Whorls of three"
+};
+
+export const fruitKinds = {
+  none: "No fruit",
+  round: "Round (apple, cherry, berry)",
+  pod: "Pod (bean, pea)",
+  cone: "Cone (pine, spruce)"
+};
+
 // Settings in metres that Studio shows in centimetres for herbaceous forms.
-export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSize", "floretSpacing", "stalkLength"];
+export const centimetreFields = ["height", "stemDiameter", "leafSize", "flowerSize", "floretSpacing", "stalkLength", "fruitSize"];
 
 // Settings that only affect herbaceous forms.
 export const herbaceousFields = ["stemDiameter", "leafAngle"];
@@ -79,8 +116,8 @@ export const stages = [
   { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter"] },
   { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
-  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "season"] },
-  { name: "Flowers", fields: ["inflorescence", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "flowerColor", "centerColor"] },
+  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "serration", "phyllotaxis", "season"] },
+  { name: "Flowers", fields: ["inflorescence", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
@@ -98,6 +135,17 @@ export function project(data = {}) {
     throw invalid("inflorescence", "Unknown inflorescence " + inflorescence, Object.keys(inflorescences));
   }
   result.inflorescence = inflorescence;
+  for (const [key, table, fallback] of [["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"]]) {
+    const value = data[key] ?? fallback;
+    if (!Object.hasOwn(table, value)) throw invalid(key, "Unknown " + key + " " + value, Object.keys(table));
+    result[key] = value;
+  }
+  const profile = data.leafProfile ?? [];
+  if (!Array.isArray(profile) || profile.length === 1 || profile.length > 16 ||
+      !profile.every(value => Number.isFinite(value) && value >= 0 && value <= 1)) {
+    throw invalid("leafProfile", "leafProfile must be 2-16 half-widths between 0 and 1, base to tip (or empty)");
+  }
+  result.leafProfile = [...profile];
   for (const [key, spec] of Object.entries(fields)) {
     const value = Object.hasOwn(data, key) ? data[key] : spec.value;
     if (key === "wall" && value === null) {

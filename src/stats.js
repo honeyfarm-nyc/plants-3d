@@ -20,6 +20,7 @@ export function plantStats(tree, geometry) {
     segments: tree.segments.length,
     leaves: tree.leaves.length,
     flowers: tree.flowers?.length ?? 0,
+    fruit: tree.fruit?.length ?? 0,
     vertices: geometry.vertices.length,
     triangles: triangleCount(geometry),
     bounds: { min: round(min), max: round(max) }

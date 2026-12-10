@@ -107,9 +107,9 @@ Regenerate these previews with `npm run thumbnails`.
 | ![Sugar maple](docs/images/presets/sugar-maple.png) | `sugar-maple` | Sugar maple (*Acer saccharum*). Dense, rounded crown with upswept branches and large leaves. | Trees |
 | ![Weeping willow](docs/images/presets/weeping-willow.png) | `weeping-willow` | Weeping willow (*Salix babylonica*). Arching branches with long, hanging twigs and narrow leaves. | Trees |
 | ![Lombardy poplar](docs/images/presets/lombardy-poplar.png) | `lombardy-poplar` | Lombardy poplar (*Populus nigra 'Italica'*). Tall, narrow column of upright branches. | Trees |
-| ![Norway spruce](docs/images/presets/norway-spruce.png) | `norway-spruce` | Norway spruce (*Picea abies*). Conical conifer with drooping side branches and dense, short needles. | Trees |
-| ![Scots pine](docs/images/presets/scots-pine.png) | `scots-pine` | Scots pine (*Pinus sylvestris*). Tall bare trunk with an irregular, flat-topped crown of twisted limbs. | Trees |
-| ![Apple tree](docs/images/presets/apple-tree.png) | `apple-tree` | Apple tree (*Malus domestica*). Small orchard tree with a low, open, spreading crown. | Trees |
+| ![Norway spruce](docs/images/presets/norway-spruce.png) | `norway-spruce` | Norway spruce (*Picea abies*). Conical conifer with drooping side branches, dense short needles, and long hanging cones. | Trees |
+| ![Scots pine](docs/images/presets/scots-pine.png) | `scots-pine` | Scots pine (*Pinus sylvestris*). Tall bare trunk with an irregular, flat-topped crown of twisted limbs and small cones. | Trees |
+| ![Apple tree](docs/images/presets/apple-tree.png) | `apple-tree` | Apple tree (*Malus domestica*). Small orchard tree with a low, open, spreading crown, oval leaves, and red apples. | Trees |
 | ![Windswept pine](docs/images/presets/windswept-pine.png) | `windswept-pine` | Windswept pine (*Pinus thunbergii*). Coastal pine leaning toward the light with gnarled, swept limbs. | Trees |
 | ![Boxwood](docs/images/presets/boxwood.png) | `boxwood` | Boxwood (*Buxus sempervirens*). Compact, dense evergreen shrub with tiny leaves. | Shrubs |
 | ![Rhododendron](docs/images/presets/rhododendron.png) | `rhododendron` | Rhododendron (*Rhododendron ponticum*). Rounded flowering shrub with large, leathery leaves and rounded trusses of mauve flowers. | Shrubs |
@@ -157,6 +157,24 @@ and `flowerAngle` (90 faces up, 0 outward, negative nods down) shape them, and `
 colour them. Flowers open from maturity 0.5, rest in autumn and winter, and export as separate **Petals** and
 **Flower centres** materials (OBJ groups `Petals` and `Florets`). Each flower is its own part, so growth and wind
 animation and pruning keep working.
+
+### Leaves and fruit
+
+**Leaf shape** (`leafShape`) replaces the classic leaf card with a shaped blade: `elliptic`, `ovate`, `obovate`,
+`lanceolate`, `linear`, `needle`, `round`, `cordate` (heart), or `lobed` (oak, maple). For any other outline, give
+`leafProfile`: 2–16 half-widths from base to tip (`--leaf-profile 0.2,0.9,1,0.6,0`, or the Custom outline field in
+Studio). Shaped blades also take a leaf stalk (`petiole`), `leafDroop`, a midrib `leafFold`, and toothed margins
+(`serration`). `phyllotaxis` arranges leaves along shoots: `spiral` (golden angle), `alternate`, `opposite` pairs, or
+`whorled`. Shaped blades cost more triangles than cards, so large trees may need a lower `leaves` count or a budget.
+
+**Fruit** (`fruit`: `round`, `pod`, or `cone`) hangs at the same places as flowers, `fruitCount` per cluster, sized by
+`fruitSize` and coloured by `fruitColor`. `clusters` spreads flowers and fruit down each shoot instead of only at its
+tip, for blossom along branches. Fruit ripens from maturity 0.6 and shows in summer and autumn (and when no season is
+set).
+
+**Materials** stay assigned in every export. GLB writes one primitive per material: **Bark**, **Foliage**,
+**Petals**, **Flower centres**, and **Fruit** (only the ones the plant uses, after Bark and Foliage). An OBJ written to
+a file gets a matching `.mtl` library next to it, and each group selects its material with `usemtl`.
 
 ### Studio walkthrough
 
@@ -257,11 +275,11 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems and basal rosettes at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, merged branch junctions, roots, fruit, flower and leaf shapes, grasses and ferns, and more species |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems and basal rosettes at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, merged branch junctions, roots, 3D flower shapes (bells, trumpets), grasses and ferns, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, branch pivots, wind weights, and animated wind GLB | Impostors, detail transitions, leaf flutter, and engine integrations |
-| Materials and export | Bark and foliage colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ, and GLB validated in Blender | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
+| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures in the viewport and GLB, UVs, OBJ with MTL materials, and GLB validated in Blender | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
 | Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 
 The same project format and engine will remain the basis for both interactive

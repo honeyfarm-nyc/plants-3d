@@ -215,3 +215,85 @@ fn rosettes_raise_a_flower_stalk_and_flowers_rest_out_of_season() {
     autumn.seasons.insert("autumn".into(), serde_json::from_value(json!({ "coverage": 0.5 })).unwrap());
     assert!(grow(&autumn).flowers.is_empty(), "no flowers in autumn");
 }
+
+#[test]
+fn named_leaf_shapes_build_blades_inside_the_card_frame() {
+    use plants_engine::leaf::{named_profile, SHAPES};
+    for shape in SHAPES.iter().skip(1) {
+        assert!(named_profile(shape, 0.5) > 0.2, "{shape} has a blade");
+        assert!(named_profile(shape, 1.0) < 0.05, "{shape} ends in a tip");
+        let p = project(json!({ "branches": 2, "twigs": 1, "leaves": 3, "leafShape": shape, "petiole": 0.2 }));
+        let tree = grow(&p);
+        let card = grow(&project(json!({ "branches": 2, "twigs": 1, "leaves": 3 })));
+        assert_eq!(tree.leaves.len(), card.leaves.len(), "{shape} keeps leaf placement");
+        for (leaf, plain) in tree.leaves.iter().zip(&card.leaves) {
+            assert_eq!(leaf.points, plain.points, "{shape} keeps the card frame");
+            let rows = leaf.blade.as_ref().unwrap();
+            assert_eq!(rows.len(), 2 + if *shape == "lobed" { 25 } else { 11 }, "{shape} petiole and blade rows");
+            assert_eq!(rows[0][1], leaf.points[0], "{shape} starts at the attachment");
+        }
+        let geometry = mesh(&p, &tree);
+        assert!(geometry.vertices.iter().chain(&geometry.normals).flatten().all(|v| v.is_finite()), "{shape} is finite");
+        for leaf in &tree.leaves {
+            let (along, edges) = leaf.blade_uv.as_ref().unwrap();
+            assert!(along.iter().chain(edges.iter().flatten()).all(|v| (0.0..=1.0).contains(v)), "{shape} UVs stay in the leaf texture");
+        }
+    }
+}
+
+#[test]
+fn custom_profiles_droop_fold_and_teeth_reshape_the_blade() {
+    let p = project(json!({ "branches": 1, "twigs": 0, "leaves": 1, "leafSize": 0.2, "graph": { "branches": "trunk",
+        "twigs": "none", "leaves": "branches" }, "leafProfile": [0, 1, 0], "leafDroop": 1, "leafFold": 1 }));
+    let tree = grow(&p);
+    let rows = tree.leaves[0].blade.as_ref().unwrap();
+    let middle = &rows[rows.len() / 2];
+    let width = |row: &[[f64; 3]; 3]| ((row[2][0] - row[0][0]).powi(2) + (row[2][2] - row[0][2]).powi(2)).sqrt();
+    assert!(width(middle) > width(&rows[1]), "the custom profile is widest in the middle");
+    assert!(middle[0][1] > middle[1][1] && middle[2][1] > middle[1][1], "folded edges rise above the midrib");
+    let flat = grow(&project(json!({ "branches": 1, "twigs": 0, "leaves": 1, "leafSize": 0.2, "graph": { "branches": "trunk",
+        "twigs": "none", "leaves": "branches" }, "leafProfile": [0, 1, 0] })));
+    let tip = |t: &plants_engine::grow::Tree| t.leaves[0].blade.as_ref().unwrap().last().unwrap()[1][1];
+    assert!(tip(&tree) < tip(&flat), "droop lowers the tip");
+    let toothed = grow(&project(json!({ "leafShape": "elliptic", "serration": 0.8, "lod": 1 })));
+    assert_eq!(toothed.leaves[0].blade.as_ref().unwrap().len(), 13, "teeth need finer rows, reduced at LOD 1");
+}
+
+#[test]
+fn phyllotaxis_places_opposite_pairs_and_whorls_at_shared_nodes() {
+    use plants_engine::leaf::arrangement;
+    assert_eq!(arrangement("spiral", 3, 9), (4.0 / 10.0, 3.0 * plants_engine::grow::GOLDEN_ANGLE));
+    let (a, turn_a) = arrangement("opposite", 4, 8);
+    let (b, turn_b) = arrangement("opposite", 5, 8);
+    assert_eq!(a, b, "a pair shares its node");
+    assert!(((turn_b - turn_a) - std::f64::consts::PI).abs() < 1e-12, "pairs face each other");
+    let whorl: Vec<f64> = (0..3).map(|i| arrangement("whorled", i, 9).0).collect();
+    assert!(whorl.iter().all(|f| *f == whorl[0]));
+    let alternate = (arrangement("alternate", 1, 4).1 - arrangement("alternate", 0, 4).1).abs();
+    assert!((alternate - std::f64::consts::PI).abs() < 1e-12);
+}
+
+#[test]
+fn fruit_hangs_from_tips_and_clusters_spread_down_the_shoot() {
+    let p = project(json!({ "branches": 3, "twigs": 0, "graph": { "branches": "trunk", "twigs": "none", "leaves": "tips" },
+        "fruit": "round", "fruitSize": 0.08, "fruitCount": 2, "clusters": 3, "inflorescence": "single" }));
+    let tree = grow(&p);
+    assert_eq!(tree.fruit.len(), 3 * 3 * 2, "three shoots x three clusters x two fruit");
+    assert_eq!(tree.flowers.len(), 3 * 3);
+    assert!(tree.fruit.iter().any(|f| f.id == "branch-1/fruit-1") && tree.fruit.iter().any(|f| f.id == "branch-1/cluster-3/fruit-2"));
+    assert!(tree.fruit.iter().filter(|f| f.kind == "round").all(|f| f.axis[1] < 0.0), "round fruit hangs down");
+    let geometry = mesh(&p, &tree);
+    assert_eq!(geometry.fruit.len(), tree.fruit.len() * 6 * 8);
+    assert!(geometry.vertices.iter().chain(&geometry.normals).flatten().all(|v| v.is_finite()));
+    let spring = {
+        let mut p = project(json!({ "fruit": "round", "season": "spring" }));
+        p.seasons.insert("spring".into(), serde_json::from_value(json!({ "coverage": 0.8 })).unwrap());
+        grow(&p)
+    };
+    assert!(spring.fruit.is_empty(), "no fruit in spring");
+    assert!(grow(&project(json!({ "fruit": "cone", "age": 0.55 }))).fruit.is_empty(), "fruit ripens from 0.6");
+    let tips = grow(&project(json!({ "branches": 3, "twigs": 0, "graph": { "branches": "trunk", "twigs": "none", "leaves": "tips" },
+        "inflorescence": "single" })));
+    assert_eq!(tips.flowers.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(),
+        ["branch-1/flower", "branch-2/flower", "branch-3/flower"], "one cluster keeps the tip IDs");
+}

@@ -14,6 +14,8 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: t
 - `export [project flags] --output tree.glb [--animation wind|growth]`: a single export.
 - `--form woody|stem|rosette` (or `"form"` in a spec project): trees and shrubs, soft herbaceous stems, or basal rosettes. Small plants are still sized in metres (`--height 0.3`, `--stem-diameter 0.006`, `--leaf-size 0.05`).
 - `--inflorescence single|spike|raceme|umbel|head` with `--flower-size`, `--petals`, `--florets`, `--floret-spacing`, `--flower-angle`, `--stalk-length`, `--flower-color`, `--center-color`: flowers at the shoot tips (composite `head` for sunflowers and daisies). Sizes in metres.
+- `--leaf-shape ovate|lanceolate|cordate|lobed|linear|needle|…` or `--leaf-profile W,W,...` with `--petiole`, `--leaf-droop`, `--leaf-fold`, `--serration`, `--phyllotaxis spiral|alternate|opposite|whorled`: shaped leaves and their arrangement.
+- `--fruit round|pod|cone` with `--fruit-size`, `--fruit-count`, `--fruit-color`, and `--clusters N` (flowers and fruit down each shoot). OBJ exports write a sibling `.mtl` material library.
 - `--season spring|summer|autumn|winter` (or `"season"` in a spec project): seasonal foliage on the same tree.
 - `inspect [project flags] --json`: segment hierarchy, triangle count, and bounds.
 - `mcp`: Model Context Protocol server on stdio (tools: describe_parameters, generate_plant, render_preview, inspect_plant).
@@ -23,5 +25,5 @@ Add `--json` to get one result envelope on stdout: `{ok, outputs, stats, warning
 ## Docs
 
 - [Agent guide](docs/agents-guide.md): workflow, spec format, error recovery, and parameter tips.
-- [Example specs](examples/specs): a single tree, a game-ready tree with a budget and preview, forest variants, a mixed batch, a herb-garden batch of small plants, a flower-bed batch, and a preview-only spec.
+- [Example specs](examples/specs): a single tree, a game-ready tree with a budget and preview, forest variants, a mixed batch, a herb-garden batch of small plants, a flower-bed batch, an orchard batch with fruit and shaped leaves, and a preview-only spec.
 - [README](README.md): the desktop Studio, mobile apps, and the full CLI reference.

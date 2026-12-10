@@ -1,12 +1,12 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, fields, forms, inflorescences, materials, presets } from "./project.js";
+import { categories, connections, defaultGraph, fields, forms, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.3.0";
 
-const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", fruitSize: "m", petiole: "fraction of leaf length", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -31,6 +31,14 @@ const descriptions = {
   floretSpacing: "Distance between flowers along a spike or raceme, in metres; also scales umbel ray length (3x).",
   flowerAngle: "Flower face tilt in degrees: 90 faces up (or toward the tip of a spike), 0 faces outward, negative values nod downward.",
   stalkLength: "Length of the flowering stalk that rises from a rosette, in metres. Other forms flower at their shoot tips.",
+  petiole: "Leaf stalk length as a fraction of the blade length (shaped leaves; 0 = sessile).",
+  leafDroop: "Blade curvature for shaped leaves: positive bends the tip down (up to 1), negative curls it up.",
+  leafFold: "V-fold along the midrib for shaped leaves: 0 flat, 1 sharply folded.",
+  serration: "Toothed leaf margin depth for shaped leaves, 0-1.",
+  clusters: "Flower and fruit clusters per flowering shoot: 1 at the tip only; more are spread down the shoot (blossom along branches).",
+  fruitSize: "Fruit diameter in metres (e.g. 0.07 apple, 0.015 cherry, 0.06 pine cone).",
+  fruitCount: "Fruits per cluster.",
+  fruitColor: "Fruit colour, #RRGGBB.",
   flowerColor: "Petal colour, #RRGGBB.",
   centerColor: "Flower centre and disc floret colour, #RRGGBB.",
   leaves: "Leaf cards per input segment; for rosettes, the number of leaves in the rosette.",
@@ -63,6 +71,14 @@ export function catalogue() {
     description: "Growth form. woody: trunk, branches, and twigs (trees, shrubs). stem: soft herbaceous stem with leaves at nodes along the stem and side shoots (branches become side shoots). rosette: leaves radiating from a short basal crown; branches and twigs are ignored. Herbaceous forms are usually sized in centimetres: give metres, e.g. --height 0.3." };
   parameters.inflorescence = { flag: "--inflorescence", type: "enum", values: Object.keys(inflorescences), default: "none",
     description: "Flower arrangement at the shoot tips (woody: terminal shoots; stem: every shoot; rosette: one stalk of stalkLength). single: one flower; spike: flowers seated along an axis; raceme: flowers on short stalks along an axis; umbel: rays from one point (e.g. allium, yarrow); head: composite head of ray petals around disc florets (sunflower, daisy). Flowers open from age 0.5 and are hidden in autumn and winter." };
+  parameters.leafShape = { flag: "--leaf-shape", type: "enum", values: Object.keys(leafShapes), default: "card",
+    description: "Leaf outline. card is the classic four-point card (cheapest); the others are shaped blades sized by leafSize and leafWidth that support petiole, leafDroop, leafFold, and serration." };
+  parameters.leafProfile = { flag: "--leaf-profile", type: "array", items: "number 0-1", minItems: 2, maxItems: 16, default: [],
+    description: "Custom leaf outline: blade half-widths from base to tip, evenly spaced (CLI: comma-separated, or none). Overrides leafShape." };
+  parameters.phyllotaxis = { flag: "--phyllotaxis", type: "enum", values: Object.keys(phyllotaxes), default: "spiral",
+    description: "Leaf arrangement along stems and shoots: spiral (golden angle), alternate, opposite (decussate pairs), or whorled (threes). Rosettes always spiral." };
+  parameters.fruit = { flag: "--fruit", type: "enum", values: Object.keys(fruitKinds), default: "none",
+    description: "Fruit at the same sites as flowers (shoot tips, plus clusters down the shoot). Ripens from age 0.6; shown in summer and autumn (and with no season), hidden in spring and winter." };
   parameters.season = { flag: "--season", type: "enum", values: [...seasonNames, "none"], default: null, nullable: true,
     description: "Seasonal foliage: spring emergence, summer, autumn colour and leaf drop, winter dormancy. Uses project.seasons (copied from the preset; deciduous defaults otherwise). Structure, seed, and edits are unchanged." };
   parameters.textures = { flag: "--textures", type: "enum", values: Object.keys(textureModes),
@@ -103,6 +119,9 @@ export function catalogue() {
     },
     forms: Object.fromEntries(Object.entries(forms).map(([id, label]) => [id, label])),
     inflorescences,
+    leafShapes,
+    phyllotaxes,
+    fruitKinds,
     segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]",
     export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB." },
     spec: {
@@ -159,6 +178,11 @@ export function schema() {
     leafScale: { type: "number", minimum: 0.2, maximum: 1.5, default: 1 } } };
   properties.form = { enum: Object.keys(forms), default: "woody", description: "Growth form: woody, stem (soft herbaceous stem), or rosette (basal rosette)." };
   properties.inflorescence = { enum: Object.keys(inflorescences), default: "none", description: "Flower arrangement at the shoot tips." };
+  properties.leafShape = { enum: Object.keys(leafShapes), default: "card", description: "Leaf outline: card or a shaped blade." };
+  properties.leafProfile = { type: "array", items: { type: "number", minimum: 0, maximum: 1 }, maxItems: 16, default: [],
+    description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };
+  properties.phyllotaxis = { enum: Object.keys(phyllotaxes), default: "spiral", description: "Leaf arrangement along shoots." };
+  properties.fruit = { enum: Object.keys(fruitKinds), default: "none", description: "Fruit kind." };
   properties.season = { enum: [...seasonNames, null], default: null, description: "Selected season; omit for plain foliage." };
   properties.seasons = { type: "object", required: seasonNames, additionalProperties: false,
     properties: Object.fromEntries(seasonNames.map(name => [name, profile])),

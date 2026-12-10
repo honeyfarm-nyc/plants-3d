@@ -42,22 +42,25 @@ const species = [
       gravity: -0.45, leaves: 12, leafSize: 0.14, barkColor: "#7a7065", leafColor: "#6f9643" }
   },
   {
-    id: "norway-spruce", category: "tree", label: "Norway spruce", scientificName: "Picea abies", version: 1,
-    description: "Conical conifer with drooping side branches and dense, short needles.",
+    id: "norway-spruce", category: "tree", label: "Norway spruce", scientificName: "Picea abies", version: 2,
+    description: "Conical conifer with drooping side branches, dense short needles, and long hanging cones.",
     settings: { height: 20, branches: 60, spread: 0.95, curvature: 0.1, twigs: 3, twigDepth: 1,
-      gravity: 0.35, leaves: 16, leafSize: 0.09, barkColor: "#5a4636", leafColor: "#2f5a37" }
+      gravity: 0.35, leaves: 16, leafSize: 0.09, barkColor: "#5a4636", leafColor: "#2f5a37",
+      fruit: "cone", fruitSize: 0.12, fruitColor: "#6b4a2b" }
   },
   {
-    id: "scots-pine", category: "tree", label: "Scots pine", scientificName: "Pinus sylvestris", version: 1,
-    description: "Tall bare trunk with an irregular, flat-topped crown of twisted limbs.",
+    id: "scots-pine", category: "tree", label: "Scots pine", scientificName: "Pinus sylvestris", version: 2,
+    description: "Tall bare trunk with an irregular, flat-topped crown of twisted limbs and small cones.",
     settings: { height: 18, branches: 18, spread: 1.3, curvature: 0.28, twigs: 3, twigDepth: 2, spineNodes: 4, gnarl: 0.14,
-      gravity: -0.1, leaves: 16, leafSize: 0.12, barkColor: "#9a5c3a", leafColor: "#466b3f" }
+      gravity: -0.1, leaves: 16, leafSize: 0.12, barkColor: "#9a5c3a", leafColor: "#466b3f",
+      fruit: "cone", fruitSize: 0.05, fruitColor: "#7a5a3a" }
   },
   {
-    id: "apple-tree", category: "tree", label: "Apple tree", scientificName: "Malus domestica", version: 1,
-    description: "Small orchard tree with a low, open, spreading crown.",
+    id: "apple-tree", category: "tree", label: "Apple tree", scientificName: "Malus domestica", version: 2,
+    description: "Small orchard tree with a low, open, spreading crown, oval leaves, and red apples.",
     settings: { graph: { leaves: "twigs" }, height: 5, branches: 16, spread: 2, curvature: 0.32, twigs: 3, twigDepth: 2, spineNodes: 3, gnarl: 0.15,
-      gravity: 0.15, leaves: 12, leafSize: 0.16, barkColor: "#6d5845", leafColor: "#6c9440" }
+      gravity: 0.15, leaves: 7, leafSize: 0.18, barkColor: "#6d5845", leafColor: "#6c9440",
+      leafShape: "ovate", petiole: 0.15, leafDroop: 0.2, fruit: "round", fruitSize: 0.07, fruitCount: 2, fruitColor: "#c0392b" }
   },
   {
     id: "windswept-pine", category: "tree", label: "Windswept pine", scientificName: "Pinus thunbergii", version: 1,
@@ -81,63 +84,72 @@ const species = [
       flowerColor: "#b55a9c", centerColor: "#e9c6dc" }
   },
   {
-    id: "common-sunflower", category: "flower", label: "Common sunflower", scientificName: "Helianthus annuus", version: 1,
+    id: "common-sunflower", category: "flower", label: "Common sunflower", scientificName: "Helianthus annuus", version: 2,
     description: "Tall single stem with broad leaves and one large, sideways-facing composite head.",
     settings: { form: "stem", graph: { twigs: "none" }, height: 1.8, stemDiameter: 0.03, branches: 0, leaves: 16, leafSize: 0.22,
       leafWidth: 0.8, leafAngle: 15, inflorescence: "head", flowerSize: 0.3, petals: 26, florets: 250, flowerAngle: 15,
-      barkColor: "#6f8f3a", leafColor: "#4f7f2f", flowerColor: "#f5c518", centerColor: "#4a2f12" }
+      barkColor: "#6f8f3a", leafColor: "#4f7f2f", flowerColor: "#f5c518", centerColor: "#4a2f12",
+      leafShape: "cordate", petiole: 0.3, serration: 0.2, leafDroop: 0.2 }
   },
   {
-    id: "oxeye-daisy", category: "flower", label: "Oxeye daisy", scientificName: "Leucanthemum vulgare", version: 1,
+    id: "oxeye-daisy", category: "flower", label: "Oxeye daisy", scientificName: "Leucanthemum vulgare", version: 2,
     description: "Slender branching stems topped by white-rayed daisies with yellow centres.",
     settings: { form: "stem", graph: { twigs: "none" }, height: 0.6, stemDiameter: 0.004, branches: 4, spread: 0.9, leaves: 5,
       leafSize: 0.05, leafWidth: 0.3, inflorescence: "head", flowerSize: 0.05, petals: 22, florets: 60, flowerAngle: 75,
-      barkColor: "#6f8f3a", leafColor: "#4f8a35", flowerColor: "#fbfbf4", centerColor: "#f0c419" }
+      barkColor: "#6f8f3a", leafColor: "#4f8a35", flowerColor: "#fbfbf4", centerColor: "#f0c419",
+      leafShape: "obovate", serration: 0.5 }
   },
   {
-    id: "common-foxglove", category: "flower", label: "Common foxglove", scientificName: "Digitalis purpurea", version: 1,
+    id: "common-foxglove", category: "flower", label: "Common foxglove", scientificName: "Digitalis purpurea", version: 2,
     description: "Leafy rosette sending up a tall raceme of nodding purple bells.",
     settings: { form: "rosette", height: 0.03, stemDiameter: 0.03, leaves: 20, leafSize: 0.25, leafWidth: 0.4, leafAngle: 25,
       inflorescence: "raceme", florets: 22, floretSpacing: 0.025, flowerSize: 0.05, petals: 5, flowerAngle: -45, stalkLength: 0.9,
-      barkColor: "#6a7f45", leafColor: "#5b7f3e", flowerColor: "#b65fa8", centerColor: "#f3e4ef" }
+      barkColor: "#6a7f45", leafColor: "#5b7f3e", flowerColor: "#b65fa8", centerColor: "#f3e4ef",
+      leafShape: "lanceolate", serration: 0.2 }
   },
   {
-    id: "giant-allium", category: "flower", label: "Giant allium", scientificName: "Allium giganteum", version: 1,
+    id: "giant-allium", category: "flower", label: "Giant allium", scientificName: "Allium giganteum", version: 2,
     description: "Strap-leaved bulb with a tall bare stalk and a round umbel of small violet stars.",
     settings: { form: "rosette", height: 0.02, stemDiameter: 0.02, leaves: 8, leafSize: 0.35, leafWidth: 0.15, leafAngle: 45,
       inflorescence: "umbel", florets: 80, floretSpacing: 0.03, flowerSize: 0.012, petals: 6, flowerAngle: 60, stalkLength: 1.2,
-      barkColor: "#6a8550", leafColor: "#5c8a4a", flowerColor: "#9c5fd0", centerColor: "#6c3c9a" }
+      barkColor: "#6a8550", leafColor: "#5c8a4a", flowerColor: "#9c5fd0", centerColor: "#6c3c9a",
+      leafShape: "linear", leafDroop: 0.4 }
   },
   {
-    id: "english-lavender", category: "flower", label: "English lavender", scientificName: "Lavandula angustifolia", version: 1,
+    id: "english-lavender", category: "flower", label: "English lavender", scientificName: "Lavandula angustifolia", version: 2,
     description: "Clump of upright grey-green shoots, each ending in a slim spike of purple flowers.",
     settings: { form: "stem", graph: { twigs: "none" }, height: 0.5, stemDiameter: 0.004, branches: 10, spread: 0.7, gravity: -0.4,
       leaves: 8, leafSize: 0.04, leafWidth: 0.15, leafAngle: 40, inflorescence: "spike", florets: 16, floretSpacing: 0.004,
-      flowerSize: 0.008, petals: 4, flowerAngle: 30, barkColor: "#7f8f6a", leafColor: "#8fa38a", flowerColor: "#7d6bc4", centerColor: "#5a4a9a" }
+      flowerSize: 0.008, petals: 4, flowerAngle: 30, barkColor: "#7f8f6a", leafColor: "#8fa38a", flowerColor: "#7d6bc4", centerColor: "#5a4a9a",
+      leafShape: "linear", phyllotaxis: "opposite" }
   },
   {
-    id: "sweet-basil", category: "small-plant", label: "Sweet basil", scientificName: "Ocimum basilicum", version: 1,
+    id: "sweet-basil", category: "small-plant", label: "Sweet basil", scientificName: "Ocimum basilicum", version: 2,
     description: "Bushy herb on a soft green stem with paired side shoots and broad, glossy leaves.",
     settings: { form: "stem", graph: { twigs: "none" }, height: 0.4, stemDiameter: 0.007, branches: 6, spread: 1.4, curvature: 0.12,
-      leaves: 8, leafSize: 0.06, leafWidth: 0.62, leafAngle: 25, barkColor: "#6f8f3a", leafColor: "#4f8a2f" }
+      leaves: 8, leafSize: 0.06, leafWidth: 0.62, leafAngle: 25, barkColor: "#6f8f3a", leafColor: "#4f8a2f",
+      leafShape: "ovate", phyllotaxis: "opposite", petiole: 0.25, leafFold: 0.3 }
   },
   {
-    id: "romaine-lettuce", category: "small-plant", label: "Romaine lettuce", scientificName: "Lactuca sativa var. longifolia", version: 1,
+    id: "romaine-lettuce", category: "small-plant", label: "Romaine lettuce", scientificName: "Lactuca sativa var. longifolia", version: 2,
     description: "Upright head of long, crisp leaves rising from a short crown.",
     settings: { form: "rosette", height: 0.04, stemDiameter: 0.03, leaves: 28, leafSize: 0.25, leafWidth: 0.45, leafAngle: 55,
-      barkColor: "#c9d79a", leafColor: "#7fb24a" }
+      barkColor: "#c9d79a", leafColor: "#7fb24a",
+      leafShape: "obovate", leafFold: 0.3 }
   },
   {
-    id: "hosta", category: "small-plant", label: "Hosta", scientificName: "Hosta sieboldiana", version: 1,
+    id: "hosta", category: "small-plant", label: "Hosta", scientificName: "Hosta sieboldiana", version: 2,
     description: "Low, spreading clump of large, broad, blue-green leaves.",
     settings: { form: "rosette", height: 0.03, stemDiameter: 0.025, leaves: 20, leafSize: 0.32, leafWidth: 0.75, leafAngle: 30,
-      barkColor: "#a6b98a", leafColor: "#4e7f5c" }
+      barkColor: "#a6b98a", leafColor: "#4e7f5c",
+      leafShape: "cordate", petiole: 0.6, leafDroop: 0.3 }
   },
   {
-    id: "common-dandelion", category: "small-plant", label: "Common dandelion", scientificName: "Taraxacum officinale", version: 1,
+    id: "common-dandelion", category: "small-plant", label: "Common dandelion", scientificName: "Taraxacum officinale", version: 2,
     description: "Flat basal rosette of narrow leaves pressed close to the ground.",
     settings: { form: "rosette", height: 0.015, stemDiameter: 0.01, leaves: 18, leafSize: 0.18, leafWidth: 0.22, leafAngle: 12,
-      barkColor: "#b7c48a", leafColor: "#5e9a3a" }
+      barkColor: "#b7c48a", leafColor: "#5e9a3a",
+      leafShape: "lanceolate", serration: 0.8 }
   }
 ];
 
