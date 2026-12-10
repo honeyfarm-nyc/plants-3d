@@ -18,6 +18,7 @@ Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: t
 - `--fruit round|pod|cone` with `--fruit-size`, `--fruit-count`, `--fruit-color`, and `--clusters N` (flowers and fruit down each shoot). OBJ exports write a sibling `.mtl` material library.
 - `--season spring|summer|autumn|winter` (or `"season"` in a spec project): seasonal foliage on the same tree.
 - `inspect [project flags] --json`: segment hierarchy, triangle count, and bounds.
+- `export --billboard [--billboard-planes N] [--billboard-size PX]`: far-distance impostor GLB (crossed quads with a silhouette atlas). `--wind-data uv` packs wind pivots, weights, levels, and phases into TEXCOORD_1-3; see docs/wind.md.
 - `mcp`: Model Context Protocol server on stdio (tools: describe_parameters, generate_plant, render_preview, inspect_plant).
 
 Add `--json` to get one result envelope on stdout: `{ok, outputs, stats, warnings}` or `{ok:false, error:{code, message, field, allowed}}`. Exit codes: 0 ok, 2 invalid input, 3 generation failed or budget exceeded, 4 write failed.

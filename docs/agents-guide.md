@@ -151,7 +151,11 @@ show `ok: false` for that job, and the exit code is 3.
   `shade` and shade `volumes` thin growth on one side. Obstacle `volumes` clip
   branches.
 - **Game assets**: set `textures: "procedural"`, `animation: "wind"`, and a
-  `budget`, and export a far LOD with `"lod": 2`.
+  `budget`, and export a far LOD with `"lod": 2`. Add a far-distance impostor with an
+  output `{ "path": "far.glb", "billboard": true }` (or `{ "planes": 4, "size": 1024 }`).
+  For engine shaders, GLBs carry `_BRANCH_PIVOT`, `_WIND_WEIGHT`, `_BRANCH_LEVEL`, and
+  `_WIND_PHASE`; add `"windData": "uv"` to also pack them into TEXCOORD_1-3 for Unity,
+  Unreal, or Godot. See docs/wind.md.
 
 ## MCP
 

@@ -74,10 +74,48 @@ function writer() {
   };
 }
 
-// Adds one plant as a glTF mesh: shared vertex attributes (with branch pivots and wind weights) and one primitive
-// per surface material. Bark and foliage are always the plant's first two materials; flower and fruit materials
-// are added only when used. Returns the mesh, its primitives, and the per-vertex wind weights.
-function plantMesh(out, materials, state, geometry) {
+// Stable 0-1 hash of a part ID, used as its wind phase so neighbouring branches do not sway in step.
+function phaseOf(id) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193);
+  return ((hash ^ hash >>> 16) >>> 0) / 4294967296;
+}
+
+// Hierarchy level of every part: trunk 0, its branches 1, twigs 2 and deeper, and leaves, flowers, and fruit one
+// level below the segment that carries them.
+function partLevels(parts) {
+  const parents = new Map(parts.map(part => [part.id, part.parent]));
+  const levels = new Map();
+  const level = id => {
+    if (levels.has(id)) return levels.get(id);
+    const parent = parents.get(id);
+    const value = parent && parents.has(parent) ? level(parent) + 1 : parent ? 1 : 0;
+    levels.set(id, value);
+    return value;
+  };
+  for (const part of parts) level(part.id);
+  return levels;
+}
+
+// Engine-facing description of the wind vertex data, stored in the mesh's extras (see docs/wind.md).
+export function windMetadata(state, maxLevel, windData) {
+  return {
+    version: 1, units: "metres, Y-up", height: state.height, maxLevel,
+    attributes: {
+      _BRANCH_PIVOT: "VEC3: where the vertex's part attaches (segment base, leaf base, flower or fruit centre); rotate around it",
+      _WIND_WEIGHT: "SCALAR 0-1: bend amount, (height above ground / plant height)^2",
+      _BRANCH_LEVEL: "SCALAR: hierarchy level (0 trunk, 1 branch, 2+ twigs; leaves, flowers, fruit one below their shoot)",
+      _WIND_PHASE: "SCALAR 0-1: per-part phase offset, stable across exports"
+    },
+    ...(windData === "uv" ? { uv: { TEXCOORD_1: "[weight, phase]", TEXCOORD_2: "[pivot.x, pivot.y]", TEXCOORD_3: "[pivot.z, level]" } } : {})
+  };
+}
+
+// Adds one plant as a glTF mesh: shared vertex attributes (with branch pivots, wind weights, hierarchy levels, and
+// phases) and one primitive per surface material. Bark and foliage are always the plant's first two materials;
+// flower and fruit materials are added only when used. With windData "uv", the wind data is also packed into
+// TEXCOORD_1-3 for engines that drop custom attributes. Returns the mesh, its primitives, and the wind weights.
+function plantMesh(out, materials, state, geometry, { windData = "attributes" } = {}) {
   const { vertices, normals, uv, parts } = geometry;
   const attributes = {
     POSITION: out.accessor(vertices.flat(), 3, 5126, { target: 34962, bounded: true }),
@@ -91,14 +129,29 @@ function plantMesh(out, materials, state, geometry) {
   }
   const pivots = [];
   const weights = [];
+  const levels = [];
+  const phases = [];
+  const depth = partLevels(parts);
   for (const part of parts) {
+    const level = depth.get(part.id);
+    const phase = phaseOf(part.id);
     for (let i = part.first; i < part.first + part.count; i++) {
       pivots.push(...part.pivot);
       weights.push(windWeight(vertices[i][1], state.height));
+      levels.push(level);
+      phases.push(phase);
     }
   }
   attributes._BRANCH_PIVOT = out.accessor(pivots, 3, 5126, { target: 34962 });
   attributes._WIND_WEIGHT = out.accessor(weights, 1, 5126, { target: 34962 });
+  attributes._BRANCH_LEVEL = out.accessor(levels, 1, 5126, { target: 34962 });
+  attributes._WIND_PHASE = out.accessor(phases, 1, 5126, { target: 34962 });
+  if (windData === "uv") {
+    attributes.TEXCOORD_1 = out.accessor(weights.flatMap((weight, i) => [weight, phases[i]]), 2, 5126, { target: 34962 });
+    attributes.TEXCOORD_2 = out.accessor(levels.flatMap((_, i) => [pivots[i * 3], pivots[i * 3 + 1]]), 2, 5126, { target: 34962 });
+    attributes.TEXCOORD_3 = out.accessor(levels.flatMap((level, i) => [pivots[i * 3 + 2], level]), 2, 5126, { target: 34962 });
+  }
+  const maxLevel = Math.max(0, ...depth.values());
 
   const colors = surfaceColors(state, Boolean(tints));
   const primitives = [];
@@ -120,7 +173,7 @@ function plantMesh(out, materials, state, geometry) {
     }
     primitives.push({ attributes, material, indices: out.accessor(indices, 1, 5125, { target: 34963 }) });
   }
-  return { mesh: { primitives }, primitives, weights };
+  return { mesh: { primitives, extras: { plants3dWind: windMetadata(state, maxLevel, windData) } }, primitives, weights };
 }
 
 // Procedural bark and leaf textures as images 0 and 1 with their samplers.
@@ -135,14 +188,17 @@ function addTextures(out, data) {
   data.textures = [{ sampler: 0, source: 0 }, { sampler: 1, source: 1 }];
 }
 
-export function glb(input, { animation = "none", meshAtAge } = {}) {
+export const windDataModes = ["attributes", "uv"];
+
+export function glb(input, { animation = "none", meshAtAge, windData = "attributes" } = {}) {
   if (!["none", "growth", "wind"].includes(animation)) throw new Error("Invalid GLB animation");
+  if (!windDataModes.includes(windData)) throw new Error("Invalid wind data mode");
   const state = project(input);
   const age = animation === "growth" ? 1 : state.age;
   const geometry = meshAtAge?.(age) ?? mesh({ ...state, age });
   const out = writer();
   const materials = [];
-  const { mesh: plant, primitives, weights } = plantMesh(out, materials, state, geometry);
+  const { mesh: plant, primitives, weights } = plantMesh(out, materials, state, geometry, { windData });
   const data = {
     asset: { version: "2.0", generator: "Plants 3D Studio" },
     scene: 0, scenes: [{ nodes: [0] }],
@@ -227,4 +283,47 @@ function growthOffsets(mature, younger) {
     }
   }
   return offsets;
+}
+
+// Far-distance impostor: crossed, double-sided quads textured from a billboard atlas (render.js billboardAtlas), with
+// an alpha-masked material so the crown keeps its silhouette. The quads stand on the plant's origin.
+export function billboardGlb(input, atlas, { deflate } = {}) {
+  const state = project(input);
+  const out = writer();
+  const positions = [], normals = [], uvs = [], indices = [];
+  const half = atlas.extent / 2;
+  for (const cell of atlas.cells) {
+    const right = [Math.cos(cell.yaw), 0, -Math.sin(cell.yaw)];
+    const facing = [Math.sin(cell.yaw), 0, Math.cos(cell.yaw)];
+    const first = positions.length / 3;
+    const [u0, , u1] = cell.uv;
+    for (const [side, up, u, v] of [[-1, 0, u0, 1], [1, 0, u1, 1], [1, 1, u1, 0], [-1, 1, u0, 0]]) {
+      positions.push(right[0] * side * half, atlas.bottom + up * atlas.extent, right[2] * side * half);
+      normals.push(...facing);
+      uvs.push(u, v);
+    }
+    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+  const attributes = {
+    POSITION: out.accessor(positions, 3, 5126, { target: 34962, bounded: true }),
+    NORMAL: out.accessor(normals, 3, 5126, { target: 34962 }),
+    TEXCOORD_0: out.accessor(uvs, 2, 5126, { target: 34962 })
+  };
+  const primitive = { attributes, material: 0, indices: out.accessor(indices, 1, 5125, { target: 34963 }) };
+  const image = out.view(png({ width: atlas.width, height: atlas.height, pixels: atlas.pixels }, { deflate }));
+  const data = {
+    asset: { version: "2.0", generator: "Plants 3D Studio" },
+    scene: 0, scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "Billboard" }],
+    meshes: [{ name: "Billboard", primitives: [primitive], extras: { plants3dBillboard: {
+      planes: atlas.cells.length, size: atlas.height, extent: atlas.extent, bottom: atlas.bottom, top: atlas.top,
+      radius: atlas.radius, cells: atlas.cells, height: state.height } } }],
+    materials: [{ name: "Billboard", doubleSided: true, alphaMode: "MASK", alphaCutoff: 0.5,
+      pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.8 } }],
+    images: [{ bufferView: image, mimeType: "image/png", name: "Billboard atlas" }],
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }],
+    textures: [{ sampler: 0, source: 0 }],
+    accessors: out.accessors, bufferViews: out.views, buffers: []
+  };
+  return out.finish(data);
 }

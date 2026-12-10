@@ -3,11 +3,11 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { deflateSync } from "node:zlib";
-import { exportAges, glb, glbScene } from "../../src/glb.js";
+import { billboardGlb, exportAges, glb, glbScene, windDataModes } from "../../src/glb.js";
 import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
-import { renderPreview } from "../../src/render.js";
+import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { plantStats, triangleCount } from "../../src/stats.js";
 import { mtl, obj } from "../../src/tree.js";
 
@@ -95,7 +95,19 @@ function expand(spec, base, prefix) {
     if (!["none", "growth", "wind"].includes(animation)) throw specError(field + ".animation", "Invalid animation", ["none", "growth", "wind"]);
     if (format === "obj" && animation !== "none") throw specError(field + ".animation", "Animation export requires GLB");
     if (output.lod !== undefined && ![0, 1, 2].includes(output.lod)) throw specError(field + ".lod", "lod must be 0, 1, or 2", [0, 1, 2]);
-    return { path: output.path, format, animation, lod: output.lod };
+    const windData = output.windData ?? "attributes";
+    if (!windDataModes.includes(windData)) throw specError(field + ".windData", "Invalid wind data mode", windDataModes);
+    if (format === "obj" && output.windData !== undefined) throw specError(field + ".windData", "Wind data export requires GLB");
+    const billboard = output.billboard;
+    if (billboard !== undefined) {
+      if (billboard !== true && (!record(billboard) || Object.keys(billboard).some(key => !["planes", "size"].includes(key)))) {
+        throw specError(field + ".billboard", "billboard is true or { planes?: 1-8, size?: 64-2048 }");
+      }
+      if (format !== "glb") throw specError(field + ".billboard", "Billboard export requires GLB");
+      if (animation !== "none") throw specError(field + ".animation", "Billboards are not animated");
+    }
+    return { path: output.path, format, animation, lod: output.lod, windData,
+      ...(billboard ? { billboard: billboard === true ? {} : billboard } : {}) };
   });
   const maxTriangles = spec.budget?.maxTriangles;
   if (spec.budget !== undefined && (!record(spec.budget) || !Number.isInteger(maxTriangles) || maxTriangles < 1)) {
@@ -334,6 +346,19 @@ export async function runJob(job, engine) {
     const ages = exportAges(state.age, output.animation);
     const result = await geometry(level, ages);
     backend = result.backend;
+    if (output.billboard) {
+      let atlas;
+      try {
+        atlas = billboardAtlas(state, result.meshes[0], output.billboard);
+      } catch (error) {
+        if (error instanceof PlantsError) error.field = "outputs." + error.field;
+        throw error;
+      }
+      outputs.push({ path: output.path, format: "glb", billboard: { planes: atlas.cells.length, size: atlas.height,
+        extent: Math.round(atlas.extent * 1e4) / 1e4 }, lod: level, triangles: atlas.cells.length * 2,
+        ...await written(output.path, billboardGlb(state, atlas, { deflate: deflateSync })) });
+      continue;
+    }
     const triangles = triangleCount(result.meshes[0]);
     if (job.budget && triangles > job.budget) {
       throw new PlantsError("BUDGET_EXCEEDED", output.path + " has " + triangles + " triangles at LOD " + level +
@@ -342,9 +367,9 @@ export async function runJob(job, engine) {
     const byAge = new Map(ages.map((age, index) => [age, result.meshes[index]]));
     const materials = output.format === "obj" ? basename(output.path).replace(/\.[^.]*$/, "") + ".mtl" : null;
     const content = output.format === "obj" ? obj(state, result.meshes[0], { materials })
-      : glb(state, { animation: output.animation, meshAtAge: age => byAge.get(age) });
+      : glb(state, { animation: output.animation, windData: output.windData, meshAtAge: age => byAge.get(age) });
     outputs.push({ path: output.path, format: output.format, animation: output.animation, lod: level,
-      triangles, ...await written(output.path, content) });
+      ...(output.windData !== "attributes" ? { windData: output.windData } : {}), triangles, ...await written(output.path, content) });
     if (materials) {
       const path = join(dirname(output.path), materials);
       outputs.push({ path, format: "mtl", ...await written(path, mtl(state)) });
