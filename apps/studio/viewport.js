@@ -1,7 +1,13 @@
 // GPU mesh renderer for the Studio viewport: WebGPU first, then WebGL2.
 // It uses the same orthographic camera as the CPU overlay in studio.js, so picking and handles line up.
-import { materialTextures } from "./core/textures.js";
+import { textureSlots, wraps } from "./core/textures.js";
+import { flatNormal } from "./core/images.js";
 import { faceGroups, surfaces } from "./core/surfaces.js";
+
+// Placeholder for slots without a colour texture (the surface is drawn untextured, so it is never sampled).
+const blank = { width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) };
+// Whether a surface draws with its slot's colour texture (and normal map) under the current texture set.
+const textureFlag = (set, surface) => Boolean(surface.texture && set[surface.texture]?.color);
 
 const stride = 11; // position (3), normal (3), uv (2), colour (3)
 
@@ -126,28 +132,35 @@ async function webgpu(canvas, onLost) {
     primitive: { topology: "triangle-list", cullMode: "none" },
     depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" }
   });
-  const { bark, leaf, barkNormal, leafNormal } = materialTextures();
-  const textures = [bark, leaf, barkNormal, leafNormal].map(image => {
+  const samplers = ["repeat", "clamp-to-edge"].map(mode => device.createSampler({
+    magFilter: "linear", minFilter: "linear", addressModeU: mode, addressModeV: mode }));
+  // One uniform buffer per surface; bind groups pair it with its slot's textures and are rebuilt by setTextures.
+  const buffers = surfaces.map(() => device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+  let slotTextures = [], groups = [], set = {};
+  function gpuTexture(image) {
     const texture = device.createTexture({ size: [image.width, image.height], format: "rgba8unorm",
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     device.queue.writeTexture({ texture }, image.pixels, { bytesPerRow: image.width * 4 }, [image.width, image.height]);
     return texture;
-  });
-  const samplers = ["repeat", "clamp-to-edge"].map(mode => device.createSampler({
-    magFilter: "linear", minFilter: "linear", addressModeU: mode, addressModeV: mode }));
-  // One uniform buffer and bind group per surface; bark uses the repeating bark texture, the rest the leaf cutout.
-  const textureIndex = surface => surface.texture === "bark" ? 0 : 1;
-  const groups = surfaces.map(surface => {
-    const i = textureIndex(surface);
-    const buffer = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-      { binding: 0, resource: { buffer } },
-      { binding: 1, resource: samplers[i] },
-      { binding: 2, resource: textures[i].createView() },
-      { binding: 3, resource: textures[i + 2].createView() }
-    ] });
-    return { buffer, group };
-  });
+  }
+  function setTextures(next) {
+    for (const texture of slotTextures.flat()) texture.destroy();
+    set = next;
+    const bySlot = Object.fromEntries(textureSlots.map(slot =>
+      [slot, [gpuTexture(next[slot]?.color ?? blank), gpuTexture(next[slot]?.normal ?? flatNormal)]]));
+    slotTextures = Object.values(bySlot);
+    groups = surfaces.map((surface, i) => {
+      const slot = surface.texture ?? "leaf";
+      const [color, normal] = bySlot[slot];
+      return device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: buffers[i] } },
+        { binding: 1, resource: samplers[wraps[slot] ? 0 : 1] },
+        { binding: 2, resource: color.createView() },
+        { binding: 3, resource: normal.createView() }
+      ] });
+    });
+  }
+  setTextures({});
   let mesh, depth;
 
   function upload(data, usage) {
@@ -158,6 +171,8 @@ async function webgpu(canvas, onLost) {
 
   return {
     kind: "WebGPU",
+    // `next` is texturePixels(): { slot: { color, normal } } with RGBA8 images or null.
+    setTextures,
     setMesh(geometry, tints) {
       const packed = pack(geometry, tints);
       for (const buffer of [mesh?.vertex, ...(mesh?.indices ?? [])]) buffer?.destroy();
@@ -183,9 +198,9 @@ async function webgpu(canvas, onLost) {
         pass.setVertexBuffer(0, mesh.vertex);
         mesh.indices.forEach((indices, i) => {
           if (!mesh.counts[i]) return;
-          device.queue.writeBuffer(groups[i].buffer, 0,
-            uniforms(camera, mesh.bounds, camera.colors[i], camera.textured && Boolean(surfaces[i].texture), surfaces[i].cutout ? 0.5 : 0));
-          pass.setBindGroup(0, groups[i].group);
+          device.queue.writeBuffer(buffers[i], 0,
+            uniforms(camera, mesh.bounds, camera.colors[i], textureFlag(set, surfaces[i]), surfaces[i].cutout ? 0.5 : 0));
+          pass.setBindGroup(0, groups[i]);
           pass.setIndexBuffer(indices, "uint32");
           pass.drawIndexed(mesh.counts[i]);
         });
@@ -273,18 +288,27 @@ function webgl2(canvas, onLost) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   const location = Object.fromEntries(["view", "frame", "material", "color", "surface", "bumps"]
     .map(name => [name, gl.getUniformLocation(program, name)]));
-  const { bark, leaf, barkNormal, leafNormal } = materialTextures();
-  const textures = [[bark, gl.REPEAT], [leaf, gl.CLAMP_TO_EDGE], [barkNormal, gl.REPEAT], [leafNormal, gl.CLAMP_TO_EDGE]]
-    .map(([image, wrap]) => {
+  function glTexture(image, wrap) {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, image.width, image.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.pixels);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
     return texture;
-  });
+  }
+  let textures = {}, set = {};
+  function setTextures(next) {
+    for (const pair of Object.values(textures)) pair.forEach(texture => gl.deleteTexture(texture));
+    set = next;
+    textures = Object.fromEntries(textureSlots.map(slot => {
+      const wrap = wraps[slot] ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      return [slot, [glTexture(next[slot]?.color ?? blank, wrap), glTexture(next[slot]?.normal ?? flatNormal, wrap)]];
+    }));
+  }
+  setTextures({});
   const vao = gl.createVertexArray();
   const vertexBuffer = gl.createBuffer();
   const indexBuffers = surfaces.map(() => gl.createBuffer());
@@ -299,6 +323,7 @@ function webgl2(canvas, onLost) {
 
   return {
     kind: "WebGL2",
+    setTextures,
     setMesh(geometry, tints) {
       const packed = pack(geometry, tints);
       gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
@@ -325,16 +350,16 @@ function webgl2(canvas, onLost) {
       gl.uniform1i(location.bumps, 1);
       mesh.counts.forEach((count, i) => {
         if (!count) return;
-        const block = uniforms(camera, mesh.bounds, camera.colors[i], camera.textured && Boolean(surfaces[i].texture), surfaces[i].cutout ? 0.5 : 0);
+        const block = uniforms(camera, mesh.bounds, camera.colors[i], textureFlag(set, surfaces[i]), surfaces[i].cutout ? 0.5 : 0);
         gl.uniform4fv(location.view, block.subarray(0, 4));
         gl.uniform4fv(location.frame, block.subarray(4, 8));
         gl.uniform4fv(location.material, block.subarray(8, 12));
         gl.uniform4fv(location.color, block.subarray(12, 16));
-        const texture = surfaces[i].texture === "bark" ? 0 : 1;
+        const [color, normal] = textures[surfaces[i].texture ?? "leaf"];
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, textures[texture + 2]);
+        gl.bindTexture(gl.TEXTURE_2D, normal);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, textures[texture]);
+        gl.bindTexture(gl.TEXTURE_2D, color);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffers[i]);
         gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
       });

@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { deflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
 import { applyPreset, categories, connections, fields, forms, leafSourceAfter, materials, presets, project, segmentId } from "../../src/project.js";
 import { mtl, obj } from "../../src/tree.js";
@@ -12,6 +12,8 @@ import { plantStats } from "../../src/stats.js";
 import { faceGroups } from "../../src/surfaces.js";
 import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
+import { embedImages, relativeImages, resolveImages } from "./images.js";
+import { imageSlots } from "../../src/images.js";
 import { loadJobs, runJob } from "./spec.js";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
@@ -44,7 +46,10 @@ const help = `Plants 3D CLI
   --leaf-shape card|elliptic|ovate|obovate|lanceolate|linear|needle|round|cordate|lobed --leaf-profile W,W,...|none
   --petiole N --leaf-droop N --leaf-fold N --serration N --phyllotaxis spiral|alternate|opposite|whorled
   --clusters N --fruit none|round|pod|cone --fruit-size N --fruit-count N --fruit-color '#RRGGBB'
-  --clump N --support-diameter N --leaf-thickness N --stalks N --weld N
+  --clump N --support-diameter N --leaf-thickness N --stalks N
+  --bark-image FILE --bark-normal-image FILE --leaf-image FILE --leaf-normal-image FILE
+  --petal-image FILE --petal-normal-image FILE (PNG/JPEG, or none) --bark-tile-u N --bark-tile-v N
+  --bark-offset-u N --bark-offset-v N --weld N
   --crown procedural|colonization --crown-shape ellipsoid|cone|dome|column|vase --attractors N --crown-base N
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
@@ -100,6 +105,9 @@ export function parse(argv) {
       phyllotaxis: { type: "string" },
       fruit: { type: "string" },
       "flower-shape": { type: "string" },
+      "bark-image": { type: "string" }, "bark-normal-image": { type: "string" },
+      "leaf-image": { type: "string" }, "leaf-normal-image": { type: "string" },
+      "petal-image": { type: "string" }, "petal-normal-image": { type: "string" },
       views: { type: "string" },
       size: { type: "string" },
       background: { type: "string" },
@@ -123,6 +131,8 @@ export function parse(argv) {
   }
 }
 
+const imageFlag = slot => slot.replace(/[A-Z]/g, c => "-" + c.toLowerCase()) + "-image";
+
 async function loadProject(path) {
   let text;
   try {
@@ -130,11 +140,17 @@ async function loadProject(path) {
   } catch (error) {
     throw new PlantsError("READ_FAILED", "Could not read project " + path + ": " + error.message, { field: "project" });
   }
+  let data;
   try {
-    return JSON.parse(text);
+    data = JSON.parse(text);
   } catch (error) {
     throw new PlantsError("INVALID_PROJECT", "Project " + path + " is not valid JSON: " + error.message, { field: "project" });
   }
+  // Image paths in a project file are relative to that file.
+  if (data && typeof data.images === "object" && data.images && !Array.isArray(data.images)) {
+    data.images = resolveImages(data.images, dirname(resolve(path)));
+  }
+  return data;
 }
 
 // Builds a validated project from --project, --preset, and modelling flags.
@@ -151,6 +167,14 @@ export async function buildProject(values) {
     if (values[kebab(key)] !== undefined) data[key] = values[kebab(key)];
   }
   if (values.textures !== undefined) data.textures = values.textures;
+  for (const slot of Object.keys(imageSlots)) {
+    const value = values[imageFlag(slot)];
+    if (value === undefined) continue;
+    if (!value.trim()) throw new PlantsError("INVALID_IMAGE", "Missing value for --" + imageFlag(slot), { field: "images." + slot });
+    data.images = { ...data.images };
+    if (value === "none") delete data.images[slot];
+    else data.images[slot] = resolve(value);
+  }
   if (values.form !== undefined) {
     if (values["leaves-from"] === undefined && data.graph && Object.hasOwn(forms, values.form)) {
       data.graph = { ...data.graph, leaves: leafSourceAfter(data.form ?? "woody", values.form, data.graph.leaves ?? "tips") };
@@ -302,13 +326,18 @@ async function run() {
   if (command !== "render" && ["views", "size", "background"].some(key => values[key] !== undefined)) {
     throw usage("--views, --size, and --background are render options");
   }
-  const state = await buildProject(values);
-  if (command === "project") return emit(command, values, json(state));
+  const built = await buildProject(values);
+  if (command === "project") {
+    const folder = values.output ? dirname(resolve(values.output)) : process.cwd();
+    return emit(command, values, json({ ...built, images: relativeImages(built.images, folder) }));
+  }
+  const state = await embedImages(built);
   const engine = createEngine(values.backend);
   try {
     const result = await evaluate(command, state, values, json, engine);
-    const envelope = { backend: result.backend, ...(result.stats ? { stats: result.stats } : {}), warnings: engine.warnings };
-    if (!values.json) for (const warning of engine.warnings) console.error("plants-3d: warning: " + warning);
+    const warnings = [...engine.warnings, ...result.warnings ?? []];
+    const envelope = { backend: result.backend, ...(result.stats ? { stats: result.stats } : {}), warnings };
+    if (!values.json) for (const warning of warnings) console.error("plants-3d: warning: " + warning);
     await emit(command, values, result.content, { format: result.format, envelope, companion: result.companion });
   } finally {
     engine.close();
@@ -406,9 +435,9 @@ async function evaluate(command, state, values, json, engine) {
   if (command === "render") {
     const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
     const size = values.size === undefined ? 512 : Number(values.size);
-    const preview = renderPreview(state, geometry, { size, background: values.background, deflate: deflateSync,
+    const preview = renderPreview(state, geometry, { size, background: values.background, deflate: deflateSync, inflate: inflateSync,
       views: values.views === undefined ? undefined : values.views.split(",").map(view => view.trim()) });
-    return { backend, format: "png", stats: { ...plantStats(tree, geometry),
+    return { backend, format: "png", warnings: preview.warnings, stats: { ...plantStats(tree, geometry),
       image: { width: preview.width, height: preview.height, views: preview.views } }, content: preview.png };
   }
   const extension = values.output?.toLowerCase().match(/\.(glb|usda)$/)?.[1];
@@ -427,8 +456,9 @@ async function evaluate(command, state, values, json, engine) {
     if (animation !== "none") throw invalid("animation", "Billboards are not animated");
     const integer = (flag, fallback) => values[flag] === undefined ? fallback : Number(values[flag]);
     const { trees: [tree], meshes: [surface], backend } = await engine.generate(state, [state.age], true);
-    const atlas = billboardAtlas(state, surface, { planes: integer("billboard-planes", 3), size: integer("billboard-size", 512) });
-    return { backend, format, stats: { ...plantStats(tree, surface), billboard: { planes: atlas.cells.length, size: atlas.height,
+    const atlas = billboardAtlas(state, surface, { planes: integer("billboard-planes", 3), size: integer("billboard-size", 512),
+      inflate: inflateSync });
+    return { backend, format, warnings: atlas.warnings, stats: { ...plantStats(tree, surface), billboard: { planes: atlas.cells.length, size: atlas.height,
       extent: atlas.extent, triangles: atlas.cells.length * 2 } }, content: billboardGlb(state, atlas, { deflate: deflateSync }) };
   }
   const ages = exportAges(state.age, animation);

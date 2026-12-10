@@ -1,8 +1,10 @@
 import { project } from "./project.js";
 import { mesh } from "./tree.js";
-import { materialTextures, png } from "./textures.js";
+import { materialTextures, png, textureSources, usesNormalMaps, wraps } from "./textures.js";
 import { foliageTints } from "./season.js";
-import { faceGroups, surfaceColors, surfaces } from "./surfaces.js";
+import { faceGroups, materialColors, surfaces } from "./surfaces.js";
+import { PlantsError } from "./errors.js";
+import { imageInfo, isEmbedded, parseDataUrl } from "./images.js";
 
 const align = size => Math.ceil(size / 4) * 4;
 const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -155,14 +157,14 @@ export function tangents(geometry) {
 // phases) and one primitive per surface material. Bark and foliage are always the plant's first two materials;
 // flower and fruit materials are added only when used. With windData "uv", the wind data is also packed into
 // TEXCOORD_1-3 for engines that drop custom attributes. Returns the mesh, its primitives, and the wind weights.
-function plantMesh(out, materials, state, geometry, { windData = "attributes" } = {}) {
+function plantMesh(out, materials, textures, state, geometry, { windData = "attributes" } = {}) {
   const { vertices, normals, uv, parts } = geometry;
   const attributes = {
     POSITION: out.accessor(vertices.flat(), 3, 5126, { target: 34962, bounded: true }),
     NORMAL: out.accessor(normals.flat(), 3, 5126, { target: 34962 }),
     TEXCOORD_0: out.accessor(uv.flat(), 2, 5126, { target: 34962 })
   };
-  if (state.textures === "procedural") {
+  if (usesNormalMaps(state)) {
     attributes.TANGENT = out.accessor(tangents(geometry), 4, 5126, { target: 34962 });
   }
   // Seasonal palettes (e.g. autumn) colour each leaf through COLOR_0; wood vertices stay white.
@@ -196,18 +198,20 @@ function plantMesh(out, materials, state, geometry, { windData = "attributes" } 
   }
   const maxLevel = Math.max(0, ...depth.values());
 
-  const colors = surfaceColors(state, Boolean(tints));
+  const colors = materialColors(state, Boolean(tints));
+  const sources = textureSources(state);
   const primitives = [];
   for (const [group, faces] of faceGroups(geometry).entries()) {
     if (!faces.length && group > 1) continue;
     const surface = surfaces[group];
     const definition = { name: surface.name, doubleSided: surface.doubleSided,
       pbrMetallicRoughness: { baseColorFactor: rgb(colors[group]), metallicFactor: 0, roughnessFactor: surface.roughness } };
-    if (state.textures === "procedural" && surface.texture) {
-      definition.pbrMetallicRoughness.baseColorTexture = { index: surface.texture === "bark" ? 0 : 1 };
-      definition.normalTexture = { index: surface.texture === "bark" ? 2 : 3 };
+    const source = surface.texture && sources[surface.texture];
+    if (source?.color) {
+      definition.pbrMetallicRoughness.baseColorTexture = { index: textures.color(state, surface.texture) };
       if (surface.cutout) Object.assign(definition, { alphaMode: "MASK", alphaCutoff: 0.5 });
     }
+    if (source?.normal) definition.normalTexture = { index: textures.normal(state, surface.texture) };
     materials.push(definition);
     const material = materials.length - 1;
     if (!faces.length) continue;
@@ -220,18 +224,59 @@ function plantMesh(out, materials, state, geometry, { windData = "attributes" } 
   return { mesh: { primitives, extras: { plants3dWind: windMetadata(state, maxLevel, windData) } }, primitives, weights };
 }
 
-// Procedural bark and leaf textures as images 0 and 1, and their normal maps as 2 and 3. No TANGENT attribute
-// is written: glTF clients derive MikkTSpace tangents from the normals and UVs.
-function addTextures(out, data) {
-  const { bark, leaf, barkNormal, leafNormal } = materialTextures();
-  const names = ["Bark", "Leaf", "Bark normal", "Leaf normal"];
-  data.images = [bark, leaf, barkNormal, leafNormal].map((texture, index) =>
-    ({ bufferView: out.view(png(texture)), mimeType: "image/png", name: names[index] }));
-  data.samplers = [
-    { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
-    { magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }
-  ];
-  data.textures = [{ sampler: 0, source: 0 }, { sampler: 1, source: 1 }, { sampler: 0, source: 2 }, { sampler: 1, source: 3 }];
+// Images and textures, added on first use and shared between materials and plants: procedural bark and leaf
+// textures and normal maps (PNG), and imported images embedded as they are (PNG or JPEG). Bark repeats; leaves and
+// petals clamp. `finish(data)` writes them into the glTF JSON when any were used.
+function textureTable(out) {
+  const images = [], textures = [], byKey = new Map();
+  const names = { bark: "Bark", leaf: "Leaf", petal: "Petal" };
+  function texture(key, wrap, name, encode) {
+    const id = key + (wrap ? ":repeat" : ":clamp");
+    if (!byKey.has(id)) {
+      let image = images.findIndex(entry => entry.key === key);
+      if (image < 0) {
+        const { bytes, mime } = encode();
+        images.push({ key, entry: { bufferView: out.view(bytes), mimeType: mime, name } });
+        image = images.length - 1;
+      }
+      textures.push({ sampler: wrap ? 0 : 1, source: image });
+      byKey.set(id, textures.length - 1);
+    }
+    return byKey.get(id);
+  }
+  function imported(state, slot) {
+    const source = state.images[slot];
+    if (!isEmbedded(source)) {
+      throw new PlantsError("INVALID_IMAGE", "Image " + slot + " (" + source + ") is a file path; embed it as a data URL " +
+        "before exporting (the CLI does this for you)", { field: "images." + slot });
+    }
+    const { mime, bytes } = parseDataUrl(source, slot);
+    imageInfo(bytes, slot);
+    return { mime, bytes };
+  }
+  function pick(state, slot, kind) {
+    const key = kind === "color" ? slot : slot + "Normal";
+    const label = names[slot] + (kind === "color" ? "" : " normal");
+    if (textureSources(state)[slot][kind] === "image") {
+      return texture("image:" + state.images[key], wraps[slot], label + " (imported)", () => imported(state, key));
+    }
+    const built = (slot === "bark" ? "bark" : "leaf") + (kind === "color" ? "" : "Normal");
+    return texture("procedural:" + built, wraps[slot], label.replace("Petal", "Leaf"),
+      () => ({ bytes: png(materialTextures()[built]), mime: "image/png" }));
+  }
+  return {
+    color: (state, slot) => pick(state, slot, "color"),
+    normal: (state, slot) => pick(state, slot, "normal"),
+    finish(data) {
+      if (!textures.length) return;
+      data.images = images.map(image => image.entry);
+      data.samplers = [
+        { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
+        { magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }
+      ];
+      data.textures = textures;
+    }
+  };
 }
 
 export const windDataModes = ["attributes", "uv"];
@@ -244,14 +289,15 @@ export function glb(input, { animation = "none", meshAtAge, windData = "attribut
   const geometry = meshAtAge?.(age) ?? mesh({ ...state, age });
   const out = writer();
   const materials = [];
-  const { mesh: plant, primitives, weights } = plantMesh(out, materials, state, geometry, { windData });
+  const textures = textureTable(out);
+  const { mesh: plant, primitives, weights } = plantMesh(out, materials, textures, state, geometry, { windData });
   const data = {
     asset: { version: "2.0", generator: "Plants 3D Studio" },
     scene: 0, scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0, name: "Plant" }],
     meshes: [plant], materials, accessors: out.accessors, bufferViews: out.views, buffers: []
   };
-  if (state.textures === "procedural") addTextures(out, data);
+  textures.finish(data);
 
   function animate(name, times, frames, keyWeights) {
     const targets = frames.map(frame => ({
@@ -290,8 +336,9 @@ export function glb(input, { animation = "none", meshAtAge, windData = "attribut
 export function glbScene(assets, instances, { name = "Forest" } = {}) {
   const out = writer();
   const materials = [];
+  const textures = textureTable(out);
   const meshes = assets.map(asset => {
-    const { mesh: plant } = plantMesh(out, materials, project(asset.state), asset.geometry);
+    const { mesh: plant } = plantMesh(out, materials, textures, project(asset.state), asset.geometry);
     return { ...plant, name: asset.name, ...(asset.extras ? { extras: asset.extras } : {}) };
   });
   const nodes = [{ name, children: instances.map((_, i) => i + 1) }, ...instances.map(instance => ({
@@ -306,7 +353,7 @@ export function glbScene(assets, instances, { name = "Forest" } = {}) {
     scene: 0, scenes: [{ nodes: [0] }], nodes, meshes, materials,
     accessors: out.accessors, bufferViews: out.views, buffers: []
   };
-  if (assets.some(asset => project(asset.state).textures === "procedural")) addTextures(out, data);
+  textures.finish(data);
   return out.finish(data);
 }
 

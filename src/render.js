@@ -1,9 +1,10 @@
 // Dependency-free software renderer for PNG previews (no browser or GPU needed).
 // Uses the Studio viewport's orthographic camera and shading so previews match the editor.
-import { materialTextures, png } from "./textures.js";
+import { png, texturePixels, wraps } from "./textures.js";
 import { invalid } from "./errors.js";
+import { imageDecoder, undecodedSlots } from "./images.js";
 import { foliageTints } from "./season.js";
-import { faceGroups, surfaceColors, surfaces } from "./surfaces.js";
+import { faceGroups, materialColors, surfaces } from "./surfaces.js";
 
 export const views = {
   front: { yaw: 0, pitch: 0 },
@@ -43,7 +44,7 @@ function sample(texture, u, v, wrap) {
 
 // Renders one view into an RGBA buffer of size × size. `frame` ({ centerX, centerY, extent } in view units) fixes
 // the framing instead of fitting the plant, so billboard cells line up with their quads.
-function renderView(state, geometry, view, size, background, frame) {
+function renderView(state, geometry, view, size, background, frame, decode = () => null) {
   const project = camera(view);
   const points = geometry.vertices.map(project);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -87,13 +88,14 @@ function renderView(state, geometry, view, size, background, frame) {
     }
   }
 
-  const textured = state.textures === "procedural";
-  const { bark, leaf } = materialTextures();
+  const textures = texturePixels(state, decode);
   const palette = foliageTints(state, geometry);
-  const tints = surfaceColors(state, Boolean(palette)).map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  const tints = materialColors(state, Boolean(palette), slot => textures[slot].imageColor)
+    .map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
   faceGroups(geometry).forEach((faces, group) => {
     const surface = surfaces[group];
-    const texture = surface.texture === "bark" ? bark : surface.texture ? leaf : null;
+    const texture = surface.texture ? textures[surface.texture].color : null;
+    const wrap = surface.texture ? wraps[surface.texture] : false;
     for (const face of faces) {
       for (let k = 1; k + 1 < face.length; k++) {
         const ids = [face[0] - 1, face[k] - 1, face[k + 1] - 1];
@@ -117,10 +119,10 @@ function renderView(state, geometry, view, size, background, frame) {
             const index = y * full + x;
             if (z <= depth[index]) continue;
             let texel = null;
-            if (textured && texture) {
+            if (texture) {
               const u = w0 * uvs[0][0] + w1 * uvs[1][0] + w2 * uvs[2][0];
               const v = w0 * uvs[0][1] + w1 * uvs[1][1] + w2 * uvs[2][1];
-              texel = sample(texture, u, v, group === 0);
+              texel = sample(texture, u, v, wrap);
               if (surface.cutout && texel[3] < 128) continue;
             }
             const nx = w0 * normals[0][0] + w1 * normals[1][0] + w2 * normals[2][0];
@@ -159,29 +161,38 @@ function renderView(state, geometry, view, size, background, frame) {
   return pixels;
 }
 
-// Renders the given views side by side and returns { png, width, height, views }.
-export function renderPreview(state, geometry, { views: names = ["front", "side", "top"], size = 512, background = "#dfe5e1", deflate } = {}) {
+function imageWarnings(state, decode) {
+  return undecodedSlots(state, decode).map(slot => "Image " + slot + " is not shown in the preview (only embedded PNGs " +
+    "are decoded here); exports still include it.");
+}
+
+// Renders the given views side by side and returns { png, width, height, views, warnings }. `inflate` (Node's
+// zlib.inflateSync) lets imported PNG textures show; JPEGs are listed in warnings and drawn without their image.
+export function renderPreview(state, geometry, { views: names = ["front", "side", "top"], size = 512, background = "#dfe5e1",
+  deflate, inflate } = {}) {
   if (!Array.isArray(names) || !names.length || names.length > 5 || names.some(name => !Object.hasOwn(views, name))) {
     throw invalid("views", "Choose 1 to 5 views", Object.keys(views));
   }
   if (!Number.isInteger(size) || size < 64 || size > 2048) throw invalid("size", "Size must be an integer between 64 and 2048");
   const fill = parseColor(background, "background");
+  const decode = imageDecoder({ inflate });
   const width = size * names.length, height = size;
   const pixels = new Uint8Array(width * height * 4);
   names.forEach((name, column) => {
-    const tile = renderView(state, geometry, views[name], size, fill);
+    const tile = renderView(state, geometry, views[name], size, fill, undefined, decode);
     for (let y = 0; y < size; y++) {
       pixels.set(tile.subarray(y * size * 4, (y + 1) * size * 4), (y * width + column * size) * 4);
     }
   });
-  return { png: png({ width, height, pixels }, { deflate }), width, height, views: names };
+  return { png: png({ width, height, pixels }, { deflate }), width, height, views: names, warnings: imageWarnings(state, decode) };
 }
 
 // Billboard impostor atlas: the plant rendered with a transparent background from `planes` directions evenly spread
 // over 180° (each plane is seen from both sides), cells side by side. Every cell shares one square frame of `extent`
 // metres centred on the trunk axis, so a quad of that size at the plant's origin reproduces the crown silhouette.
 // Transparent texels take their nearest opaque colour so mipmaps keep no dark halo.
-export function billboardAtlas(state, geometry, { planes = 3, size = 512 } = {}) {
+export function billboardAtlas(state, geometry, { planes = 3, size = 512, inflate } = {}) {
+  const decode = imageDecoder({ inflate });
   if (!Number.isInteger(planes) || planes < 1 || planes > 8) throw invalid("billboard.planes", "Billboard planes must be 1-8");
   if (!Number.isInteger(size) || size < 64 || size > 2048) throw invalid("billboard.size", "Billboard size must be 64-2048 pixels");
   let radius = 0, bottom = Infinity, top = -Infinity;
@@ -199,11 +210,11 @@ export function billboardAtlas(state, geometry, { planes = 3, size = 512 } = {})
   const cells = [];
   for (let k = 0; k < planes; k++) {
     const yaw = Math.PI * k / planes;
-    const tile = bleed(renderView(state, geometry, { yaw, pitch: 0 }, size, null, frame), size);
+    const tile = bleed(renderView(state, geometry, { yaw, pitch: 0 }, size, null, frame, decode), size);
     for (let y = 0; y < size; y++) pixels.set(tile.subarray(y * size * 4, (y + 1) * size * 4), (y * width + k * size) * 4);
     cells.push({ yaw, uv: [k / planes, 0, (k + 1) / planes, 1] });
   }
-  return { width, height: size, pixels, extent, bottom: base, top, radius, cells };
+  return { width, height: size, pixels, extent, bottom: base, top, radius, cells, warnings: imageWarnings(state, decode) };
 }
 
 function bleed(tile, size) {

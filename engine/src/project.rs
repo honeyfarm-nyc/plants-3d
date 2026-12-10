@@ -269,6 +269,15 @@ pub struct Project {
     pub wall: Option<f64>,
     pub shade: f64,
     pub lod: u32,
+    /// Bark texture repeats around (u) and per metre along (v) each branch, and their offsets.
+    #[serde(default = "one_f64")]
+    pub bark_tile_u: f64,
+    #[serde(default = "one_f64")]
+    pub bark_tile_v: f64,
+    #[serde(default)]
+    pub bark_offset_u: f64,
+    #[serde(default)]
+    pub bark_offset_v: f64,
     #[serde(default)]
     pub volumes: Vec<Volume>,
     pub graph: Graph,

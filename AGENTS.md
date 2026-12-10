@@ -18,7 +18,8 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/glb.js` | GLB geometry, materials, wind attributes and metadata (docs/wind.md), animation, billboard impostors, and instanced multi-plant scenes (`glbScene`) |
 | `src/authoring.js` | Shape edits, viewport drag math, and undo/redo history |
 | `src/season.js` | Seasonal foliage profiles (deciduous and evergreen), validation, effective leaf colour, and per-leaf palette tints for renderers and GLB |
-| `src/textures.js` | Procedural bark and leaf textures, their tangent-space normal maps (glTF convention, from the same height fields), and the dependency-free PNG encoder. `glb.js` writes tangents for them; the viewport shaders derive a tangent frame from screen-space derivatives |
+| `src/images.js`, `apps/cli/images.js` | Imported image textures: slots, data-URL and path validation, PNG/JPEG headers, a dependency-free PNG decoder for the software renderer; the CLI side resolves paths against the project or spec and embeds them before export |
+| `src/textures.js` | Procedural bark and leaf textures, which surfaces use them or imported images (`textureSources`, `texturePixels`), their tangent-space normal maps (glTF convention, from the same height fields), and the dependency-free PNG encoder. `glb.js` writes tangents for them; the viewport shaders derive a tangent frame from screen-space derivatives |
 | `apps/studio/` | Shared editor, node controls, and project import/export |
 | `apps/studio/viewport.js` | GPU mesh renderer: WebGPU, then WebGL2; Studio falls back to Canvas 2D |
 | `src/errors.js` | Structured error codes and exit codes shared by the CLI and agent tools |
@@ -55,7 +56,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js tests/library.test.js tests/usd.test.js tests/crown.test.js tests/light.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js tests/library.test.js tests/usd.test.js tests/crown.test.js tests/light.test.js tests/images.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

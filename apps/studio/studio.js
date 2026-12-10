@@ -1,5 +1,7 @@
 import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, flowerShapes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
-import { faceGroups, surfaceColors } from "./core/surfaces.js";
+import { faceGroups, materialColors } from "./core/surfaces.js";
+import { texturePixels } from "./core/textures.js";
+import { imageSlots, isEmbedded } from "./core/images.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 import { usda } from "./core/usd.js";
 
@@ -188,6 +190,102 @@ document.addEventListener("keydown", event => {
   restoreEdit(key === "y" || event.shiftKey ? "redo" : "undo");
 });
 
+// Imported images: decoded once per source (downscaled to at most 2048 px) for the GPU viewport. File paths from a
+// project saved by the CLI cannot be read here; they are reported and drawn without their image.
+const decodedImages = new Map();
+let textureCache = { key: null, set: {} }, gpuTextures = null, gpuTexturesOwner = null;
+
+function decodeImage(source) {
+  if (decodedImages.has(source)) return;
+  decodedImages.set(source, null);
+  if (!isEmbedded(source)) {
+    status("Image " + source + " is a file path; choose the file again in Output to embed it");
+    return;
+  }
+  // An <img> rather than fetch(): the page's content security policy allows data: images but not data: fetches.
+  new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("unreadable image"));
+    image.src = source;
+  }).then(bitmap => {
+    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale)), height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(bitmap, 0, 0, width, height);
+    const pixels = new Uint8Array(context.getImageData(0, 0, width, height).data.buffer);
+    decodedImages.set(source, { width, height, pixels });
+    textureCache.key = null;
+    draw();
+  }).catch(error => status("Could not decode image: " + error.message));
+}
+
+// Texture pixels for the current materials, rebuilt only when the texture mode or an image changes.
+function currentTextures() {
+  const key = state.textures + "|" + Object.keys(imageSlots).map(slot => state.images[slot] ?? "").join("|");
+  if (textureCache.key !== key) {
+    for (const source of Object.values(state.images)) decodeImage(source);
+    textureCache = { key, set: texturePixels(state, source => decodedImages.get(source) ?? null) };
+  }
+  return textureCache.set;
+}
+
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+// Output node: one row per image slot with a preview, a file picker (PNG or JPEG) and a clear button.
+function imageControls() {
+  const box = document.createElement("div");
+  box.className = "images";
+  for (const [slot, title] of Object.entries(imageSlots)) {
+    const row = document.createElement("div");
+    row.className = "field image-slot";
+    const name = document.createElement("span");
+    name.textContent = title;
+    const preview = document.createElement("img");
+    preview.alt = "";
+    const source = state.images[slot];
+    if (isEmbedded(source)) preview.src = source;
+    preview.hidden = !isEmbedded(source);
+    const pick = document.createElement("input");
+    pick.type = "file";
+    pick.accept = "image/png,image/jpeg";
+    pick.id = "image-" + slot;
+    pick.onchange = async () => {
+      const file = pick.files?.[0];
+      if (!file) return;
+      try {
+        setProject({ ...state, images: { ...state.images, [slot]: await readImage(file) } });
+        showStage(stage);
+      } catch (error) {
+        status(error.message);
+      }
+    };
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.textContent = "Clear";
+    clear.disabled = !source;
+    clear.onclick = () => {
+      const images = { ...state.images };
+      delete images[slot];
+      setProject({ ...state, images });
+      showStage(stage);
+    };
+    row.append(name, preview, pick, clear);
+    box.append(row);
+  }
+  return box;
+}
+
 function showStage(index) {
   stage = index;
   const node = stages[index];
@@ -286,6 +384,7 @@ function showStage(index) {
       label.append(select);
       return label;
     }
+    if (key === "images") return imageControls();
     if (key === "textures") {
       const label = document.createElement("label");
       label.className = "field";
@@ -454,7 +553,8 @@ function draw() {
     }
   }
   const tints = foliageTints(state, geometry);
-  const colors = surfaceColors(state, Boolean(tints)).map(color =>
+  const textureSet = currentTextures();
+  const colors = materialColors(state, Boolean(tints), slot => textureSet[slot]?.imageColor).map(color =>
     [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
   if (gpu) {
     const key = tints ? state.season + ":" + state.seed + ":" + state.seasons[state.season].leafColors.join() : "";
@@ -463,8 +563,13 @@ function draw() {
       uploaded = geometry;
       uploadedTints = key;
     }
+    if (gpuTextures !== textureSet || gpuTexturesOwner !== gpu) {
+      gpu.setTextures(textureSet);
+      gpuTextures = textureSet;
+      gpuTexturesOwner = gpu;
+    }
     gpu.render({ width, height, cosY, sinY, cosP, sinP, centerUp: trunkHeight * 0.47, pixels,
-      colors: colors.map(rgb => rgb.map(value => value / 255)), textured: state.textures !== "none" });
+      colors: colors.map(rgb => rgb.map(value => value / 255)) });
   } else paintFaces();
   function paintFaces() {
   const projected = geometry.vertices.map(screen);

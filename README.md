@@ -100,6 +100,11 @@ plant from sapling to maturity and interpolates those samples over five seconds.
 - In the **Output** node, set bark and foliage colors and choose a level of detail.
   Set **Materials** to **Procedural textures** for furrowed bark and leaf-shaped
   cutout foliage. The viewport and GLB export use the same textures.
+  Below it, choose your own PNG or JPEG images for bark, leaves, and petals, each
+  with an optional normal map; leaf and petal images use their alpha channel as the
+  cut-out. **Bark repeats** and **offset** tile the bark texture. Images are saved
+  inside the project and embedded in GLB exports. From the CLI, pass
+  `--bark-image bark.jpg --leaf-image leaf.png` (and `--bark-normal-image`, …).
   **Export GLB** includes UVs, material slots, branch pivots, and wind weights.
   The export menu adds sampled **Growth** or looping **Wind** animation.
   **Export OBJ** writes static geometry, UVs, and normals.
@@ -352,7 +357,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, spatial shade boxes, stepped light competition (self-shading and neighbouring crowns, with shedding of shaded branches), and dated pruning with regrowth | Shade-avoidance stretching, root competition, and full light simulation across a whole forest |
 | Runtime assets | Three detail levels, billboard impostors with silhouette atlases, branch pivots, wind weights, hierarchy levels and phases (also packable into UV channels), and animated wind GLB | Detail transitions, octahedral impostors, and engine integration plugins |
-| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures with normal maps in the viewport and GLB, UVs, OBJ with MTL materials, OpenUSD (`.usda`) validated with OpenUSD, GLB validated in Blender, and [engine import guides](docs/engines.md) | Image texture import, normal maps, UV editing, and richer Blender and game-engine workflows |
+| Materials and export | Bark, foliage, flower, and fruit colors, procedural bark and cutout leaf textures with normal maps in the viewport and GLB, imported PNG/JPEG textures and normal maps with bark tiling, UVs, OBJ with MTL materials, OpenUSD (`.usda`) validated with OpenUSD, GLB validated in Blender, and [engine import guides](docs/engines.md) | UV editing, and richer Blender and game-engine workflows |
 | Platforms and automation | Windows/Linux/macOS desktop packaging, Android/iOS native projects, build workflows, CLI generation, an npm package of the engine and exporters, and automated tests | Signed desktop and mobile releases, device testing, and batch preset generation |
 
 The same project format and engine will remain the basis for both interactive

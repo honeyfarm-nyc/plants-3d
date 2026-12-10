@@ -2,11 +2,14 @@
 import { categories, connections, defaultGraph, leafSources, fields, forms, flowerShapes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
+import { imageSlots } from "./images.js";
+
+const kebabCase = text => text.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
 import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.4.0";
 
-const units = { selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { barkTileU: "repeats around", barkTileV: "repeats per metre", barkOffsetU: "fraction 0-1", barkOffsetV: "fraction 0-1", selfShading: "fraction 0-1", regrowth: "fraction 0-1", lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", flowerDepth: "multiple of the shape's usual length", flowerFlare: "fraction 0-1", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -59,7 +62,11 @@ const descriptions = {
   lod: "Level of detail: 0 full, 1 reduced, 2 lowest (drops twigs).",
   barkColor: "Bark base colour, #RRGGBB.",
   leafColor: "Foliage base colour, #RRGGBB.",
-  textures: "Material detail: solid colours or procedural bark and leaf-cutout textures."
+  textures: "Material detail: solid colours or procedural bark and leaf-cutout textures (with normal maps). Imported images (images) replace the procedural texture of their surface either way.",
+  barkTileU: "How many times the bark texture repeats around each branch (procedural or imported).",
+  barkTileV: "How many times the bark texture repeats per metre along each branch.",
+  barkOffsetU: "Bark texture offset around branches, in texture widths (0-1).",
+  barkOffsetV: "Bark texture offset along branches, in texture heights (0-1)."
 };
 const flag = key => key.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
 
@@ -100,6 +107,9 @@ export function catalogue() {
     description: "Seasonal foliage: spring emergence, summer, autumn colour and leaf drop, winter dormancy. Uses project.seasons (copied from the preset; deciduous defaults otherwise). Structure, seed, and edits are unchanged." };
   parameters.textures = { flag: "--textures", type: "enum", values: Object.keys(textureModes),
     default: "none", description: descriptions.textures };
+  parameters.images = { type: "object", default: {}, slots: imageSlots,
+    flags: Object.fromEntries(Object.keys(imageSlots).map(slot => [slot, "--" + kebabCase(slot) + "-image FILE|none"])),
+    description: "Imported PNG or JPEG textures by slot: bark, barkNormal, leaf, leafNormal, petal, petalNormal. Each value is a data:image/png or data:image/jpeg base64 URL (embedded) or a .png/.jpg/.jpeg path, resolved relative to the project file (CLI flags: relative to the working directory; when --output writes a project, paths are stored relative to it). Colour images replace the procedural texture of their surface and show at full colour (the bark, leaf or flower colour no longer tints them); leaf and petal images use their alpha channel as the cut-out, so use PNGs with transparency. Normal maps use the glTF/OpenGL convention (green up). Bark tiling: barkTileU, barkTileV, barkOffsetU, barkOffsetV. GLB embeds the images; PNG previews show embedded PNGs only." };
   return {
     tool: "plants-3d",
     version: cliVersion,
@@ -235,6 +245,11 @@ export function schema() {
   properties.seasons = { type: "object", required: seasonNames, additionalProperties: false,
     properties: Object.fromEntries(seasonNames.map(name => [name, profile])),
     description: "Seasonal foliage table, copied from the preset when applied." };
+  properties.images = { type: "object", additionalProperties: false, default: {},
+    properties: Object.fromEntries(Object.keys(imageSlots).map(slot => [slot, { type: "string", maxLength: 23000000,
+      pattern: "^(data:image/(png|jpeg);base64,[A-Za-z0-9+/]*={0,2}|.*\\.([Pp][Nn][Gg]|[Jj][Pp][Ee]?[Gg]))$",
+      description: imageSlots[slot] + ": data URL or .png/.jpg/.jpeg path." }])),
+    description: "Imported image textures by slot." };
   properties.textures = { enum: Object.keys(textureModes), default: "none", description: descriptions.textures };
   properties.volumes = { type: "array", maxItems: 32, items: { oneOf: [
     { type: "object", required: ["kind", "min", "max"], additionalProperties: false,

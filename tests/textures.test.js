@@ -64,13 +64,14 @@ test("GLB export embeds textures only when requested", () => {
 
   const textured = document(glb({ branches: 3, textures: "procedural" }));
   assert.equal(textured.images.length, 4);
-  assert.deepEqual(textured.images.map(image => image.name), ["Bark", "Leaf", "Bark normal", "Leaf normal"]);
+  assert.deepEqual(textured.images.map(image => image.name), ["Bark", "Bark normal", "Leaf", "Leaf normal"]);
   assert.ok(textured.images.every(image => image.mimeType === "image/png" && Number.isInteger(image.bufferView)));
-  assert.deepEqual(textured.textures, [{ sampler: 0, source: 0 }, { sampler: 1, source: 1 }, { sampler: 0, source: 2 },
+  assert.deepEqual(textured.textures, [{ sampler: 0, source: 0 }, { sampler: 0, source: 1 }, { sampler: 1, source: 2 },
     { sampler: 1, source: 3 }]);
-  assert.equal(textured.materials[0].pbrMetallicRoughness.baseColorTexture.index, 0);
-  assert.equal(textured.materials[1].pbrMetallicRoughness.baseColorTexture.index, 1);
-  assert.deepEqual([textured.materials[0].normalTexture, textured.materials[1].normalTexture], [{ index: 2 }, { index: 3 }]);
+  const image = (material, kind) => textured.images[textured.textures[kind === "normal"
+    ? material.normalTexture.index : material.pbrMetallicRoughness.baseColorTexture.index].source].name;
+  assert.deepEqual([image(textured.materials[0]), image(textured.materials[0], "normal")], ["Bark", "Bark normal"]);
+  assert.deepEqual([image(textured.materials[1]), image(textured.materials[1], "normal")], ["Leaf", "Leaf normal"]);
   assert.equal(textured.materials.slice(2).filter(m => m.normalTexture).length, 0, "untextured surfaces get no normal map");
   assert.ok(textured.meshes[0].primitives.every(p => Number.isInteger(p.attributes.TANGENT)));
   assert.equal(plainDoc.meshes[0].primitives[0].attributes.TANGENT, undefined);

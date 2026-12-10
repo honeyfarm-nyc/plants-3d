@@ -7,7 +7,7 @@ surfaces are left out). Pick the format by what the destination needs:
 | --- | --- | --- | --- |
 | Geometry, normals, UVs | ✓ | ✓ | ✓ |
 | Materials | PBR colours, roughness, double-sided | UsdPreviewSurface colours, roughness, double-sided | Diffuse colours |
-| Textures | Procedural bark and cutout leaf PNGs with normal maps and tangents (embedded) | — | — |
+| Textures | Procedural bark and cutout leaf PNGs, or imported PNG/JPEG images (bark, leaf, petal), with normal maps and tangents (embedded) | — | — |
 | Seasonal leaf tints | Vertex colours | — | — |
 | Wind data ([docs/wind.md](wind.md)) | Custom attributes or UV channels | — | — |
 | Animation | Growth (morph targets) or baked wind sway | — | — |

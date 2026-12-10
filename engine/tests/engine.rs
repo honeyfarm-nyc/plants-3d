@@ -605,3 +605,21 @@ fn plants_engine_segment_id_ok(id: &str) -> bool {
     let numbered = |s: &str, prefix: &str| s.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.len() <= 3 && !n.starts_with('0') && n.chars().all(|c| c.is_ascii_digit()));
     numbered(head, "branch-") && rest.len() <= 12 && rest.iter().all(|s| numbered(s, "twig-"))
 }
+
+#[test]
+fn bark_tiling_scales_and_offsets_only_the_bark_uvs() {
+    let plain_project = project(json!({ "branches": 2, "leaves": 2 }));
+    let tiled_project = project(json!({ "branches": 2, "leaves": 2, "barkTileU": 2, "barkTileV": 3, "barkOffsetU": 0.25,
+        "barkOffsetV": 0.5 }));
+    let tree = grow(&plain_project);
+    let (plain, tiled) = (mesh(&plain_project, &tree), mesh(&tiled_project, &tree));
+    assert_eq!(plain.vertices, tiled.vertices);
+    let side: std::collections::HashSet<usize> = plain.wood.iter().filter(|face| face.len() == 4).flatten().map(|&i| i - 1).collect();
+    assert!(!side.is_empty());
+    for &i in &side {
+        let ([u, v], [tu, tv]) = (plain.uv[i], tiled.uv[i]);
+        assert!((tu - (u * 2.0 + 0.25)).abs() < 1e-9 && (tv - (v * 3.0 + 0.5)).abs() < 1e-9, "vertex {i}");
+    }
+    let leaves: Vec<usize> = plain.foliage.iter().flatten().map(|&i| i - 1).collect();
+    assert!(leaves.iter().all(|&i| plain.uv[i] == tiled.uv[i]), "leaf UVs are unchanged");
+}

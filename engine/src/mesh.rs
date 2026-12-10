@@ -95,7 +95,9 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
                     (Some(j), 0) => j.blend(point, radial),
                     _ => radial,
                 };
-                m.vertex(point, [side as f64 / sides as f64, v0 + fraction * length], normal, p.wall);
+                let texture = [side as f64 / sides as f64 * p.bark_tile_u + p.bark_offset_u,
+                    (v0 + fraction * length) * p.bark_tile_v + p.bark_offset_v];
+                m.vertex(point, texture, normal, p.wall);
                 if side < sides && ring < rings {
                     let index = first + ring * stride + side;
                     m.wood.push(vec![index, index + 1, index + stride + 1, index + stride]);

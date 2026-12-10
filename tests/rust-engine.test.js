@@ -30,6 +30,7 @@ export const parityInputs = [
   { branches: 6, leaves: 8, season: "winter" },
   { ...presets["common-foxglove"].settings, lod: 1 },
   { ...presets["wild-daffodil"].settings },
+  { branches: 4, twigs: 2, leaves: 3, barkTileU: 3, barkTileV: 0.5, barkOffsetU: 0.2, barkOffsetV: 0.7, weld: 0.5 },
   { phototropism: 1, lightElevation: 0, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } },
   { form: "stem", height: 0.35, stemDiameter: 0.006, branches: 5, twigs: 1, leaves: 6, leafSize: 0.05, leafWidth: 0.6,
     leafAngle: 20, gravity: 0.3, curvature: 0.2 },

@@ -45,7 +45,8 @@ export function loadWasmEngine() {
     return {
       kind: "wasm",
       generate(project, ages, backend, includeMesh = false, summary = false) {
-        const response = call({ id: ++sequence, project, ages, backend, includeMesh, summary });
+        // Imported images can be megabytes and the engine never reads them, so they stay out of the request.
+        const response = call({ id: ++sequence, project: { ...project, images: undefined }, ages, backend, includeMesh, summary });
         if (response.error !== undefined) throw new Error(response.error);
         return response.result;
       }
