@@ -125,6 +125,21 @@ plant from sapling to maturity and interpolates those samples over five seconds.
   Canvas 2D painter when neither is available. The status bar names the renderer.
   Add `?renderer=webgl2` or `?renderer=canvas` to the Studio URL to force a path.
 
+### Smaller GLBs and GPU instancing
+
+`--quantize` stores a GLB with 16-bit positions and 8-bit normals (`KHR_mesh_quantization`), about 20% smaller for a
+typical tree. Forest specs take `"instancing": "gpu"`, which draws every tree of an asset in one call
+(`EXT_mesh_gpu_instancing`; 15 draw calls instead of 1,254 for a 500-tree birch and pine forest), and `"quantize": true`.
+Both are required extensions, so check that your engine supports them; plain nodes remain the default.
+
+### Colliders for game engines
+
+Set **Colliders** on the Output node (`colliders`, up to 64) to add collision capsules for the thickest wood; **Collider
+min thickness** (`colliderMin`) sets the thinnest branch that gets one, as a fraction of the trunk. Studio outlines
+them in blue. GLB exports add them as static `KHR_physics_rigid_bodies` capsule nodes named after their segments (and
+list them in the plant node's `plants3dColliders` extras); USD exports add `UsdPhysics` capsules. For example,
+`node apps/cli/main.js export --preset english-oak --colliders 24 --output oak.glb`.
+
 ### Roots
 
 Trees no longer stop abruptly at the ground. On the **Roots** node (woody plants), **Trunk flare** (`rootFlare`)

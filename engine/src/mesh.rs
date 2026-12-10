@@ -16,6 +16,15 @@ pub struct Part {
     pub pivot: Vec3,
 }
 
+/// A capsule between the centres of its two end spheres, following one span of a segment.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct Collider {
+    pub id: String,
+    pub start: Vec3,
+    pub end: Vec3,
+    pub radius: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct Mesh {
     pub vertices: Vec<Vec3>,
@@ -35,6 +44,9 @@ pub struct Mesh {
     /// Cactus spines at the areoles (spine colour, untextured).
     #[serde(default)]
     pub spines: Vec<Vec<usize>>,
+    /// Collision capsules for the thickest wood (see `colliders`), largest first.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub colliders: Vec<Collider>,
     pub parts: Vec<Part>,
 }
 
@@ -50,11 +62,41 @@ impl Mesh {
     }
 }
 
+/// Capsules for the thickest wood: each segment at least `collider_min` of the trunk's base radius thick is split into
+/// one span per spine node (at most four) so the capsules follow its curve; the `colliders` largest by volume are kept.
+pub fn colliders(p: &Project, tree: &Tree) -> Vec<Collider> {
+    let Some(trunk) = tree.segments.first() else { return Vec::new() };
+    if p.colliders == 0 {
+        return Vec::new();
+    }
+    let threshold = trunk.radius * p.collider_min;
+    let mut spans = Vec::new();
+    for item in &tree.segments {
+        if item.radius < threshold || hypot(subtract(item.end, item.start)) < 1e-6 {
+            continue;
+        }
+        let pieces = item.nodes.as_ref().map_or(1, |nodes| nodes.len() + 1).min(4);
+        for k in 0..pieces {
+            let (a, b) = (k as f64 / pieces as f64, (k + 1) as f64 / pieces as f64);
+            let radius = (radius_at(p, item, a) + radius_at(p, item, b)) * 0.5;
+            if radius < threshold * 0.5 {
+                continue;
+            }
+            let id = if pieces == 1 { item.id.clone() } else { format!("{}#{}", item.id, k + 1) };
+            spans.push(Collider { id, start: centerline(item, a), end: centerline(item, b), radius });
+        }
+    }
+    let volume = |c: &Collider| hypot(subtract(c.end, c.start)) * c.radius * c.radius;
+    spans.sort_by(|a, b| volume(b).total_cmp(&volume(a)));
+    spans.truncate(p.colliders as usize);
+    spans
+}
+
 pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
     let lod = p.lod.min(2) as usize;
     let sides_by_level = [[12usize, 8, 5], [8, 5, 3], [5, 3, 0]][lod];
     let base_rings = [6usize, 4, 2][lod];
-    let mut m = Mesh::default();
+    let mut m = Mesh { colliders: colliders(p, tree), ..Mesh::default() };
     let index: HashMap<&str, &Segment> = tree.segments.iter().map(|s| (s.id.as_str(), s)).collect();
     // Bark texture v where each segment starts, so welded children continue their parent's bark.
     let mut v_start: HashMap<&str, f64> = HashMap::new();

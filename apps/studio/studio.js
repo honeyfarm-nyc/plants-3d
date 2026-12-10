@@ -595,6 +595,19 @@ function draw() {
   }
   }
   graphics = overlay;
+  // Collision capsules, when the Output node asks for them, as translucent outlines over the wood.
+  for (const { start, end, radius } of geometry.colliders ?? []) {
+    const [a, b] = [screen(start), screen(end)];
+    const scale = Math.max(Math.hypot(...screen([start[0], start[1] + radius, start[2]]).slice(0, 2).map((v, i) => v - a[i])),
+      Math.hypot(...screen([start[0] + radius, start[1], start[2]]).slice(0, 2).map((v, i) => v - a[i])));
+    graphics.lineCap = "round";
+    path([a, b]);
+    graphics.lineWidth = Math.max(2, scale * 2);
+    graphics.strokeStyle = "#5fc8e855";
+    graphics.stroke();
+    graphics.lineWidth = 1;
+    graphics.lineCap = "butt";
+  }
   pickSegments = visibleSegments(tree.segments, state.lod).map(item => ({
     item, points: Array.from({ length: 7 }, (_, i) => screen(centerline(item, i / 6)))
   }));

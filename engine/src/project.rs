@@ -109,6 +109,10 @@ fn spine_length() -> f64 {
     0.03
 }
 
+fn collider_min() -> f64 {
+    0.25
+}
+
 fn pinnate() -> String {
     "pinnate".into()
 }
@@ -289,6 +293,12 @@ pub struct Project {
     pub spine_length: f64,
     /// Trunk flare at the ground (0-1), and woody roots: count, base radius as a fraction of the trunk's, length as a
     /// multiple of the default, and buttress (0-1: roots start higher and are tall, narrow planks near the trunk).
+    /// Collision capsules for game engines: at most `colliders` (0 = none) for wood at least `collider_min` of the
+    /// trunk's base radius thick.
+    #[serde(default)]
+    pub colliders: u32,
+    #[serde(default = "collider_min")]
+    pub collider_min: f64,
     #[serde(default)]
     pub root_flare: f64,
     #[serde(default)]

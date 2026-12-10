@@ -65,7 +65,7 @@ const help = `Plants 3D CLI
   --volume shade|neighbor:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
   --textures none|procedural --season none|spring|summer|autumn|winter --json
   --views front,side,back,top,iso --size 64-2048 --background '#RRGGBB'|transparent
-  --format obj|glb|usda --animation none|growth|wind --wind-data attributes|uv
+  --format obj|glb|usda --animation none|growth|wind --wind-data attributes|uv --quantize
   --billboard --billboard-planes 1-8 --billboard-size 64-2048 --backend js|cpu|auto|cuda
   --prune ID[@AGE] --restore ID --restore-all --pin ID=X,Y,Z --unpin ID
   --bend ID=X,Y,Z --unbend ID --spine ID=X,Y,Z;X,Y,Z --unspine ID
@@ -97,6 +97,7 @@ export function parse(argv) {
       "billboard-planes": { type: "string" },
       "billboard-size": { type: "string" },
       "wind-data": { type: "string" },
+      quantize: { type: "boolean" },
       backend: { type: "string" },
       textures: { type: "string" },
       season: { type: "string" },
@@ -330,8 +331,8 @@ async function run() {
     throw usage("--frames, --from, and --to are timeline options");
   }
   if (command !== "export" && (values.format || values.animation || values.billboard ||
-      ["billboard-planes", "billboard-size", "wind-data"].some(key => values[key] !== undefined))) {
-    throw usage("--format, --animation, --wind-data, and --billboard options are export options");
+      ["billboard-planes", "billboard-size", "wind-data", "quantize"].some(key => values[key] !== undefined))) {
+    throw usage("--format, --animation, --wind-data, --quantize, and --billboard options are export options");
   }
   if (command !== "render" && ["views", "size", "background"].some(key => values[key] !== undefined)) {
     throw usage("--views, --size, and --background are render options");
@@ -461,7 +462,10 @@ async function evaluate(command, state, values, json, engine) {
   const windData = values["wind-data"] ?? "attributes";
   if (!windDataModes.includes(windData)) throw invalid("windData", "Invalid wind data mode", windDataModes);
   if (format !== "glb" && values["wind-data"] !== undefined) throw invalid("windData", "Wind data export requires GLB");
+  if (values.quantize && format !== "glb") throw invalid("quantize", "Quantization requires GLB");
+  if (values.quantize && animation !== "none") throw invalid("quantize", "Quantized GLBs cannot carry growth or wind animation");
   if (values.billboard || values["billboard-planes"] !== undefined || values["billboard-size"] !== undefined) {
+    if (values.quantize) throw invalid("quantize", "Billboards are not quantized");
     if (format !== "glb") throw invalid("billboard", "Billboard export requires GLB");
     if (animation !== "none") throw invalid("animation", "Billboards are not animated");
     const integer = (flag, fallback) => values[flag] === undefined ? fallback : Number(values[flag]);
@@ -489,7 +493,7 @@ async function evaluate(command, state, values, json, engine) {
       companions: images };
   }
   const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
-  return { backend, stats, format, content: glb(state, { animation, windData, meshAtAge: age => byAge.get(age) }) };
+  return { backend, stats, format, content: glb(state, { animation, windData, quantize: values.quantize, meshAtAge: age => byAge.get(age) }) };
 }
 
 run().catch(error => {

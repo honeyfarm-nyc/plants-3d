@@ -166,6 +166,14 @@ show `ok: false` for that job, and the exit code is 3.
   `ribs`, `ribDepth`, `spineLength` and `spineColor`. `branches` is arms, offsets or
   pads; `stemDiameter` the stem or pad width. Presets: `saguaro`,
   `golden-barrel-cactus`, `prickly-pear` (category `cactus`).
+- **Smaller files**: `--quantize` (or `quantize: true` on a spec output) writes
+  int16 positions and int8 normals (KHR_mesh_quantization). Forest specs take
+  `"instancing": "gpu"` (one draw per asset with EXT_mesh_gpu_instancing) and
+  `"quantize": true`; the scene output reports `drawCalls` and `bytes`.
+- **Colliders**: `colliders` (0–64, default 0) adds capsules for the thickest
+  wood (at least `colliderMin` × trunk radius), largest first, named after their
+  segment (`branch-3#2` for the second span of a curved branch). GLB: static
+  `KHR_physics_rigid_bodies` nodes; USD: `UsdPhysics` capsules.
 - **Bamboo**: `form: "bamboo"` with `bambooHabit` (`clumping`, `running`),
   `internodes`, `clump` (m), `branches` culms and `leaves` per spray. Presets:
   `golden-bamboo` (running), `umbrella-bamboo` (clumping).
