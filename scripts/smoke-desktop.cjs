@@ -177,8 +177,24 @@ app.whenReady().then(async () => {
     })()`);
     await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
     assert.deepEqual(flowers, { arrangement: "head", shown: "30", label: "Flower size (cm)" });
+    const orchard = await window.webContents.executeJavaScript(`(() => {
+      const preset = document.querySelector("#preset");
+      preset.value = "apple-tree";
+      preset.dispatchEvent(new Event("change"));
+      const node = name => [...document.querySelectorAll("#nodes button")].find(button => button.textContent.includes(name));
+      node("Leaves").click();
+      const shape = document.querySelector("#leafShape").value;
+      const petiole = Boolean(document.querySelector("#parameters input[data-field=petiole]"));
+      const outline = document.querySelector("#leaf-profile");
+      outline.value = "0.2, 1, 0.5, 0";
+      outline.dispatchEvent(new Event("change"));
+      node("Flowers").click();
+      return { shape, petiole, fruit: document.querySelector("#fruit").value };
+    })()`);
+    await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
+    assert.deepEqual(orchard, { shape: "ovate", petiole: true, fruit: "round" });
     await verifyDownload(window);
-    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, and GLB download.");
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, and GLB download.");
     app.exit(0);
   } catch (error) {
     console.error(error);

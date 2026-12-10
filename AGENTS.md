@@ -8,7 +8,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | --- | --- |
 | `src/project.js` | Project defaults, validation, growth forms, material settings, and graph connections |
 | `src/presets.js` | Species library: categories, presets with names and versions, and the `species` provenance record. Run `npm run thumbnails` and update the README table when presets change; bump `version` when a preset's settings change |
-| `engine/` | Rust plant engine (`grow`, `flower`, `mesh`): native worker binary for the CLI and desktop, WebAssembly module for Studio and mobile |
+| `engine/` | Rust plant engine (`grow`, `leaf`, `flower`, `mesh`): native worker binary for the CLI and desktop, WebAssembly module for Studio and mobile |
 | `src/plants-engine.wasm` | Committed WebAssembly build of `engine/`. CI rebuilds and commits it when the engine changes; do not edit by hand |
 | `src/engine-wasm.js`, `src/engine.js` | Load the WebAssembly engine (Node and browsers); `engine.js` exposes synchronous `generate`, `grow`, and `mesh` |
 | `src/tree.js` | Geometry helpers (centerline, spine offsets, vectors), OBJ serialization, and re-exports of the engine's `grow`/`mesh` |
@@ -23,7 +23,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/errors.js` | Structured error codes and exit codes shared by the CLI and agent tools |
 | `src/describe.js` | Agent-facing parameter catalogue (`describe`) and project JSON Schema (`schema`) |
 | `src/render.js` | Software renderer for PNG previews (`render` command); matches the Studio camera and shading |
-| `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets) and their materials, shared by every exporter and renderer |
+| `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets, fruit) and their materials, shared by every exporter and renderer |
 | `src/stats.js` | Triangle counts, bounds, and other result statistics |
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |
 | `apps/cli/spec.js` | `generate` command: JSON specs, batches, variants, triangle budgets, previews, and manifests |
@@ -53,7 +53,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

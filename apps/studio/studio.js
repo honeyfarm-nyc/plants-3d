@@ -1,4 +1,4 @@
-import { applyPreset, categories, centimetreFields, connections, fields, forms, herbaceousFields, inflorescences, materials, presets, project, stages } from "./core/project.js";
+import { applyPreset, categories, centimetreFields, connections, fields, forms, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages } from "./core/project.js";
 import { faceGroups, surfaceColors } from "./core/surfaces.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 
@@ -193,7 +193,51 @@ function showStage(index) {
     button.setAttribute("aria-pressed", i === index);
   });
   const herbaceous = state.form !== "woody";
-  const controls = node.fields.filter(key => herbaceous || !herbaceousFields.includes(key)).map(key => {
+  // Blade controls only apply to shaped leaves, not the classic card.
+  const shapedLeaves = state.leafShape !== "card" || state.leafProfile.length > 0;
+  const bladeFields = ["petiole", "leafDroop", "leafFold", "serration"];
+  const choices = { leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds] };
+  const controls = node.fields.filter(key => (herbaceous || !herbaceousFields.includes(key)) &&
+    (shapedLeaves || !bladeFields.includes(key))).map(key => {
+    if (choices[key]) {
+      const [title, table] = choices[key];
+      const label = document.createElement("label");
+      label.className = "field";
+      label.textContent = title;
+      const select = document.createElement("select");
+      select.id = key;
+      select.replaceChildren(...Object.entries(table).map(([value, name]) => new Option(name, value)));
+      select.value = state[key];
+      select.onchange = () => {
+        setProject({ ...state, [key]: select.value });
+        showStage(stage);
+      };
+      label.append(select);
+      return label;
+    }
+    if (key === "leafProfile") {
+      // Custom outline: comma-separated half-widths from base to tip; empty uses the named shape.
+      const label = document.createElement("label");
+      label.className = "field";
+      label.textContent = "Custom outline";
+      const input = document.createElement("input");
+      input.id = "leaf-profile";
+      input.placeholder = "e.g. 0.2, 0.9, 1, 0.6, 0";
+      input.value = state.leafProfile.join(", ");
+      input.addEventListener("change", () => {
+        const text = input.value.trim();
+        try {
+          setProject({ ...state, leafProfile: text ? text.split(",").map(value => value.trim() === "" ? NaN : Number(value)) : [] });
+          input.setCustomValidity("");
+          showStage(stage);
+        } catch (error) {
+          input.setCustomValidity(error.message);
+          status(error.message);
+        }
+      });
+      label.append(input);
+      return label;
+    }
     if (key === "form") {
       const label = document.createElement("label");
       label.className = "field";

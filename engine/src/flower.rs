@@ -81,3 +81,51 @@ pub fn bloom(id: String, parent: String, center: Vec3, normal: Vec3, size: f64, 
     }
     result
 }
+
+/// One fruit: an ellipsoid (round, pod) or a scaled cone, hanging along `axis` from its attachment.
+#[derive(Debug, Clone, Serialize)]
+pub struct Fruit {
+    pub id: String,
+    pub parent: String,
+    pub kind: String,
+    pub center: Vec3,
+    pub axis: Vec3,
+    pub radius: f64,
+    /// Half-length along the axis.
+    pub length: f64,
+    pub turn: f64,
+}
+
+pub const FRUITS: [&str; 4] = ["none", "round", "pod", "cone"];
+
+pub fn fruit(id: String, parent: String, kind: &str, center: Vec3, axis: Vec3, radius: f64, turn: f64) -> Fruit {
+    let (width, length) = match kind {
+        "pod" => (radius * 0.45, radius * 2.6),
+        "cone" => (radius * 0.75, radius * 1.4),
+        _ => (radius, radius * 0.95),
+    };
+    Fruit { id, parent, kind: kind.to_string(), center, axis: unit(axis), radius: width, length, turn }
+}
+
+/// Surface rings of a fruit: `rings + 1` rings of `sides` points (with normals) from the stalk end to the far end.
+/// Cones get scale ridges; pods taper at both ends and curve slightly.
+pub fn fruit_surface(f: &Fruit, rings: usize, sides: usize) -> Vec<Vec<(Vec3, Vec3)>> {
+    let (u, v) = frame(f.axis);
+    (0..=rings).map(|ring| {
+        let t = ring as f64 / rings as f64; // 0 at the stalk, 1 at the far end
+        let polar = PI * t;
+        let mut width = polar.sin();
+        if f.kind == "cone" {
+            width *= (1.0 - 0.35 * t) * if ring % 2 == 1 { 0.82 } else { 1.0 };
+        }
+        let along = -polar.cos() * f.length;
+        let bend = if f.kind == "pod" { scale(u, f.length * 0.25 * width) } else { [0.0; 3] };
+        (0..sides).map(|k| {
+            let a = f.turn + 2.0 * PI * k as f64 / sides as f64;
+            let radial = add(scale(u, a.cos()), scale(v, a.sin()));
+            let point = add(add(add(f.center, scale(f.axis, along)), scale(radial, width * f.radius)), bend);
+            let normal = unit(add(scale(radial, polar.sin() / f.radius.max(1e-9)), scale(f.axis, -polar.cos() / f.length.max(1e-9))));
+            (point, normal)
+        }).collect()
+    }).collect()
+}

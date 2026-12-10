@@ -85,6 +85,22 @@ fn stalk_length() -> f64 {
     0.25
 }
 
+fn card() -> String {
+    "card".into()
+}
+
+fn spiral() -> String {
+    "spiral".into()
+}
+
+fn fruit_size() -> f64 {
+    0.05
+}
+
+fn no_fruit() -> String {
+    "none".into()
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -122,6 +138,39 @@ pub struct Project {
     /// Length of the flowering stalk (scape) that rises from a rosette, in metres.
     #[serde(default = "stalk_length")]
     pub stalk_length: f64,
+    /// Leaf outline: "card" (the classic quad), or a named profile such as "ovate" or "lanceolate".
+    #[serde(default = "card")]
+    pub leaf_shape: String,
+    /// Custom outline: blade half-widths (0-1) from base to tip, evenly spaced. Overrides `leaf_shape`.
+    #[serde(default)]
+    pub leaf_profile: Vec<f64>,
+    /// Leaf stalk length as a fraction of the blade length.
+    #[serde(default)]
+    pub petiole: f64,
+    /// Blade curvature: positive bends the tip down, negative curls it up.
+    #[serde(default)]
+    pub leaf_droop: f64,
+    /// V-fold along the midrib: 0 flat, 1 sharply folded.
+    #[serde(default)]
+    pub leaf_fold: f64,
+    /// Toothed margin depth, 0-1.
+    #[serde(default)]
+    pub serration: f64,
+    /// Leaf arrangement on stems and shoots: "spiral", "alternate", "opposite", or "whorled".
+    #[serde(default = "spiral")]
+    pub phyllotaxis: String,
+    /// Flower and fruit clusters per flowering shoot: 1 at the tip; more are spread along the shoot.
+    #[serde(default = "one")]
+    pub clusters: u32,
+    /// Fruit kind: "none", "round" (apples, cherries, berries), "pod" (beans), or "cone" (pine cones).
+    #[serde(default = "no_fruit")]
+    pub fruit: String,
+    /// Fruit diameter in metres.
+    #[serde(default = "fruit_size")]
+    pub fruit_size: f64,
+    /// Fruits per cluster.
+    #[serde(default = "one")]
+    pub fruit_count: u32,
     pub height: f64,
     pub age: f64,
     pub branches: u32,

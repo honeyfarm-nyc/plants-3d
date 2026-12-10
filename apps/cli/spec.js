@@ -1,13 +1,13 @@
 // One-call asset generation from JSON specs, with batches, variants, triangle budgets, and previews.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, extname, isAbsolute, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 import { exportAges, glb } from "../../src/glb.js";
 import { PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
 import { renderPreview } from "../../src/render.js";
 import { plantStats, triangleCount } from "../../src/stats.js";
-import { obj } from "../../src/tree.js";
+import { mtl, obj } from "../../src/tree.js";
 
 const specError = (field, message, allowed) => new PlantsError("INVALID_SPEC", message, { field, allowed });
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -164,10 +164,15 @@ export async function runJob(job, engine) {
         ", over the budget of " + job.budget, { field: "outputs.lod" });
     }
     const byAge = new Map(ages.map((age, index) => [age, result.meshes[index]]));
-    const content = output.format === "obj" ? obj(state, result.meshes[0])
+    const materials = output.format === "obj" ? basename(output.path).replace(/\.[^.]*$/, "") + ".mtl" : null;
+    const content = output.format === "obj" ? obj(state, result.meshes[0], { materials })
       : glb(state, { animation: output.animation, meshAtAge: age => byAge.get(age) });
     outputs.push({ path: output.path, format: output.format, animation: output.animation, lod: level,
       triangles, bytes: await save(output.path, content) });
+    if (materials) {
+      const path = join(dirname(output.path), materials);
+      outputs.push({ path, format: "mtl", bytes: await save(path, mtl(state)) });
+    }
   }
   const main = await geometry(lod, [job.state.age]);
   backend ??= main.backend;

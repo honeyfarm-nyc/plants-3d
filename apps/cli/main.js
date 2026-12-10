@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { deflateSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
 import { applyPreset, categories, connections, fields, materials, presets, project, segmentId } from "../../src/project.js";
-import { obj } from "../../src/tree.js";
+import { mtl, obj } from "../../src/tree.js";
 
 import { exportAges, glb } from "../../src/glb.js";
 import { catalogue, schema } from "../../src/describe.js";
@@ -12,7 +12,7 @@ import { faceGroups } from "../../src/surfaces.js";
 import { renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 import { loadJobs, runJob } from "./spec.js";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const commands = ["describe", "schema", "presets", "generate", "mcp", "project", "inspect", "timeline", "export", "render"];
 
@@ -39,6 +39,9 @@ const help = `Plants 3D CLI
   --form woody|stem|rosette --stem-diameter N --leaf-width N --leaf-angle N
   --inflorescence none|single|spike|raceme|umbel|head --flower-size N --petals N --florets N
   --floret-spacing N --flower-angle N --stalk-length N --flower-color '#RRGGBB' --center-color '#RRGGBB'
+  --leaf-shape card|elliptic|ovate|obovate|lanceolate|linear|needle|round|cordate|lobed --leaf-profile W,W,...|none
+  --petiole N --leaf-droop N --leaf-fold N --serration N --phyllotaxis spiral|alternate|opposite|whorled
+  --clusters N --fruit none|round|pod|cone --fruit-size N --fruit-count N --fruit-color '#RRGGBB'
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
@@ -81,6 +84,10 @@ export function parse(argv) {
       season: { type: "string" },
       form: { type: "string" },
       inflorescence: { type: "string" },
+      "leaf-shape": { type: "string" },
+      "leaf-profile": { type: "string" },
+      phyllotaxis: { type: "string" },
+      fruit: { type: "string" },
       views: { type: "string" },
       size: { type: "string" },
       background: { type: "string" },
@@ -134,6 +141,13 @@ export async function buildProject(values) {
   if (values.textures !== undefined) data.textures = values.textures;
   if (values.form !== undefined) data.form = values.form;
   if (values.inflorescence !== undefined) data.inflorescence = values.inflorescence;
+  if (values["leaf-shape"] !== undefined) data.leafShape = values["leaf-shape"];
+  if (values.phyllotaxis !== undefined) data.phyllotaxis = values.phyllotaxis;
+  if (values.fruit !== undefined) data.fruit = values.fruit;
+  if (values["leaf-profile"] !== undefined) {
+    const text = values["leaf-profile"].trim();
+    data.leafProfile = text === "" || text === "none" ? [] : text.split(",").map(value => value.trim() === "" ? NaN : Number(value));
+  }
   if (values.season !== undefined) data.season = values.season === "none" ? null : values.season;
   if (values["clear-volumes"]) data.volumes = [];
   for (const value of values.volume ?? []) {
@@ -210,6 +224,11 @@ async function emit(command, values, content, extra = {}) {
   if (values.output) {
     const bytes = await write(values.output, content);
     outputs.push({ path: values.output, ...(extra.format ? { format: extra.format } : {}), bytes });
+    // An OBJ's material library is written next to it, under the name its mtllib line references.
+    if (extra.companion) {
+      const path = join(dirname(values.output), extra.companion.name);
+      outputs.push({ path, format: extra.companion.format, bytes: await write(path, extra.companion.content) });
+    }
   } else if (!values.json) {
     process.stdout.write(content);
     return;
@@ -257,7 +276,7 @@ async function run() {
     const result = await evaluate(command, state, values, json, engine);
     const envelope = { backend: result.backend, ...(result.stats ? { stats: result.stats } : {}), warnings: engine.warnings };
     if (!values.json) for (const warning of engine.warnings) console.error("plants-3d: warning: " + warning);
-    await emit(command, values, result.content, { format: result.format, envelope });
+    await emit(command, values, result.content, { format: result.format, envelope, companion: result.companion });
   } finally {
     engine.close();
   }
@@ -361,7 +380,11 @@ async function evaluate(command, state, values, json, engine) {
   const ages = exportAges(state.age, animation);
   const { trees, meshes, backend } = await engine.generate(state, ages, true);
   const stats = plantStats(trees[0], meshes[0]);
-  if (format === "obj") return { backend, stats, format, content: obj(state, meshes[0]) };
+  if (format === "obj") {
+    const materials = values.output ? basename(values.output).replace(/\.[^.]*$/, "") + ".mtl" : undefined;
+    return { backend, stats, format, content: obj(state, meshes[0], { materials: materials ?? true }),
+      ...(materials ? { companion: { name: materials, format: "mtl", content: mtl(state) } } : {}) };
+  }
   const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
   return { backend, stats, format, content: glb(state, { animation, meshAtAge: age => byAge.get(age) }) };
 }

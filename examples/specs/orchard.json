@@ -1,0 +1,59 @@
+{
+  "jobs": [
+    {
+      "name": "apple",
+      "preset": "apple-tree",
+      "outputs": [
+        {
+          "path": "out/orchard/apple.glb",
+          "animation": "wind"
+        },
+        {
+          "path": "out/orchard/apple.obj"
+        }
+      ],
+      "budget": {
+        "maxTriangles": 150000
+      }
+    },
+    {
+      "name": "cherry-blossom",
+      "project": {
+        "graph": {
+          "leaves": "twigs"
+        },
+        "height": 6,
+        "branches": 18,
+        "spread": 1.8,
+        "twigs": 3,
+        "twigDepth": 2,
+        "leaves": 3,
+        "leafSize": 0.1,
+        "leafShape": "ovate",
+        "season": "spring",
+        "inflorescence": "umbel",
+        "flowerSize": 0.08,
+        "clusters": 4,
+        "flowerColor": "#f7cfe0",
+        "centerColor": "#e9c94a",
+        "florets": 5,
+        "floretSpacing": 0.012
+      },
+      "outputs": [
+        {
+          "path": "out/orchard/cherry-blossom.glb"
+        }
+      ],
+      "budget": {
+        "maxTriangles": 300000
+      },
+      "preview": {
+        "path": "out/orchard/cherry-blossom.png",
+        "views": [
+          "front"
+        ],
+        "size": 160
+      }
+    }
+  ]
+}

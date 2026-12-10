@@ -1,5 +1,6 @@
 //! Seeded plant growth for woody plants (trunk, branches, twigs) and herbaceous forms (soft stems, basal rosettes).
-use crate::flower::{bloom, facing, tilt, Bloom};
+use crate::flower::{bloom, facing, fruit, tilt, Bloom, Fruit};
+use crate::leaf::{arrangement, blade, shaped};
 use crate::project::{Project, Vec3, Volume};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -24,7 +25,24 @@ pub struct Segment {
 pub struct Leaf {
     pub id: String,
     pub parent: String,
+    /// The classic leaf card: base, one side, tip, other side. Shaped leaves keep it as their frame and bounds.
     pub points: [Vec3; 4],
+    /// Shaped blade rows of [left, midrib, right] from petiole to tip (absent for card leaves).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blade: Option<Vec<[Vec3; 3]>>,
+    /// Texture v per blade row, and texture u at the row's left and right edges.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blade_uv: Option<(Vec<f64>, Vec<[f64; 2]>)>,
+}
+
+impl Leaf {
+    fn new(p: &Project, id: String, parent: String, points: [Vec3; 4]) -> Leaf {
+        if !shaped(p) {
+            return Leaf { id, parent, points, blade: None, blade_uv: None };
+        }
+        let (rows, along, uv) = blade(p, &points);
+        Leaf { id, parent, points, blade: Some(rows), blade_uv: Some((along, uv)) }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -32,6 +50,7 @@ pub struct Tree {
     pub segments: Vec<Segment>,
     pub leaves: Vec<Leaf>,
     pub flowers: Vec<Bloom>,
+    pub fruit: Vec<Fruit>,
 }
 
 pub fn add(a: Vec3, b: Vec3) -> Vec3 {
@@ -266,18 +285,23 @@ impl<'a> Grower<'a> {
         Some(self.segments.len() - 1)
     }
 
-    /// Inflorescences at the shoot tips: every shoot of a soft stem, the terminal shoots of a woody plant, or a
-    /// flowering stalk (scape) rising from a rosette. Flowers open from maturity 0.5 and rest in autumn and winter.
-    fn flowers(&mut self, trunk: Option<usize>) -> Vec<Bloom> {
+    /// Flowers and fruit at the shoot tips: every shoot of a soft stem, the terminal shoots of a woody plant, or a
+    /// flowering stalk (scape) rising from a rosette. `clusters` > 1 adds sites spread down each shoot.
+    /// Flowers open from maturity 0.5 and rest in autumn and winter; fruit ripens from 0.6 and shows in summer
+    /// and autumn (both show when no season is set).
+    fn reproduce(&mut self, trunk: Option<usize>) -> (Vec<Bloom>, Vec<Fruit>) {
         let p = self.p;
+        let season = p.season.as_deref();
         let opening = ((p.age - 0.5) * 2.0).min(1.0);
-        let resting = matches!(p.season.as_deref(), Some("autumn") | Some("winter"));
-        if p.inflorescence == "none" || opening <= 0.0 || resting {
-            return Vec::new();
+        let ripening = ((p.age - 0.6) / 0.4).min(1.0);
+        let flowering = p.inflorescence != "none" && opening > 0.0 && !matches!(season, Some("autumn") | Some("winter"));
+        let fruiting = p.fruit != "none" && ripening > 0.0 && !matches!(season, Some("spring") | Some("winter"));
+        if !flowering && !fruiting {
+            return (Vec::new(), Vec::new());
         }
         let tips: Vec<usize> = match p.form.as_str() {
             "rosette" => {
-                let Some(crown) = trunk.map(|index| self.segments[index].clone()) else { return Vec::new() };
+                let Some(crown) = trunk.map(|index| self.segments[index].clone()) else { return (Vec::new(), Vec::new()) };
                 let radius = crown.radius * 0.35;
                 let scape = self.segment("scape".into(), Some("trunk"), crown.end, [0.0, p.stalk_length * opening, 0.0],
                     radius, radius * 0.7);
@@ -292,34 +316,71 @@ impl<'a> Grower<'a> {
                 }).collect()
             }
         };
+        // Sites: (id prefix, parent segment, point, outward axis, stalk radius). The first is the shoot tip and keeps
+        // the shoot's own ID as prefix; the rest are lateral clusters spread down the shoot.
+        let mut sites = Vec::new();
+        for index in tips {
+            let shoot = self.segments[index].clone();
+            for c in 0..p.clusters.max(1) {
+                if c == 0 {
+                    sites.push((shoot.id.clone(), shoot.id.clone(), centerline(&shoot, 1.0), direction_at(&shoot, 1.0), shoot.tip));
+                    continue;
+                }
+                let along = 1.0 - c as f64 / p.clusters as f64 * 0.85;
+                let prefix = format!("{}/cluster-{}", shoot.id, c + 1);
+                let direction = direction_at(&shoot, along);
+                let heading = c as f64 * GOLDEN_ANGLE + random(p.seed, &prefix, "turn") * 2.0 * PI;
+                let around = [heading.cos(), 0.0, heading.sin()];
+                let outward = subtract(around, scale(direction, around.iter().zip(direction).map(|(a, b)| a * b).sum()));
+                let outward = if hypot(outward) > 1e-6 { unit(outward) } else { [1.0, 0.0, 0.0] };
+                let axis = tilt(outward, direction, PI / 4.0);
+                let radius = shoot.radius + (shoot.tip - shoot.radius) * along;
+                sites.push((prefix, shoot.id.clone(), centerline(&shoot, along), axis, radius * 0.5));
+            }
+        }
         let angle = p.flower_angle * PI / 180.0;
         let size = p.flower_size * opening;
         let step = 1usize << p.lod.min(2);
         let mut blooms = Vec::new();
-        for index in tips {
-            let tip = self.segments[index].clone();
-            let point = centerline(&tip, 1.0);
-            let axis = direction_at(&tip, 1.0);
-            let turn = random(p.seed, &tip.id, "flower") * 2.0 * PI;
+        let mut fruits = Vec::new();
+        for (prefix, parent, point, axis, radius_at) in sites {
+            if fruiting {
+                let radius = p.fruit_size * 0.5 * (0.35 + 0.65 * ripening);
+                let count = p.fruit_count.max(1);
+                for k in 0..count {
+                    let id = format!("{}/fruit-{}", prefix, k + 1);
+                    let heading = k as f64 * GOLDEN_ANGLE + random(p.seed, &id, "turn") * 2.0 * PI;
+                    let spread = if count > 1 { radius * 1.3 } else { 0.0 };
+                    let offset = [heading.cos() * spread, 0.0, heading.sin() * spread];
+                    // Fruit hangs below its site, swinging slightly outward; cones on upright shoots stand up.
+                    let hang = if p.fruit == "cone" && axis[1] > 0.5 { axis } else { unit([offset[0] + axis[0] * 0.3, -1.0, offset[2] + axis[2] * 0.3]) };
+                    let center = add(add(point, offset), scale(hang, radius * if p.fruit == "pod" { 2.6 } else { 1.15 }));
+                    fruits.push(fruit(id, parent.clone(), &p.fruit, center, hang, radius, heading));
+                }
+            }
+            if !flowering {
+                continue;
+            }
+            let turn = random(p.seed, &prefix, "flower") * 2.0 * PI;
             let flower = |id: String, parent: &str, center: Vec3, normal: Vec3, size: f64| {
                 bloom(id.clone(), parent.to_string(), center, normal, size, p.petals, p.florets >> p.lod.min(2), false,
                     random(p.seed, &id, "petal") * 2.0 * PI)
             };
             match p.inflorescence.as_str() {
                 "single" | "head" => {
-                    let id = format!("{}/flower", tip.id);
+                    let id = format!("{}/flower", prefix);
                     let normal = facing(axis, angle, turn);
                     let center = add(point, scale(axis, size * 0.04));
                     let head = p.inflorescence == "head";
                     let florets = if head { (p.florets >> p.lod.min(2)).max(1) } else { 0 };
-                    blooms.push(bloom(id.clone(), tip.id.clone(), center, normal, size, p.petals, florets, head,
+                    blooms.push(bloom(id.clone(), parent.clone(), center, normal, size, p.petals, florets, head,
                         random(p.seed, &id, "petal") * 2.0 * PI));
                 }
                 "spike" | "raceme" => {
                     let count = p.florets.max(1) as usize;
                     let length = count as f64 * p.floret_spacing * opening;
-                    let radius = tip.tip.max(p.flower_size * 0.03) * 0.9;
-                    let Some(rachis) = self.segment(format!("{}/{}", tip.id, p.inflorescence), Some(&tip.id), point,
+                    let radius = radius_at.max(p.flower_size * 0.03) * 0.9;
+                    let Some(rachis) = self.segment(format!("{}/{}", prefix, p.inflorescence), Some(&parent), point,
                         scale(axis, length), radius, radius * 0.5) else { continue };
                     let rachis = self.segments[rachis].clone();
                     for k in (0..count).step_by(step) {
@@ -347,7 +408,7 @@ impl<'a> Grower<'a> {
                 "umbel" => {
                     let count = p.florets.max(1) as usize;
                     let reach = p.floret_spacing * 3.0 * opening;
-                    let radius = tip.tip.max(p.flower_size * 0.03) * 0.5;
+                    let radius = radius_at.max(p.flower_size * 0.03) * 0.5;
                     for k in (0..count).step_by(step) {
                         let heading = k as f64 * GOLDEN_ANGLE + turn;
                         let around = [heading.cos(), 0.0, heading.sin()];
@@ -355,7 +416,7 @@ impl<'a> Grower<'a> {
                         // Inner rays stand up along the axis, outer rays splay to ~55°, so the flowers form a dome.
                         let spread = 0.96 * ((k as f64 + 0.5) / count as f64).sqrt();
                         let ray = tilt(outward, axis, PI / 2.0 - spread);
-                        let Some(stalk) = self.segment(format!("{}/ray-{}", tip.id, k + 1), Some(&tip.id), point, scale(ray, reach),
+                        let Some(stalk) = self.segment(format!("{}/ray-{}", prefix, k + 1), Some(&parent), point, scale(ray, reach),
                             radius, radius * 0.6) else { continue };
                         let stalk = self.segments[stalk].clone();
                         let end = centerline(&stalk, 1.0);
@@ -366,10 +427,12 @@ impl<'a> Grower<'a> {
             }
         }
         let obstacles = &self.obstacles;
-        blooms.retain(|b| p.wall.map_or(true, |wall| b.center[0] <= wall) && !obstacles.iter().any(|v| {
-            (0..3).all(|axis| b.center[axis] >= v.min[axis] && b.center[axis] <= v.max[axis])
-        }));
-        blooms
+        let clear = |center: &Vec3| p.wall.map_or(true, |wall| center[0] <= wall) && !obstacles.iter().any(|v| {
+            (0..3).all(|axis| center[axis] >= v.min[axis] && center[axis] <= v.max[axis])
+        });
+        blooms.retain(|b| clear(&b.center));
+        fruits.retain(|f| clear(&f.center));
+        (blooms, fruits)
     }
 
     fn spatial_light(&self, start: Vec3, delta: Vec3) -> f64 {
@@ -504,7 +567,7 @@ pub fn grow(p: &Project) -> Tree {
                     let tilt = elevation + (PI * 0.47 - elevation).max(0.0) * 0.7 * t;
                     let points = herb_card(base, azimuth, tilt, size * (1.0 - 0.55 * t), p.leaf_width, true);
                     if shown(&id) && keep(&points) {
-                        leaves.push(Leaf { id, parent: "trunk".into(), points });
+                        leaves.push(Leaf::new(p, id, "trunk".into(), points));
                     }
                     i += 1 << p.lod;
                 }
@@ -515,13 +578,13 @@ pub fn grow(p: &Project) -> Tree {
                 let mut i = 0u32;
                 while i < p.leaves {
                     let id = format!("{}/leaf-{}", item.id, i);
-                    let fraction = (i + 1) as f64 / (p.leaves + 1) as f64;
-                    let azimuth = i as f64 * GOLDEN_ANGLE + random(p.seed, &item.id, "leaf") * 2.0 * PI;
+                    let (fraction, turn) = arrangement(&p.phyllotaxis, i, p.leaves);
+                    let azimuth = turn + random(p.seed, &item.id, "leaf") * 2.0 * PI;
                     let center = centerline(item, fraction);
                     let base = add(center, [azimuth.cos() * item.radius, 0.0, azimuth.sin() * item.radius]);
                     let points = herb_card(base, azimuth, elevation, size * (1.0 - 0.35 * fraction), p.leaf_width, false);
                     if shown(&id) && keep(&points) {
-                        leaves.push(Leaf { id, parent: item.id.clone(), points });
+                        leaves.push(Leaf::new(p, id, item.id.clone(), points));
                     }
                     i += 1 << p.lod;
                 }
@@ -547,8 +610,9 @@ pub fn grow(p: &Project) -> Tree {
                     continue;
                 }
             }
-            let center = centerline(item, (i + 1) as f64 / (p.leaves + 1) as f64);
-            let angle = i as f64 * GOLDEN_ANGLE + random(p.seed, &item.id, "leaf") * 2.0 * PI;
+            let (position, turn) = arrangement(&p.phyllotaxis, i, p.leaves);
+            let center = centerline(item, position);
+            let angle = turn + random(p.seed, &item.id, "leaf") * 2.0 * PI;
             let (x, z) = (angle.cos() * length, angle.sin() * length);
             let points = [
                 center,
@@ -557,12 +621,12 @@ pub fn grow(p: &Project) -> Tree {
                 add(center, [x * 0.5 + z * half_width, length * 0.15, z * 0.5 - x * half_width]),
             ];
             if keep(&points) {
-                leaves.push(Leaf { id: format!("{}/leaf-{}", item.id, i), parent: item.id.clone(), points });
+                leaves.push(Leaf::new(p, format!("{}/leaf-{}", item.id, i), item.id.clone(), points));
             }
             i += 1 << p.lod;
         }
     }
     }
-    let flowers = g.flowers(trunk);
-    Tree { segments: g.segments, leaves, flowers }
+    let (flowers, fruit) = g.reproduce(trunk);
+    Tree { segments: g.segments, leaves, flowers, fruit }
 }

@@ -36,7 +36,10 @@ test("a spec writes every output next to the spec file, plus a preview", () => w
   assert.equal(job.project.height, 13, "preset applied");
   assert.equal(job.project.textures, "procedural");
   assert.deepEqual(job.outputs.map(output => [output.path, output.format, output.animation]),
-    [[join(folder, "out/birch.glb"), "glb", "wind"], [join(folder, "out/birch.obj"), "obj", "none"]]);
+    [[join(folder, "out/birch.glb"), "glb", "wind"], [join(folder, "out/birch.obj"), "obj", "none"],
+      [join(folder, "out/birch.mtl"), "mtl", undefined]]);
+  assert.match(readFileSync(join(folder, "out/birch.obj"), "utf8"), /^mtllib birch\.mtl$/m);
+  assert.match(readFileSync(join(folder, "out/birch.mtl"), "utf8"), /^newmtl Wood\nKd 0\.\d+ /m);
   for (const output of envelope.outputs) assert.equal(readFileSync(output.path).length, output.bytes);
   assert.equal(job.preview.width, 96);
   assert.equal(envelope.manifest, undefined, "single job without --manifest writes no manifest");

@@ -40,7 +40,12 @@ export const parityInputs = [
     stalkLength: 0.3, age: 0.8 },
   { form: "stem", height: 0.4, branches: 2, twigs: 0, inflorescence: "spike", florets: 9, lod: 1 },
   { branches: 4, twigs: 2, inflorescence: "umbel", florets: 5, petals: 0, volumes: [{ kind: "obstacle", min: [1, 0, -2], max: [3, 9, 2] }] },
-  { branches: 3, twigs: 1, inflorescence: "single", season: "autumn" }
+  { branches: 3, twigs: 1, inflorescence: "single", season: "autumn" },
+  { branches: 3, twigs: 2, leaves: 4, leafShape: "lobed", petiole: 0.2, leafDroop: 0.4, leafFold: 0.3, phyllotaxis: "opposite" },
+  { form: "stem", height: 0.4, branches: 2, twigs: 0, leaves: 6, leafProfile: [0.1, 0.8, 1, 0.5, 0], serration: 0.5,
+    phyllotaxis: "whorled", fruit: "pod", fruitCount: 2, clusters: 2 },
+  { branches: 4, twigs: 1, fruit: "round", fruitSize: 0.06, clusters: 3, inflorescence: "single", lod: 1 },
+  { branches: 5, gravity: 0.3, fruit: "cone", fruitSize: 0.08, leafShape: "needle", phyllotaxis: "alternate", age: 0.8 }
 ];
 
 function near(actual, expected, path = "$") {
