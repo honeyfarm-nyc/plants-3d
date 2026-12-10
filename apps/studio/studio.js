@@ -1,4 +1,4 @@
-import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages } from "./core/project.js";
+import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, flowerShapes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages } from "./core/project.js";
 import { faceGroups, surfaceColors } from "./core/surfaces.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 import { usda } from "./core/usd.js";
@@ -199,7 +199,7 @@ function showStage(index) {
   // Blade controls only apply to shaped leaves, not the classic card.
   const shapedLeaves = state.leafShape !== "card" || state.leafProfile.length > 0;
   const bladeFields = ["petiole", "leafDroop", "leafFold", "serration"];
-  const choices = { leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds] };
+  const choices = { leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds], flowerShape: ["Flower shape", flowerShapes] };
   // Grasses, ferns, succulents, and bulbs use shaped leaves by default.
   const formShaped = ["grass", "fern", "succulent", "bulb"].includes(state.form);
   const controls = node.fields.filter(key => (herbaceous || !herbaceousFields.includes(key)) &&

@@ -102,10 +102,11 @@ const species = [
       leafShape: "obovate", serration: 0.5 }
   },
   {
-    id: "common-foxglove", category: "flower", label: "Common foxglove", scientificName: "Digitalis purpurea", version: 2,
+    id: "common-foxglove", category: "flower", label: "Common foxglove", scientificName: "Digitalis purpurea", version: 3,
     description: "Leafy rosette sending up a tall raceme of nodding purple bells.",
     settings: { form: "rosette", height: 0.03, stemDiameter: 0.03, leaves: 20, leafSize: 0.25, leafWidth: 0.4, leafAngle: 25,
-      inflorescence: "raceme", florets: 22, floretSpacing: 0.025, flowerSize: 0.05, petals: 5, flowerAngle: -45, stalkLength: 0.9,
+      inflorescence: "raceme", florets: 22, floretSpacing: 0.025, flowerSize: 0.03, petals: 5, flowerAngle: -45, stalkLength: 0.9,
+      flowerShape: "bell", flowerDepth: 1.1, flowerFlare: 0.3,
       barkColor: "#6a7f45", leafColor: "#5b7f3e", flowerColor: "#b65fa8", centerColor: "#f3e4ef",
       leafShape: "lanceolate", serration: 0.2 }
   },
@@ -145,11 +146,25 @@ const species = [
       leafThickness: 0.35, leafFold: -0.3, barkColor: "#a3b89a", leafColor: "#8fb3a3" }
   },
   {
-    id: "garden-tulip", category: "flower", label: "Garden tulip", scientificName: "Tulipa gesneriana", version: 1,
+    id: "garden-tulip", category: "flower", label: "Garden tulip", scientificName: "Tulipa gesneriana", version: 2,
     description: "Bulb with a few broad, upright leaves and one red flower on a bare stalk.",
     settings: { form: "bulb", height: 0.04, stemDiameter: 0.035, leaves: 4, leafSize: 0.25, leafWidth: 0.18, leafAngle: 72, leafDroop: 0.25,
-      inflorescence: "single", flowerSize: 0.06, petals: 6, flowerAngle: 90, stalkLength: 0.35,
+      inflorescence: "single", flowerShape: "cup", flowerSize: 0.05, petals: 6, flowerAngle: 90, stalkLength: 0.35, flowerFlare: 0.2,
       barkColor: "#8f9a5a", leafColor: "#6a9a5a", flowerColor: "#d6304a", centerColor: "#2b1a1a" }
+  },
+  {
+    id: "regal-lily", category: "flower", label: "Regal lily", scientificName: "Lilium regale", version: 1,
+    description: "Tall leafy stem crowned by a cluster of large white trumpets.",
+    settings: { form: "stem", graph: { twigs: "none" }, height: 1.1, stemDiameter: 0.01, branches: 0, leaves: 40, leafSize: 0.12, leafWidth: 0.08,
+      leafAngle: 35, leafShape: "linear", inflorescence: "umbel", florets: 5, floretSpacing: 0.06, flowerShape: "trumpet", flowerSize: 0.13,
+      petals: 6, flowerAngle: 10, flowerFlare: 0.8, barkColor: "#5f7a3a", leafColor: "#4f7a35", flowerColor: "#f7f3ea", centerColor: "#d9a520" }
+  },
+  {
+    id: "wild-daffodil", category: "flower", label: "Wild daffodil", scientificName: "Narcissus pseudonarcissus", version: 1,
+    description: "Bulb with strap leaves and one nodding yellow flower: pale petals around a deep trumpet.",
+    settings: { form: "bulb", height: 0.03, stemDiameter: 0.03, leaves: 5, leafSize: 0.3, leafWidth: 0.05, leafAngle: 75, leafDroop: 0.3,
+      leafShape: "linear", inflorescence: "single", flowerShape: "corona", flowerSize: 0.06, petals: 6, flowerAngle: 15, stalkLength: 0.3,
+      flowerDepth: 1.6, flowerFlare: 0.4, barkColor: "#6f8f4a", leafColor: "#5a8a5a", flowerColor: "#f4e27a", centerColor: "#f2b81a" }
   },
   {
     id: "scarlet-runner-bean", category: "climber", label: "Scarlet runner bean", scientificName: "Phaseolus coccineus", version: 1,

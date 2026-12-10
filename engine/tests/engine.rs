@@ -417,3 +417,69 @@ fn climbers_twine_up_a_pole_or_spread_flat_across_a_wall() {
     }
     finite(&wall, &ivy);
 }
+
+fn dot3(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+#[test]
+fn shaped_flowers_loft_a_closed_corolla_with_outward_normals() {
+    for shape in ["cup", "bell", "trumpet", "tube", "corona"] {
+        let p = flowering(json!({ "inflorescence": "single", "petals": 5, "flowerSize": 0.05, "flowerAngle": 90,
+            "flowerShape": shape }));
+        let tree = grow(&p);
+        assert!(!tree.flowers.is_empty());
+        for flower in &tree.flowers {
+            let corolla = flower.corolla.as_ref().expect(shape);
+            let width = corolla.rings[0].len();
+            assert!(corolla.rings.iter().all(|ring| ring.len() == width), "{shape}: rings share one width");
+            let base = flower.center;
+            for ring in &corolla.rings[1..corolla.rings.len() - 1] {
+                for (point, normal) in ring {
+                    assert!((dot3(*normal, *normal).sqrt() - 1.0).abs() < 1e-9, "{shape}: unit normals");
+                    let offset = [point[0] - base[0], point[1] - base[1], point[2] - base[2]];
+                    let along = dot3(offset, flower.normal);
+                    let radial = [offset[0] - flower.normal[0] * along, offset[1] - flower.normal[1] * along,
+                        offset[2] - flower.normal[2] * along];
+                    assert!(dot3(*normal, radial) > 0.0, "{shape}: normals point away from the axis");
+                }
+            }
+            let mouth = &corolla.rings[corolla.rings.len() - 1];
+            assert!(mouth.iter().all(|(point, _)| dot3([point[0] - base[0], point[1] - base[1], point[2] - base[2]],
+                flower.normal) > 0.0), "{shape}: the corolla opens along the flower normal");
+            assert_eq!(flower.petals.is_empty(), shape != "corona", "{shape}: only the corona keeps flat petals");
+            assert!(flower.disc.len() >= 6, "{shape}: stamens and a pistil");
+        }
+        let m = mesh(&p, &tree);
+        assert!(!m.corolla.is_empty(), "{shape}: corolla faces");
+        let count = m.vertices.len();
+        assert!(m.corolla.iter().flatten().all(|&i| i >= 1 && i <= count));
+    }
+}
+
+#[test]
+fn flower_depth_lengthens_the_corolla_and_lod_simplifies_it() {
+    let length = |depth: f64, lod: u32| {
+        let p = flowering(json!({ "inflorescence": "single", "flowerShape": "bell", "flowerAngle": 90, "flowerDepth": depth,
+            "lod": lod }));
+        let tree = grow(&p);
+        let flower = &tree.flowers[0];
+        let rings = &flower.corolla.as_ref().unwrap().rings;
+        let mouth = rings[rings.len() - 1].iter().map(|(point, _)| dot3([point[0] - flower.center[0],
+            point[1] - flower.center[1], point[2] - flower.center[2]], flower.normal)).fold(0.0, f64::max);
+        (mouth, rings.len() * rings[0].len())
+    };
+    let (short, detailed) = length(1.0, 0);
+    let (long, _) = length(2.0, 0);
+    let (_, simple) = length(1.0, 2);
+    assert!((long / short - 2.0).abs() < 0.05, "depth 2 doubles the length ({short} -> {long})");
+    assert!(simple * 3 < detailed, "lod 2 uses far fewer corolla vertices ({detailed} -> {simple})");
+}
+
+#[test]
+fn composite_heads_and_flat_flowers_have_no_corolla() {
+    for (inflorescence, shape) in [("head", "bell"), ("single", "flat")] {
+        let p = flowering(json!({ "inflorescence": inflorescence, "flowerShape": shape }));
+        assert!(grow(&p).flowers.iter().all(|flower| flower.corolla.is_none()), "{inflorescence} {shape}");
+    }
+}

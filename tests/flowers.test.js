@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { catalogue, schema } from "../src/describe.js";
-import { inflorescences, project } from "../src/project.js";
+import { flowerShapes, inflorescences, project } from "../src/project.js";
 import { faceGroups, surfaceColors, surfaces } from "../src/surfaces.js";
 
 const cli = fileURLToPath(new URL("../apps/cli/main.js", import.meta.url));
@@ -23,7 +23,7 @@ test("projects validate the inflorescence and flower settings", () => {
   assert.throws(() => project({ flowerAngle: -100 }), error => error.field === "flowerAngle");
   assert.throws(() => project({ centerColor: "yellow" }), error => error.field === "centerColor");
   assert.deepEqual(surfaceColors(project({ flowerColor: "#ff0000" })).slice(2, 4), ["#ff0000", "#7a5a1e"]);
-  assert.deepEqual(faceGroups({ wood: [[1, 2, 3]], foliage: [] }), [[[1, 2, 3]], [], [], [], []], "older meshes have no flower groups");
+  assert.deepEqual(faceGroups({ wood: [[1, 2, 3]], foliage: [] }), [[[1, 2, 3]], [], [], [], [], []], "older meshes have no flower groups");
 });
 
 test("describe and schema document the flower controls", () => {
@@ -66,7 +66,7 @@ test("the CLI grows flowers, counts their triangles, and exports petal materials
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-  assert.equal(surfaces.length, 5);
+  assert.equal(surfaces.length, 6);
   const bad = envelope(["inspect", "--inflorescence", "cluster"]);
   assert.equal(bad.error.field, "inflorescence");
 });
@@ -77,4 +77,33 @@ test("growth animation keeps flower parts stable from bud to bloom", () => {
     "--output", join(tmpdir(), "plants-flower-growth.glb")]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).ok, true);
+});
+
+test("shaped flowers export an opaque corolla group and validate their settings", () => {
+  assert.deepEqual(Object.keys(flowerShapes), ["flat", "cup", "bell", "trumpet", "tube", "corona"]);
+  assert.equal(project({}).flowerShape, "flat");
+  assert.throws(() => project({ flowerShape: "star" }), error => error.field === "flowerShape");
+  assert.throws(() => project({ flowerFlare: 2 }), error => error.field === "flowerFlare");
+  assert.throws(() => project({ flowerDepth: 0 }), error => error.field === "flowerDepth");
+  assert.deepEqual(schema().properties.flowerShape.enum, Object.keys(flowerShapes));
+  assert.equal(catalogue().parameters.flowerShape.flag, "--flower-shape");
+  const corolla = surfaces.find(surface => surface.key === "corolla");
+  assert.equal(corolla.cutout, false, "a wrapped corolla cannot use the leaf cutout");
+  assert.equal(surfaceColors(project({ flowerColor: "#ff0000" }))[surfaces.indexOf(corolla)], "#ff0000");
+  const folder = mkdtempSync(join(tmpdir(), "plants-shapes-"));
+  try {
+    for (const shape of ["bell", "corona", "flat"]) {
+      const file = join(folder, shape + ".obj");
+      const result = run(["export", "--format", "obj", "--form", "stem", "--height", "0.4", "--branches", "1",
+        "--inflorescence", "single", "--flower-shape", shape, "--flower-depth", "1.5", "--flower-flare", "0.8", "--output", file]);
+      assert.equal(result.status, 0, result.stderr);
+      const text = readFileSync(file, "utf8");
+      assert.equal(/^g Corolla$/m.test(text), shape !== "flat", shape);
+      assert.equal(/^g Petals$/m.test(text), shape !== "bell", shape);
+      assert.match(text, /^g Florets$/m, shape + " keeps stamens or a centre");
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  assert.equal(envelope(["inspect", "--flower-shape", "star"]).error.field, "flowerShape");
 });
