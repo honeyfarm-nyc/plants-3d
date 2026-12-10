@@ -49,3 +49,23 @@ jobs:
         run: xvfb-run -a npx electron scripts/smoke-desktop.cjs
       - if: runner.os != 'Linux'
         run: npx electron scripts/smoke-desktop.cjs
+
+  # Imports default GLB exports with Blender's glTF importer under several Python hash seeds (#69).
+  blender:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        bpy: ["4.2.*", "4.5.*"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install "bpy==${{ matrix.bpy }}"
+      - run: node scripts/verify-blender.js --python python --seeds 6

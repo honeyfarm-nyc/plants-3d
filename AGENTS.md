@@ -35,7 +35,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `apps/desktop/` | Electron shell, sandboxed IPC, and engine workers (native Rust process or WebAssembly worker thread) |
 | `android/`, `ios/` | Capacitor app wrappers for the same Studio build |
 | `llms.txt`, `docs/agents-guide.md`, `examples/specs/` | Docs and runnable example specs for AI agents that call the CLI or MCP server; tests run every example |
-| `scripts/`, `tests/` | Build tools, optional platform checks, and local tests |
+| `scripts/`, `tests/` | Build tools, optional platform checks (`verify-blender.js` imports GLBs with Blender's `bpy` under several hash seeds), and local tests |
 
 ## Engine and compatibility
 
