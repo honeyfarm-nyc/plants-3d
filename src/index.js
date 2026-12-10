@@ -7,6 +7,7 @@ export {
   leafShapes, inflorescences, phyllotaxes, fruitKinds, stages
 } from "./project.js";
 export { catalogue, schema } from "./describe.js";
+export { applyNodePreset, captureNodePreset, nodeIds, nodePresets, resolveNodePreset, validNodePreset } from "./node-presets.js";
 
 // Generation.
 export { engineAvailable, engineError, generate, grow, mesh } from "./engine.js";

@@ -180,6 +180,26 @@ Regenerate these previews with `npm run thumbnails`.
 | ![Golden barrel cactus](docs/images/presets/golden-barrel-cactus.png) | `golden-barrel-cactus` | Golden barrel cactus (*Echinocactus grusonii*). Round, deeply ribbed barrel covered in long golden spines, with a pup at its base. | Cacti |
 | ![Prickly pear](docs/images/presets/prickly-pear.png) | `prickly-pear` | Prickly pear (*Opuntia ficus-indica*). Branching chains of flat oval pads with small spines, yellow flowers and red fruit on the pad edges. | Cacti |
 
+### Node presets
+
+A node preset saves the settings of one or more nodes, such as a twig setup or a flower head, so you can reuse it on any
+plant. Applying one changes only those nodes' settings; the rest of the plant stays as it is. Built-ins:
+
+| ID | Nodes | What it sets |
+| --- | --- | --- |
+| `broadleaf-twigs` | twigs, leaves | Two levels of twigs carrying alternate, ovate, slightly drooping leaves (oak, beech, maple). |
+| `needle-twigs` | twigs, leaves | Dense twigs covered in short needles in a spiral (pine, spruce, fir). |
+| `palm-fronds` | trunk, leaves | Turns the plant into a feather palm: an unbranched trunk crowned by long pinnate fronds. |
+| `daisy-heads` | flowers | Composite flower heads with white rays around a yellow disc, one per shoot tip. |
+| `bell-racemes` | flowers | Spikes of drooping bell-shaped flowers (foxglove, bluebell). |
+| `red-apples` | flowers | Pink-white blossom in spring and clusters of round red fruit in autumn. |
+
+In Studio each node has a **Node preset** row: pick one and press **Apply**, or type a name and press **Save node** to
+keep the current node's settings for later (saved presets stay in the app). From the command line use
+`--node-preset needle-twigs` (repeatable, or a saved `.json` file) after `--preset`, and in specs
+`"nodePresets": ["daisy-heads", "my-twigs.json"]`. A preset file looks like
+`{"format": "plants-3d-node-preset", "version": 1, "name": "my-twigs", "nodes": ["twigs"], "settings": {"twigs": 3}}`.
+
 ### Growth forms
 
 The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) picks the plant's structure:

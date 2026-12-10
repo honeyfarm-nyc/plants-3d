@@ -13,6 +13,7 @@ import { faceGroups } from "../../src/surfaces.js";
 import { billboardAtlas, renderPreview } from "../../src/render.js";
 import { createEngine } from "./engine.js";
 import { embedImages, relativeImages, resolveImages } from "./images.js";
+import { applyNodePreset, resolveNodePreset } from "../../src/node-presets.js";
 import { textureFiles } from "../../src/texture-files.js";
 import { usesTextures } from "../../src/textures.js";
 import { imageSlots } from "../../src/images.js";
@@ -60,7 +61,7 @@ const help = `Plants 3D CLI
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
   --branches-from trunk|none --twigs-from branches|trunk|none
   --leaves-from tips|branches|twigs|trunk|all|none (form-dependent; see describe)
-  --preset silver-birch --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
+  --preset silver-birch --node-preset needle-twigs|FILE.json (repeatable) --curvature N --bark-color '#RRGGBB' --leaf-color '#RRGGBB'
   --volume obstacle:X0,Y0,Z0,X1,Y1,Z1
   --volume shade|neighbor:X0,Y0,Z0,X1,Y1,Z1,STRENGTH --clear-volumes
   --textures none|procedural --season none|spring|summer|autumn|winter --json
@@ -91,6 +92,7 @@ export function parse(argv) {
       project: { type: "string" },
       output: { type: "string" },
       preset: { type: "string" },
+      "node-preset": { type: "string", multiple: true },
       format: { type: "string" },
       animation: { type: "string" },
       billboard: { type: "boolean" },
@@ -160,6 +162,20 @@ async function loadProject(path) {
   return data;
 }
 
+async function readJsonFile(path) {
+  let text;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    throw new PlantsError("READ_FAILED", "Could not read " + path + ": " + error.message, { field: "nodePreset" });
+  }
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new PlantsError("INVALID_PARAMETER", path + " is not valid JSON: " + error.message, { field: "nodePreset" });
+  }
+}
+
 // Builds a validated project from --project, --preset, and modelling flags.
 export async function buildProject(values) {
   const data = project(values.project ? await loadProject(values.project) : {});
@@ -169,6 +185,11 @@ export async function buildProject(values) {
         { field: "preset", allowed: Object.keys(presets) });
     }
     Object.assign(data, applyPreset(data, values.preset));
+  }
+  // Node presets (built-in IDs or saved .json files) apply after the species preset and before explicit flags.
+  for (const [i, reference] of (values["node-preset"] ?? []).entries()) {
+    const preset = await resolveNodePreset(reference, "nodePreset." + i, readJsonFile);
+    Object.assign(data, applyNodePreset(data, preset));
   }
   for (const key of Object.keys(materials)) {
     if (values[kebab(key)] !== undefined) data[key] = values[kebab(key)];
