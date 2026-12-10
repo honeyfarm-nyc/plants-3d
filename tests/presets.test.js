@@ -38,9 +38,10 @@ test("every preset is valid, categorised, documented, and generates a reasonable
   for (const category of Object.keys(categories)) assert.ok(Object.values(presets).some(preset => preset.category === category));
 });
 
-test("silver birch keeps its original settings so existing projects are unchanged", () => {
+test("silver birch keeps its original shape and adds smooth bark in version 2", () => {
   assert.deepEqual(presets["silver-birch"].settings, { height: 13, branches: 30, spread: 0.86, curvature: 0.21, twigs: 3,
-    leaves: 12, leafSize: 0.11, barkColor: "#cdc6b3", leafColor: "#91af56" });
+    leaves: 12, leafSize: 0.11, barkStyle: "smooth", barkRelief: 0.04, knots: 0.3, barkColor: "#cdc6b3", leafColor: "#91af56" });
+  assert.equal(presets["silver-birch"].version, 2);
 });
 
 test("applying a preset records species provenance that survives edits and validation", () => {

@@ -1,4 +1,4 @@
-import { applyPreset, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
+import { applyPreset, barkStyles, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
 import { faceGroups, materialColors } from "./core/surfaces.js";
 import { texturePixels } from "./core/textures.js";
 import { applyNodePreset, captureNodePreset, nodePresets } from "./core/node-presets.js";
@@ -226,7 +226,7 @@ function decodeImage(source) {
 
 // Texture pixels for the current materials, rebuilt only when the texture mode or an image changes.
 function currentTextures() {
-  const key = state.textures + "|" + Object.keys(imageSlots).map(slot => state.images[slot] ?? "").join("|");
+  const key = state.textures + "|" + state.barkStyle + "|" + Object.keys(imageSlots).map(slot => state.images[slot] ?? "").join("|");
   if (textureCache.key !== key) {
     for (const source of Object.values(state.images)) decodeImage(source);
     textureCache = { key, set: texturePixels(state, source => decodedImages.get(source) ?? null) };
@@ -298,7 +298,7 @@ function showStage(index) {
   // Blade controls only apply to shaped leaves, not the classic card.
   const shapedLeaves = state.leafShape !== "card" || state.leafProfile.length > 0;
   const bladeFields = ["petiole", "leafDroop", "leafFold", "serration"];
-  const choices = { crown: ["Crown generator", crowns], crownShape: ["Crown shape", crownShapes], leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds], flowerShape: ["Flower shape", flowerShapes], frondType: ["Frond type", frondTypes], cactusShape: ["Cactus shape", cactusShapes], bambooHabit: ["Bamboo habit", bambooHabits] };
+  const choices = { crown: ["Crown generator", crowns], crownShape: ["Crown shape", crownShapes], leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds], flowerShape: ["Flower shape", flowerShapes], frondType: ["Frond type", frondTypes], cactusShape: ["Cactus shape", cactusShapes], bambooHabit: ["Bamboo habit", bambooHabits], barkStyle: ["Bark style", barkStyles] };
   // Grasses, ferns, succulents, and bulbs use shaped leaves by default.
   const formShaped = ["grass", "fern", "succulent", "bulb"].includes(state.form);
   const controls = node.fields.filter(key => (herbaceous || !herbaceousFields.includes(key)) &&

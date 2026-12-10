@@ -44,6 +44,7 @@ const help = `Plants 3D CLI
 
   --form woody|stem|rosette|grass|fern|succulent|bulb|climber|palm|cactus|bamboo --frond-type pinnate|fan --frond-length N
   --bamboo-habit clumping|running --internodes N
+  --bark-style furrowed|plated|smooth --bark-relief N --knots N --moss N --moss-color HEX
   --cactus-shape columnar|globular|pads --ribs N --rib-depth N --spine-length N --spine-color HEX --stem-diameter N --leaf-width N --leaf-angle N
   --inflorescence none|single|spike|raceme|umbel|head --flower-size N --petals N --florets N
   --flower-shape flat|cup|bell|trumpet|tube|corona --flower-depth N --flower-flare N
@@ -115,6 +116,7 @@ export function parse(argv) {
       "frond-type": { type: "string" },
       "cactus-shape": { type: "string" },
       "bamboo-habit": { type: "string" },
+      "bark-style": { type: "string" },
       "bark-image": { type: "string" }, "bark-normal-image": { type: "string" },
       "leaf-image": { type: "string" }, "leaf-normal-image": { type: "string" },
       "petal-image": { type: "string" }, "petal-normal-image": { type: "string" },
@@ -220,6 +222,7 @@ export async function buildProject(values) {
   if (values["frond-type"] !== undefined) data.frondType = values["frond-type"];
   if (values["cactus-shape"] !== undefined) data.cactusShape = values["cactus-shape"];
   if (values["bamboo-habit"] !== undefined) data.bambooHabit = values["bamboo-habit"];
+  if (values["bark-style"] !== undefined) data.barkStyle = values["bark-style"];
   if (values["leaf-profile"] !== undefined) {
     const text = values["leaf-profile"].trim();
     data.leafProfile = text === "" || text === "none" ? [] : text.split(",").map(value => value.trim() === "" ? NaN : Number(value));

@@ -5,13 +5,14 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { applyPreset, project } from "../src/project.js";
 import { applyNodePreset, captureNodePreset, nodeIds, nodePresets, validNodePreset } from "../src/node-presets.js";
 import { catalogue } from "../src/describe.js";
 import { expandSpec } from "../apps/cli/spec.js";
 
 const run = promisify(execFile);
-const cli = new URL("../apps/cli/main.js", import.meta.url).pathname;
+const cli = fileURLToPath(new URL("../apps/cli/main.js", import.meta.url));
 const oak = () => project(applyPreset({}, "english-oak"));
 
 test("built-in node presets are valid and list real nodes", () => {
