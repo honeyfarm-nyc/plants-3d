@@ -6,7 +6,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 
 | Path | Responsibility |
 | --- | --- |
-| `src/project.js` | Project defaults, validation, material settings, and graph connections |
+| `src/project.js` | Project defaults, validation, growth forms, material settings, and graph connections |
 | `src/presets.js` | Species library: categories, presets with names and versions, and the `species` provenance record. Run `npm run thumbnails` and update the README table when presets change; bump `version` when a preset's settings change |
 | `engine/` | Rust plant engine (`grow`, `mesh`): native worker binary for the CLI and desktop, WebAssembly module for Studio and mobile |
 | `src/plants-engine.wasm` | Committed WebAssembly build of `engine/`. CI rebuilds and commits it when the engine changes; do not edit by hand |
@@ -52,7 +52,7 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 From the repository root, run the local unit tests with Node.js.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js
+node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js
 ```
 
 `npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.

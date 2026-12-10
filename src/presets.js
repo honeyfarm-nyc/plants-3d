@@ -77,6 +77,30 @@ const species = [
     description: "Rounded flowering shrub with large, leathery leaves.",
     settings: { graph: { leaves: "twigs" }, height: 2.5, branches: 22, spread: 2.6, curvature: 0.28, twigs: 3, twigDepth: 1, spineNodes: 3, gnarl: 0.12,
       leaves: 10, leafSize: 0.2, barkColor: "#5d4c3e", leafColor: "#36602f" }
+  },
+  {
+    id: "sweet-basil", category: "small-plant", label: "Sweet basil", scientificName: "Ocimum basilicum", version: 1,
+    description: "Bushy herb on a soft green stem with paired side shoots and broad, glossy leaves.",
+    settings: { form: "stem", graph: { twigs: "none" }, height: 0.4, stemDiameter: 0.007, branches: 6, spread: 1.4, curvature: 0.12,
+      leaves: 8, leafSize: 0.06, leafWidth: 0.62, leafAngle: 25, barkColor: "#6f8f3a", leafColor: "#4f8a2f" }
+  },
+  {
+    id: "romaine-lettuce", category: "small-plant", label: "Romaine lettuce", scientificName: "Lactuca sativa var. longifolia", version: 1,
+    description: "Upright head of long, crisp leaves rising from a short crown.",
+    settings: { form: "rosette", height: 0.04, stemDiameter: 0.03, leaves: 28, leafSize: 0.25, leafWidth: 0.45, leafAngle: 55,
+      barkColor: "#c9d79a", leafColor: "#7fb24a" }
+  },
+  {
+    id: "hosta", category: "small-plant", label: "Hosta", scientificName: "Hosta sieboldiana", version: 1,
+    description: "Low, spreading clump of large, broad, blue-green leaves.",
+    settings: { form: "rosette", height: 0.03, stemDiameter: 0.025, leaves: 20, leafSize: 0.32, leafWidth: 0.75, leafAngle: 30,
+      barkColor: "#a6b98a", leafColor: "#4e7f5c" }
+  },
+  {
+    id: "common-dandelion", category: "small-plant", label: "Common dandelion", scientificName: "Taraxacum officinale", version: 1,
+    description: "Flat basal rosette of narrow leaves pressed close to the ground.",
+    settings: { form: "rosette", height: 0.015, stemDiameter: 0.01, leaves: 18, leafSize: 0.18, leafWidth: 0.22, leafAngle: 12,
+      barkColor: "#b7c48a", leafColor: "#5e9a3a" }
   }
 ];
 

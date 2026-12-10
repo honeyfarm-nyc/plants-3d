@@ -41,10 +41,38 @@ fn one() -> u32 {
     1
 }
 
+fn woody() -> String {
+    "woody".into()
+}
+
+fn stem_diameter() -> f64 {
+    0.01
+}
+
+fn leaf_width() -> f64 {
+    0.48
+}
+
+fn leaf_angle() -> f64 {
+    30.0
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub seed: i64,
+    /// Growth form: "woody" (trees and shrubs), "stem" (soft herbaceous stem), or "rosette" (basal rosette).
+    #[serde(default = "woody")]
+    pub form: String,
+    /// Stem diameter in metres for the stem and rosette forms (woody forms derive radius from height).
+    #[serde(default = "stem_diameter")]
+    pub stem_diameter: f64,
+    /// Leaf card width as a fraction of its length; 0.48 is the original card.
+    #[serde(default = "leaf_width")]
+    pub leaf_width: f64,
+    /// Leaf elevation above horizontal in degrees for the stem and rosette forms.
+    #[serde(default = "leaf_angle")]
+    pub leaf_angle: f64,
     pub height: f64,
     pub age: f64,
     pub branches: u32,

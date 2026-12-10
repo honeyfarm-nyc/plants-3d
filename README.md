@@ -97,8 +97,8 @@ plant from sapling to maturity and interpolates those samples over five seconds.
 ### Species library
 
 Run `node apps/cli/main.js presets` to list the library, or `presets --category shrub --json`.
-Flowers and small plants will join as the stem, rosette, and flower generators land
-(#6, #7, #8). Regenerate these previews with `npm run thumbnails`.
+Small plants use the herbaceous growth forms below. Flowers will join as the flower
+generators land (#7, #8). Regenerate these previews with `npm run thumbnails`.
 
 | Preview | Preset | Species | Type |
 | --- | --- | --- | --- |
@@ -113,6 +113,25 @@ Flowers and small plants will join as the stem, rosette, and flower generators l
 | ![Windswept pine](docs/images/presets/windswept-pine.png) | `windswept-pine` | Windswept pine (*Pinus thunbergii*). Coastal pine leaning toward the light with gnarled, swept limbs. | Trees |
 | ![Boxwood](docs/images/presets/boxwood.png) | `boxwood` | Boxwood (*Buxus sempervirens*). Compact, dense evergreen shrub with tiny leaves. | Shrubs |
 | ![Rhododendron](docs/images/presets/rhododendron.png) | `rhododendron` | Rhododendron (*Rhododendron ponticum*). Rounded flowering shrub with large, leathery leaves. | Shrubs |
+| ![Sweet basil](docs/images/presets/sweet-basil.png) | `sweet-basil` | Sweet basil (*Ocimum basilicum*). Bushy herb on a soft green stem with paired side shoots and broad, glossy leaves. | Small plants |
+| ![Romaine lettuce](docs/images/presets/romaine-lettuce.png) | `romaine-lettuce` | Romaine lettuce (*Lactuca sativa var. longifolia*). Upright head of long, crisp leaves rising from a short crown. | Small plants |
+| ![Hosta](docs/images/presets/hosta.png) | `hosta` | Hosta (*Hosta sieboldiana*). Low, spreading clump of large, broad, blue-green leaves. | Small plants |
+| ![Common dandelion](docs/images/presets/common-dandelion.png) | `common-dandelion` | Common dandelion (*Taraxacum officinale*). Flat basal rosette of narrow leaves pressed close to the ground. | Small plants |
+
+### Growth forms
+
+The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) picks the plant's structure:
+
+- `woody` (default): trunk, branches, and twigs for trees and shrubs.
+- `stem`: a soft herbaceous stem of constant thickness (`stemDiameter`) with leaves at nodes along the stem and
+  its side shoots. Branches become side shoots.
+- `rosette`: leaves radiating from a short basal crown (`height` is the crown height). Outer leaves are the
+  longest and flattest; inner leaves are shorter and more upright.
+
+`leafWidth` (all forms) and `leafAngle` (stem and rosette) shape the leaves. Herbaceous plants are usually a
+few centimetres to a metre tall, so Studio shows their height, stem diameter, and leaf length in centimetres.
+Projects, the CLI, and exports stay in metres, for example
+`node apps/cli/main.js export --form rosette --height 0.02 --leaves 24 --leaf-size 0.15 --output rosette.glb`.
 
 ### Studio walkthrough
 
@@ -213,7 +232,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, and a silver birch preset | Reusable node groups, merged branch junctions, roots, flowers, fruit, and a larger species library |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems and basal rosettes at centimetre scale, and a species library of trees, shrubs, and small plants | Reusable node groups, merged branch junctions, roots, flowers, fruit, grasses and ferns, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, branch pivots, wind weights, and animated wind GLB | Impostors, detail transitions, leaf flutter, and engine integrations |

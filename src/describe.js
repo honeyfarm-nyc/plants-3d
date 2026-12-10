@@ -1,15 +1,18 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { categories, connections, defaultGraph, fields, materials, presets } from "./project.js";
+import { categories, connections, defaultGraph, fields, forms, materials, presets } from "./project.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
 import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.3.0";
 
-const units = { lightAzimuth: "degrees", lightElevation: "degrees", height: "m", leafSize: "m", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
-  height: "Mature trunk height in metres.",
+  height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
+  stemDiameter: "Stem diameter in metres for the stem and rosette forms (e.g. 0.006 = 6 mm). Woody forms derive thickness from height.",
+  leafWidth: "Leaf width as a fraction of leaf length (0.48 is the classic card; narrow grasses ~0.1, broad hosta ~0.8).",
+  leafAngle: "Leaf elevation above horizontal in degrees for the stem and rosette forms: 0 lies flat, 90 stands upright. Inner rosette leaves stand more upright.",
   age: "Maturity from sapling (0) to mature (1). Scales height and branch count.",
   branches: "Number of primary branches on the trunk at full maturity.",
   spread: "Crown width multiplier.",
@@ -22,8 +25,8 @@ const descriptions = {
   lightAzimuth: "Compass direction of the light in degrees: 0 = +X, 90 = +Z.",
   lightElevation: "Light height in degrees: 90 = overhead, 0 = horizon.",
   gnarl: "Random offset of interior spine nodes as a fraction of branch length (needs spineNodes > 1).",
-  leaves: "Leaf cards per input segment.",
-  leafSize: "Maximum leaf length in metres.",
+  leaves: "Leaf cards per input segment; for rosettes, the number of leaves in the rosette.",
+  leafSize: "Maximum leaf length in metres (rosettes: the outer leaves).",
   wall: "Optional wall plane at +X in metres; null disables it.",
   shade: "Directional shade from +X; reduces growth toward the shaded side.",
   lod: "Level of detail: 0 full, 1 reduced, 2 lowest (drops twigs).",
@@ -48,6 +51,8 @@ export function catalogue() {
     parameters[key] = { flag: "--" + flag(key), type: "color", pattern: "^#[0-9a-fA-F]{6}$",
       default: spec.value, description: descriptions[key] };
   }
+  parameters.form = { flag: "--form", type: "enum", values: Object.keys(forms), default: "woody",
+    description: "Growth form. woody: trunk, branches, and twigs (trees, shrubs). stem: soft herbaceous stem with leaves at nodes along the stem and side shoots (branches become side shoots). rosette: leaves radiating from a short basal crown; branches and twigs are ignored. Herbaceous forms are usually sized in centimetres: give metres, e.g. --height 0.3." };
   parameters.season = { flag: "--season", type: "enum", values: [...seasonNames, "none"], default: null, nullable: true,
     description: "Seasonal foliage: spring emergence, summer, autumn colour and leaf drop, winter dormancy. Uses project.seasons (copied from the preset; deciduous defaults otherwise). Structure, seed, and edits are unchanged." };
   parameters.textures = { flag: "--textures", type: "enum", values: Object.keys(textureModes),
@@ -86,6 +91,7 @@ export function catalogue() {
       "--volume obstacle:X0,Y0,Z0,X1,Y1,Z1": "Obstacle box that clips growth (repeatable, up to 32).",
       "--volume shade:X0,Y0,Z0,X1,Y1,Z1,STRENGTH": "Shade box that reduces growth (repeatable)."
     },
+    forms: Object.fromEntries(Object.entries(forms).map(([id, label]) => [id, label])),
     segmentIds: "trunk, branch-N, branch-N/twig-M[/twig-M...] (up to twigDepth levels), trunk/twig-M[/twig-M...]",
     export: { formats: ["glb", "obj"], animations: ["none", "growth", "wind"], note: "Animations require GLB." },
     spec: {
@@ -140,6 +146,7 @@ export function schema() {
       description: "Per-leaf palette (e.g. autumn); exported as vertex colours." },
     coverage: { type: "number", minimum: 0, maximum: 1, description: "Fraction of leaves shown." },
     leafScale: { type: "number", minimum: 0.2, maximum: 1.5, default: 1 } } };
+  properties.form = { enum: Object.keys(forms), default: "woody", description: "Growth form: woody, stem (soft herbaceous stem), or rosette (basal rosette)." };
   properties.season = { enum: [...seasonNames, null], default: null, description: "Selected season; omit for plain foliage." };
   properties.seasons = { type: "object", required: seasonNames, additionalProperties: false,
     properties: Object.fromEntries(seasonNames.map(name => [name, profile])),

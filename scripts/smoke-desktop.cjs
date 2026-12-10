@@ -153,7 +153,7 @@ app.whenReady().then(async () => {
       preset.value = "silver-birch";
       preset.dispatchEvent(new Event("change"));
       document.querySelector("#nodes button").click();
-      const height = document.querySelector("#parameters label:nth-child(2) input").value;
+      const height = document.querySelector("#parameters input[data-field=height]").value;
       document.querySelector("#add-obstacle").click();
       document.querySelector("#add-shade").click();
       const volumes = document.querySelectorAll(".scene-volume").length;
