@@ -35,6 +35,8 @@ export const fields = {
   florets: { label: "Florets", min: 1, max: 300, value: 12, step: 1 },
   floretSpacing: { label: "Floret spacing (m)", min: 0.001, max: 0.3, value: 0.015, step: 0.001 },
   flowerAngle: { label: "Flower angle (°)", min: -90, max: 90, value: 60, step: 5 },
+  flowerDepth: { label: "Flower depth (×)", min: 0.2, max: 3, value: 1, step: 0.05 },
+  flowerFlare: { label: "Flower flare", min: 0, max: 1, value: 0.5, step: 0.05 },
   stalkLength: { label: "Flower stalk (m)", min: 0, max: 3, value: 0.25, step: 0.005 },
   petiole: { label: "Leaf stalk (× length)", min: 0, max: 1, value: 0, step: 0.05 },
   leafDroop: { label: "Leaf droop", min: -1, max: 1, value: 0, step: 0.05 },
@@ -103,6 +105,17 @@ export const phyllotaxes = {
   whorled: "Whorls of three"
 };
 
+// Flower shapes. flat is open petals; the others loft a corolla (petals fused into a cup, bell, trumpet, or tube)
+// with stamens; corona sets a short trumpet among flat petals (daffodil). Composite heads ignore the shape.
+export const flowerShapes = {
+  flat: "Flat (open petals)",
+  cup: "Cup (tulip)",
+  bell: "Bell (foxglove, bluebell)",
+  trumpet: "Trumpet (lily)",
+  tube: "Tube (fuchsia, honeysuckle)",
+  corona: "Corona (daffodil)"
+};
+
 export const fruitKinds = {
   none: "No fruit",
   round: "Round (apple, cherry, berry)",
@@ -149,7 +162,7 @@ export const stages = [
   { id: "branches", name: "Branches", fields: ["branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
-  { name: "Flowers", fields: ["inflorescence", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
+  { name: "Flowers", fields: ["inflorescence", "flowerShape", "flowerDepth", "flowerFlare", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
   { name: "Output", fields: ["lod", "barkColor", "leafColor", "textures"] }
 ];
 
@@ -159,7 +172,7 @@ export const segmentId = /^(?!(?:.*\/twig-[1-3]){5})(?:branch-[1-9][0-9]{0,2}(?:
 // Modelling settings a preset owns. Applying a preset resets them to their defaults before applying its own,
 // so nothing carries over from the previous plant (a birch after an ivy is a tree, not a climber). The seed,
 // maturity, level of detail, textures, season, and scene edits (volumes, pruning, pins, bends) are kept.
-const presetOwned = ["form", "inflorescence", "leafShape", "phyllotaxis", "fruit", "leafProfile", "graph",
+const presetOwned = ["form", "inflorescence", "flowerShape", "leafShape", "phyllotaxis", "fruit", "leafProfile", "graph",
   ...Object.keys(fields).filter(key => !["seed", "age", "lod"].includes(key)), ...Object.keys(materials)];
 
 export function applyPreset(state, id) {
@@ -181,7 +194,7 @@ export function project(data = {}) {
     throw invalid("inflorescence", "Unknown inflorescence " + inflorescence, Object.keys(inflorescences));
   }
   result.inflorescence = inflorescence;
-  for (const [key, table, fallback] of [["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"]]) {
+  for (const [key, table, fallback] of [["leafShape", leafShapes, "card"], ["phyllotaxis", phyllotaxes, "spiral"], ["fruit", fruitKinds, "none"], ["flowerShape", flowerShapes, "flat"]]) {
     const value = data[key] ?? fallback;
     if (!Object.hasOwn(table, value)) throw invalid(key, "Unknown " + key + " " + value, Object.keys(table));
     result[key] = value;

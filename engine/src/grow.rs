@@ -1,5 +1,5 @@
 //! Seeded plant growth for woody plants (trunk, branches, twigs) and herbaceous forms (soft stems, basal rosettes).
-use crate::flower::{bloom, facing, fruit, tilt, Bloom, Fruit};
+use crate::flower::{bloom, facing, fruit, tilt, Bloom, Fruit, Style};
 use crate::leaf::{arrangement, blade, shaped};
 use crate::project::{Project, Vec3, Volume};
 use serde::Serialize;
@@ -386,6 +386,8 @@ impl<'a> Grower<'a> {
         }
         let angle = p.flower_angle * PI / 180.0;
         let size = p.flower_size * opening;
+        let style = Style { shape: p.flower_shape.clone(), depth: p.flower_depth, flare: p.flower_flare,
+            opening: opening.max(0.0), lod: p.lod };
         let step = 1usize << p.lod.min(2);
         let mut blooms = Vec::new();
         let mut fruits = Vec::new();
@@ -410,7 +412,7 @@ impl<'a> Grower<'a> {
             let turn = random(p.seed, &prefix, "flower") * 2.0 * PI;
             let flower = |id: String, parent: &str, center: Vec3, normal: Vec3, size: f64| {
                 bloom(id.clone(), parent.to_string(), center, normal, size, p.petals, p.florets >> p.lod.min(2), false,
-                    random(p.seed, &id, "petal") * 2.0 * PI)
+                    random(p.seed, &id, "petal") * 2.0 * PI, &style)
             };
             match p.inflorescence.as_str() {
                 "single" | "head" => {
@@ -420,7 +422,7 @@ impl<'a> Grower<'a> {
                     let head = p.inflorescence == "head";
                     let florets = if head { (p.florets >> p.lod.min(2)).max(1) } else { 0 };
                     blooms.push(bloom(id.clone(), parent.clone(), center, normal, size, p.petals, florets, head,
-                        random(p.seed, &id, "petal") * 2.0 * PI));
+                        random(p.seed, &id, "petal") * 2.0 * PI, &style));
                 }
                 "spike" | "raceme" => {
                     let count = p.florets.max(1) as usize;

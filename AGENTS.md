@@ -18,13 +18,13 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `src/glb.js` | GLB geometry, materials, wind attributes and metadata (docs/wind.md), animation, billboard impostors, and instanced multi-plant scenes (`glbScene`) |
 | `src/authoring.js` | Shape edits, viewport drag math, and undo/redo history |
 | `src/season.js` | Seasonal foliage profiles (deciduous and evergreen), validation, effective leaf colour, and per-leaf palette tints for renderers and GLB |
-| `src/textures.js` | Procedural bark and leaf textures and the dependency-free PNG encoder |
+| `src/textures.js` | Procedural bark and leaf textures, their tangent-space normal maps (glTF convention, from the same height fields), and the dependency-free PNG encoder. `glb.js` writes tangents for them; the viewport shaders derive a tangent frame from screen-space derivatives |
 | `apps/studio/` | Shared editor, node controls, and project import/export |
 | `apps/studio/viewport.js` | GPU mesh renderer: WebGPU, then WebGL2; Studio falls back to Canvas 2D |
 | `src/errors.js` | Structured error codes and exit codes shared by the CLI and agent tools |
 | `src/describe.js` | Agent-facing parameter catalogue (`describe`) and project JSON Schema (`schema`) |
 | `src/render.js` | Software renderer for PNG previews (`render` command) and billboard atlases; matches the Studio camera and shading |
-| `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets, fruit) and their materials, shared by every exporter and renderer |
+| `src/surfaces.js` | Mesh face groups (wood, foliage, petals, florets, fruit, corolla) and their materials, shared by every exporter and renderer |
 | `src/stats.js` | Triangle counts, bounds, and other result statistics |
 | `src/index.js`, `packages/plants-3d/`, `docs/library.md` | Public API and manifest of the `@honeyfarm-nyc/plants-3d` npm package; `npm run pack:library` assembles it in `dist/library`. Changing an export or the project format follows the compatibility policy in `docs/library.md`; document new exports there |
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |

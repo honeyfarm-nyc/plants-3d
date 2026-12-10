@@ -81,6 +81,18 @@ fn flower_angle() -> f64 {
     60.0
 }
 
+fn flat_flower() -> String {
+    "flat".into()
+}
+
+fn one_f64() -> f64 {
+    1.0
+}
+
+fn half() -> f64 {
+    0.5
+}
+
 fn stalk_length() -> f64 {
     0.25
 }
@@ -143,6 +155,15 @@ pub struct Project {
     /// Flower face tilt in degrees: 90 faces the sky (or the axis tip), 0 faces outward, -90 nods down.
     #[serde(default = "flower_angle")]
     pub flower_angle: f64,
+    /// Flower shape: "flat" (open petals), "cup", "bell", "trumpet", "tube", or "corona" (petals around a trumpet).
+    #[serde(default = "flat_flower")]
+    pub flower_shape: String,
+    /// Corolla length as a multiple of the shape's usual proportion.
+    #[serde(default = "one_f64")]
+    pub flower_depth: f64,
+    /// How far the corolla mouth and its lobes turn outward, 0-1.
+    #[serde(default = "half")]
+    pub flower_flare: f64,
     /// Length of the flowering stalk (scape) that rises from a rosette, in metres.
     #[serde(default = "stalk_length")]
     pub stalk_length: f64,
