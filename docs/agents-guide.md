@@ -166,6 +166,9 @@ show `ok: false` for that job, and the exit code is 3.
   `ribs`, `ribDepth`, `spineLength` and `spineColor`. `branches` is arms, offsets or
   pads; `stemDiameter` the stem or pad width. Presets: `saguaro`,
   `golden-barrel-cactus`, `prickly-pear` (category `cactus`).
+- **Bamboo**: `form: "bamboo"` with `bambooHabit` (`clumping`, `running`),
+  `internodes`, `clump` (m), `branches` culms and `leaves` per spray. Presets:
+  `golden-bamboo` (running), `umbrella-bamboo` (clumping).
 - **Roots** (woody only): `rootFlare` (0–1) flares the trunk base, `roots` (0–16)
   adds surface roots `root-1` … `root-N` sized by `rootSize` (× trunk radius) and
   `rootSpread` (× default length), and `buttress` (0–1) makes them tall planks.
