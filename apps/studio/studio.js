@@ -1,6 +1,7 @@
 import { applyPreset, barkStyles, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
 import { faceGroups, materialColors } from "./core/surfaces.js";
 import { texturePixels } from "./core/textures.js";
+import { decodeResult } from "./core/mesh-frame.js";
 import { applyNodePreset, captureNodePreset, nodePresets } from "./core/node-presets.js";
 import { imageSlots, isEmbedded } from "./core/images.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
@@ -53,7 +54,13 @@ let geometry;
 let renderedState;
 let newestPreview;
 let previewRunning = false;
-const engine = window.plantsEngine;
+// The desktop engine sends meshes as binary buffers (frameBuffer); decode them here, after the cheap IPC hop.
+const engine = window.plantsEngine && {
+  async generate(...args) {
+    const { frameBuffer, ...result } = await window.plantsEngine.generate(...args);
+    return decodeResult(result, frameBuffer);
+  }
+};
 const backendPicker = element("compute-backend");
 backendPicker.hidden = !engine;
 backendPicker.onchange = refresh;

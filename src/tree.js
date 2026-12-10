@@ -60,12 +60,21 @@ export function mtl(input, { maps = {} } = {}) {
 export function obj(input, geometry = mesh(input), { materials } = {}) {
   const { vertices, uv, normals } = geometry;
   const rows = ["# Plants 3D | Y up | meters", ...(typeof materials === "string" ? ["mtllib " + materials] : []), "o Tree"];
-  for (const vertex of vertices) rows.push("v " + vertex.map(n => Number(n.toPrecision(9))).join(" "));
+  // 9 significant digits, without trailing zeros (written out by hand: dense meshes have millions of numbers).
+  const n = value => Number(value.toPrecision(9));
+  for (const [x, y, z] of vertices) rows.push("v " + n(x) + " " + n(y) + " " + n(z));
   // OBJ texture coordinates start at the bottom of the image; the mesh's are glTF's (top), so v is flipped.
-  for (const [u, v] of uv) rows.push("vt " + [u, 1 - v].map(n => Number(n.toPrecision(9))).join(" "));
-  for (const normal of normals) rows.push("vn " + normal.map(n => Number(n.toPrecision(9))).join(" "));
+  for (const [u, v] of uv) rows.push("vt " + n(u) + " " + n(1 - v));
+  for (const [x, y, z] of normals) rows.push("vn " + n(x) + " " + n(y) + " " + n(z));
   for (const [group, faces] of faceGroups(geometry).map((faces, i) => [surfaces[i].obj, faces])) {
-    if (faces.length) rows.push("g " + group, ...(materials ? ["usemtl " + group] : []), ...faces.map(face => "f " + face.map(index => [index, index, index].join("/")).join(" ")));
+    if (!faces.length) continue;
+    rows.push("g " + group, ...(materials ? ["usemtl " + group] : []));
+    // A loop, not push(...faces), which overflows the call stack for meshes with ~100k+ faces.
+    for (const face of faces) {
+      let row = "f";
+      for (const index of face) row += " " + index + "/" + index + "/" + index;
+      rows.push(row);
+    }
   }
   return rows.join("\n") + "\n";
 }

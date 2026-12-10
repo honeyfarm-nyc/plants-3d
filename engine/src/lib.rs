@@ -29,7 +29,7 @@ mod wasm {
     #[no_mangle]
     pub extern "C" fn respond(ptr: *const u8, len: usize) -> *mut u8 {
         let input = unsafe { std::slice::from_raw_parts(ptr, len) };
-        let output = crate::worker::respond(&String::from_utf8_lossy(input)).into_bytes();
+        let output = crate::worker::respond_frame(&String::from_utf8_lossy(input));
         let out = alloc(output.len());
         unsafe {
             std::ptr::copy_nonoverlapping(output.as_ptr(), out, output.len());

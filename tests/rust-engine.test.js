@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { presets, project } from "../src/project.js";
 import { grow, mesh } from "../src/tree.js";
 import { rustEnginePath, rustWorker } from "../apps/desktop/engine-worker.cjs";
+import { execFileSync } from "node:child_process";
+import { decodeMesh, decodeResult, splitFrame } from "../src/mesh-frame.js";
 
 // Projects that exercise every engine feature; shared with tests/python-worker.test.js in spirit.
 export const parityInputs = [
@@ -114,7 +116,24 @@ async function checkParity(generate) {
 test("the native Rust worker matches the WebAssembly engine", { skip: !rustEnginePath() && "Rust worker not built (npm run build:engine)" }, async t => {
   const worker = rustWorker();
   t.after(() => worker.close());
-  await checkParity((...args) => worker.generate(...args));
+  // Mesh requests come back as binary frames; decoding must give exactly what the JSON protocol gives.
+  await checkParity(async (...args) => {
+    const { frameBuffer, ...result } = await worker.generate(...args);
+    if (args[2] && args[3]) assert.ok(frameBuffer instanceof ArrayBuffer, "meshes arrive as a binary frame");
+    return decodeResult(result, frameBuffer);
+  });
+});
+
+test("the native worker answers JSON-only callers in JSON and binary callers with identical meshes", { skip: !rustEnginePath() && "Rust worker not built (npm run build:engine)" }, () => {
+  const request = { id: 1, project: project({ branches: 5, inflorescence: "single" }), ages: [1], includeMesh: true };
+  const run = input => execFileSync(rustEnginePath(), { input: JSON.stringify(input) + "\n", maxBuffer: 1 << 28 });
+  const plain = run(request);
+  assert.equal(plain.indexOf(10), plain.length - 1, "one JSON line");
+  const json = JSON.parse(plain.toString("utf8")).result.meshes[0];
+  const framed = run({ ...request, binary: true });
+  const { header, binary } = splitFrame(framed);
+  assert.equal(binary.byteLength, header.binary);
+  assert.deepEqual(decodeMesh(header.result.meshes[0], binary), json);
 });
 
 test("the committed WebAssembly engine loads and generates", () => {
