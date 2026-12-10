@@ -1,0 +1,36 @@
+{
+  "name": "@honeyfarm-nyc/plants-3d",
+  "version": "0.1.0",
+  "description": "Procedural plants and trees as OBJ or GLB, from the Plants 3D Studio engine (Rust compiled to WebAssembly).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "procedural",
+    "tree",
+    "plant",
+    "vegetation",
+    "3d",
+    "gltf",
+    "glb",
+    "obj",
+    "webassembly"
+  ],
+  "homepage": "https://github.com/honeyfarm-nyc/plants-3d#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/honeyfarm-nyc/plants-3d.git"
+  },
+  "bugs": "https://github.com/honeyfarm-nyc/plants-3d/issues",
+  "license": "UNLICENSED"
+}
