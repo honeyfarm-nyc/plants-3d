@@ -249,9 +249,23 @@ app.whenReady().then(async () => {
     await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
     assert.deepEqual(growthForms, { grass: ["clump", "stemDiameter"], climber: ["supportDiameter", "stemDiameter"], tree: [],
       form: "succulent" });
+    const crown = await window.webContents.executeJavaScript(`(() => {
+      const preset = document.querySelector("#preset");
+      preset.value = "european-beech";
+      preset.dispatchEvent(new Event("change"));
+      [...document.querySelectorAll("#nodes button")].find(button => button.textContent.includes("Branches")).click();
+      const shown = ["attractors", "crownBase", "weld"].filter(key => document.querySelector("#parameters input[data-field=" + key + "]"));
+      const select = document.querySelector("#crown");
+      const value = select.value;
+      select.value = "procedural";
+      select.dispatchEvent(new Event("change"));
+      return { value, shown, hidden: !document.querySelector("#parameters input[data-field=attractors]") };
+    })()`);
+    await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
+    assert.deepEqual(crown, { value: "colonization", shown: ["attractors", "crownBase", "weld"], hidden: true });
     await verifyDownload(window);
     await verifyDownload(window, "#export-usd", "tree.usda", bytes => bytes.toString().startsWith("#usda 1.0") && bytes.includes("def Mesh \"Wood\""));
-    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, one-step undo of field gestures, GPU viewport with textures and normal maps, and GLB and USD downloads.");
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, crowns, one-step undo of field gestures, GPU viewport with textures and normal maps, and GLB and USD downloads.");
     app.exit(0);
   } catch (error) {
     console.error(error);

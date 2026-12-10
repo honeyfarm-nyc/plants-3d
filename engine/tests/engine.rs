@@ -540,3 +540,68 @@ fn composite_heads_and_flat_flowers_have_no_corolla() {
         assert!(grow(&p).flowers.iter().all(|flower| flower.corolla.is_none()), "{inflorescence} {shape}");
     }
 }
+
+#[test]
+fn welded_junctions_start_children_on_the_parent_surface_without_hidden_caps() {
+    let p = project(json!({ "height": 4, "branches": 3, "twigs": 0, "leaves": 0, "curvature": 0, "weld": 0.6 }));
+    let tree = grow(&p);
+    let welded = mesh(&p, &tree);
+    let plain = mesh(&project(json!({ "height": 4, "branches": 3, "twigs": 0, "leaves": 0, "curvature": 0 })), &tree);
+    assert_eq!(welded.wood.len(), plain.wood.len() - 3, "each welded branch drops its base cap");
+    assert!(welded.vertices.iter().chain(&welded.normals).flatten().all(|v| v.is_finite()));
+    assert!(welded.normals.iter().all(|n| ((n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() - 1.0).abs() < 1e-6));
+    let trunk = &tree.segments[0];
+    for part in welded.parts.iter().filter(|part| part.parent.as_deref() == Some("trunk")) {
+        // The first ring sits on the trunk's surface: its distance from the trunk axis matches the trunk radius there.
+        // Branches have 8 sides at full detail, plus one seam vertex: the first ring is 9 vertices.
+        let seam = &welded.vertices[part.first..part.first + 9];
+        for point in seam {
+            let axial = (point[1] - trunk.start[1]) / (trunk.end[1] - trunk.start[1]);
+            let radius = trunk.tip + (trunk.radius - trunk.tip) * (1.0 - axial).powf(1.25);
+            let axis = plants_engine::grow::centerline(trunk, axial);
+            let distance = (point[0] - axis[0]).hypot(point[2] - axis[2]);
+            assert!((distance - radius).abs() < radius * 0.08, "{} seam {:.4} vs trunk {:.4}", part.id, distance, radius);
+        }
+        // Bark continues from the trunk: the seam's v is the trunk's v at the attachment, not 0.
+        assert!(welded.uv[part.first][1] > 0.1, "{} bark continues from the trunk", part.id);
+    }
+}
+
+#[test]
+fn space_colonization_fills_the_crown_envelope_with_pipe_model_branches() {
+    let p = project(json!({ "crown": "colonization", "crownShape": "ellipsoid", "height": 10, "spread": 1.0, "attractors": 600,
+        "crownBase": 0.3, "leaves": 4 }));
+    let tree = grow(&p);
+    assert!(tree.segments.len() > 40, "a branching crown ({})", tree.segments.len());
+    let again = grow(&p);
+    assert_eq!(serde_json::to_string(&tree).unwrap(), serde_json::to_string(&again).unwrap(), "deterministic");
+    let trunk = &tree.segments[0];
+    assert!((trunk.end[1] - 3.0).abs() < 1e-9, "the bare trunk ends at the crown base");
+    let reach = 10.0 * 0.3 * 1.0;
+    for item in &tree.segments[1..] {
+        assert!(item.end[1] <= 10.0 + 0.6 && item.end[0].hypot(item.end[2]) <= reach + 0.6, "{} stays in the envelope", item.id);
+        let parent = tree.segments.iter().find(|s| Some(&s.id) == item.parent.as_ref()).unwrap();
+        assert!(item.radius <= parent.radius + 1e-9, "{} is no thicker than its parent", item.id);
+        assert!(plants_engine_segment_id_ok(&item.id), "{} is a valid segment ID", item.id);
+    }
+    assert!(!tree.leaves.is_empty());
+    let sapling = grow(&project(json!({ "crown": "colonization", "height": 10, "attractors": 600, "age": 0.3 })));
+    assert!(sapling.segments.len() < tree.segments.len(), "younger crowns have fewer branches");
+    let cone = grow(&project(json!({ "crown": "colonization", "crownShape": "cone", "height": 10, "attractors": 600 })));
+    let top_reach = |t: &plants_engine::grow::Tree| t.segments.iter().filter(|s| s.end[1] > 8.0).map(|s| s.end[0].hypot(s.end[2])).fold(0.0, f64::max);
+    assert!(top_reach(&cone) < top_reach(&tree), "a cone is narrow at the top");
+    let walled = grow(&project(json!({ "crown": "colonization", "height": 10, "attractors": 600, "wall": 0.5 })));
+    assert!(walled.segments.iter().all(|s| s.end[0] <= 0.5 + 0.4), "the crown grows away from a wall");
+    let pruned = grow(&project(json!({ "crown": "colonization", "height": 10, "attractors": 600, "pruned": ["branch-1"] })));
+    assert!(pruned.segments.iter().all(|s| s.id != "branch-1" && !s.id.starts_with("branch-1/")));
+    let geometry = mesh(&p, &tree);
+    assert!(geometry.vertices.iter().flatten().all(|v| v.is_finite()));
+}
+
+fn plants_engine_segment_id_ok(id: &str) -> bool {
+    let mut parts = id.split('/');
+    let head = parts.next().unwrap();
+    let rest: Vec<_> = parts.collect();
+    let numbered = |s: &str, prefix: &str| s.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.len() <= 3 && !n.starts_with('0') && n.chars().all(|c| c.is_ascii_digit()));
+    numbered(head, "branch-") && rest.len() <= 12 && rest.iter().all(|s| numbered(s, "twig-"))
+}

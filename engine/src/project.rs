@@ -117,6 +117,22 @@ fn support_diameter() -> f64 {
     0.05
 }
 
+fn procedural() -> String {
+    "procedural".into()
+}
+
+fn ellipsoid() -> String {
+    "ellipsoid".into()
+}
+
+fn attractors() -> u32 {
+    800
+}
+
+fn crown_base() -> f64 {
+    0.35
+}
+
 fn no_fruit() -> String {
     "none".into()
 }
@@ -209,6 +225,22 @@ pub struct Project {
     /// Leaf thickness as a fraction of leaf width (succulent leaves); 0 is a thin blade.
     #[serde(default)]
     pub leaf_thickness: f64,
+    /// Welded branch junctions: 0 keeps overlapping tubes; above 0 child branches start on their parent's surface
+    /// with a collar this wide (fraction of their radius), blended normals, and continuous bark UVs.
+    #[serde(default)]
+    pub weld: f64,
+    /// Woody crown generator: "procedural" (the classic branches and twigs) or "colonization" (space colonization).
+    #[serde(default = "procedural")]
+    pub crown: String,
+    /// Space-colonization crown envelope: "ellipsoid", "cone", "dome", "column", or "vase".
+    #[serde(default = "ellipsoid")]
+    pub crown_shape: String,
+    /// Attraction points scattered in the crown envelope.
+    #[serde(default = "attractors")]
+    pub attractors: u32,
+    /// Where the crown starts, as a fraction of the plant's height.
+    #[serde(default = "crown_base")]
+    pub crown_base: f64,
     /// Flowering stalks rising from a rosette, succulent, bulb, or grass clump.
     #[serde(default = "one")]
     pub stalks: u32,

@@ -127,6 +127,12 @@ const species = [
       leafShape: "linear", phyllotaxis: "opposite" }
   },
   {
+    id: "european-beech", category: "tree", label: "European beech", scientificName: "Fagus sylvatica", version: 1,
+    description: "Broad, rounded crown of smooth grey limbs, grown by space colonization with welded branch junctions.",
+    settings: { crown: "colonization", crownShape: "ellipsoid", crownBase: 0.25, height: 14, spread: 1.25, attractors: 2500,
+      weld: 0.5, leaves: 20, leafSize: 0.4, barkColor: "#8c8a84", leafColor: "#5f8f3f" }
+  },
+  {
     id: "feather-reed-grass", category: "grass", label: "Feather reed grass", scientificName: "Calamagrostis × acutiflora", version: 1,
     description: "Upright clump of narrow, arching blades with tall, wheat-coloured seed spikes.",
     settings: { form: "grass", height: 0.01, stemDiameter: 0.01, clump: 0.25, leaves: 80, leafSize: 0.6, leafWidth: 0.03, leafAngle: 70,

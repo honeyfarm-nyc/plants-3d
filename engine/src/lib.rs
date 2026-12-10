@@ -1,4 +1,5 @@
 //! Plants 3D engine: seeded plant growth and meshing, shared by native and WebAssembly builds.
+pub mod colonize;
 pub mod flower;
 pub mod grow;
 pub mod leaf;

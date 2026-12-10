@@ -1,7 +1,9 @@
 //! Tapered tube and leaf-card meshing. A port of `mesh` in src/tree.js; keep the two in step.
 use crate::flower::fruit_surface;
 use crate::grow::{add, centerline, cross, direction_at, hypot, scale, subtract, unit, Tree};
+use crate::grow::Segment;
 use crate::project::{Project, Vec3};
+use std::collections::HashMap;
 use serde::Serialize;
 use std::f64::consts::PI;
 
@@ -50,6 +52,9 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
     let sides_by_level = [[12usize, 8, 5], [8, 5, 3], [5, 3, 0]][lod];
     let base_rings = [6usize, 4, 2][lod];
     let mut m = Mesh::default();
+    let index: HashMap<&str, &Segment> = tree.segments.iter().map(|s| (s.id.as_str(), s)).collect();
+    // Bark texture v where each segment starts, so welded children continue their parent's bark.
+    let mut v_start: HashMap<&str, f64> = HashMap::new();
     for item in tree.segments.iter().filter(|s| lod != 2 || !s.id.contains('/')) {
         let sides = sides_by_level[if item.parent.is_none() { 0 } else if item.id.contains('/') { 2 } else { 1 }];
         let axis = direction_at(item, 0.5);
@@ -58,18 +63,39 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         let stride = sides + 1;
         let length = hypot(subtract(item.end, item.start));
         let rings = base_rings * item.nodes.as_ref().map_or(1, |n| n.len() + 1);
-        for ring in 0..=rings {
-            let fraction = ring as f64 / rings as f64;
-            let center = centerline(item, fraction);
+        let frame = |fraction: f64| {
             let tangent = direction_at(item, fraction);
             let transverse = cross(reference, tangent);
             let u = unit(if hypot(transverse) > 1e-8 { transverse } else { cross([0.0, 0.0, 1.0], tangent) });
-            let v = cross(tangent, u);
-            let radius = item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
+            (u, cross(tangent, u))
+        };
+        let taper = |fraction: f64| item.tip + (item.radius - item.tip) * (1.0 - fraction).powf(1.25);
+        // Welding: where the child leaves its parent, each side of the tube starts on the parent's surface.
+        let joint = match (p.weld > 0.0, item.parent.as_deref().and_then(|id| index.get(id))) {
+            (true, Some(parent)) if length > 1e-9 => junction(parent, item, &taper, &frame, sides, p.weld, length,
+                *v_start.get(parent.id.as_str()).unwrap_or(&0.0)),
+            _ => None,
+        };
+        let v0 = joint.as_ref().map_or(0.0, |j| j.v);
+        v_start.insert(item.id.as_str(), v0);
+        for ring in 0..=rings {
+            let step = ring as f64 / rings as f64;
             for side in 0..=sides {
+                let start = joint.as_ref().map_or(0.0, |j| j.starts[side % sides]);
+                let fraction = start + (1.0 - start) * step;
+                let (u, v) = frame(fraction);
+                let center = centerline(item, fraction);
+                let flare = joint.as_ref().map_or(1.0, |j| j.flare(fraction));
+                let radius = taper(fraction) * flare;
                 let angle = 2.0 * PI * (side % sides) as f64 / sides as f64;
-                let normal = add(scale(u, angle.cos()), scale(v, angle.sin()));
-                m.vertex(add(center, scale(normal, radius)), [side as f64 / sides as f64, fraction * length], normal, p.wall);
+                let radial = add(scale(u, angle.cos()), scale(v, angle.sin()));
+                let point = add(center, scale(radial, radius));
+                // The seam ring blends toward the parent's surface normal so lighting runs smoothly across the joint.
+                let normal = match (&joint, ring) {
+                    (Some(j), 0) => j.blend(point, radial),
+                    _ => radial,
+                };
+                m.vertex(point, [side as f64 / sides as f64, v0 + fraction * length], normal, p.wall);
                 if side < sides && ring < rings {
                     let index = first + ring * stride + side;
                     m.wood.push(vec![index, index + 1, index + stride + 1, index + stride]);
@@ -77,6 +103,9 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
             }
         }
         for end in [0usize, 1] {
+            if end == 0 && joint.is_some() {
+                continue; // a welded base sits on the parent's surface and needs no cap
+            }
             let normal = scale(direction_at(item, end as f64), if end == 1 { 1.0 } else { -1.0 });
             let mut cap: Vec<usize> = (0..sides).map(|i| {
                 let angle = 2.0 * PI * i as f64 / sides as f64;
@@ -208,4 +237,87 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
             pivot: item.center });
     }
     m
+}
+
+/// Where a child branch meets its parent: per-side start fractions on the parent's surface, the collar, and the
+/// parent surface for normal blending.
+struct Joint {
+    starts: Vec<f64>,
+    collar: f64,
+    reach: f64,
+    center: Vec3,
+    axis: Vec3,
+    v: f64,
+}
+
+impl Joint {
+    /// Collar: the child's radius widens by `collar` toward the joint, easing out over `reach` of its length.
+    fn flare(&self, fraction: f64) -> f64 {
+        if fraction >= self.reach { 1.0 } else { 1.0 + self.collar * (1.0 - fraction / self.reach).powi(2) }
+    }
+
+    fn blend(&self, point: Vec3, radial: Vec3) -> Vec3 {
+        let offset = subtract(point, self.center);
+        let along: f64 = offset.iter().zip(self.axis).map(|(a, b)| a * b).sum();
+        let outward = subtract(offset, scale(self.axis, along));
+        if hypot(outward) < 1e-12 {
+            return radial;
+        }
+        unit(add(scale(radial, 0.5), scale(unit(outward), 0.5)))
+    }
+}
+
+fn dot(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+#[allow(clippy::too_many_arguments)]
+fn junction(parent: &Segment, child: &Segment, taper: &dyn Fn(f64) -> f64, frame: &dyn Fn(f64) -> (Vec3, Vec3), sides: usize,
+    weld: f64, length: f64, parent_v: f64) -> Option<Joint> {
+    // Attachment: the parent's centreline point nearest the child's base.
+    let distance = |f: f64| hypot(subtract(centerline(parent, f), child.start));
+    let mut best = (0..=32).map(|k| k as f64 / 32.0).fold((0.0, f64::INFINITY), |b, f| {
+        let d = distance(f);
+        if d < b.1 { (f, d) } else { b }
+    }).0;
+    let mut step = 1.0 / 64.0;
+    for _ in 0..12 {
+        for candidate in [best - step, best + step] {
+            if (0.0..=1.0).contains(&candidate) && distance(candidate) < distance(best) {
+                best = candidate;
+            }
+        }
+        step *= 0.5;
+    }
+    // A shoot continuing from its parent's tip (a leader) leaves through the end, not the side: no weld there.
+    if best > 0.95 {
+        return None;
+    }
+    let center = centerline(parent, best);
+    let axis = direction_at(parent, best);
+    let parent_radius = parent.tip + (parent.radius - parent.tip) * (1.0 - best).powf(1.25);
+    let parent_length = hypot(subtract(parent.end, parent.start));
+    // The collar widens the child by up to 80% of its radius, but never beyond 95% of the parent's radius, so the
+    // joint ring always fits on the parent's surface (a child as thick as its parent narrows slightly instead).
+    let collar = (weld * 0.8).min(0.95 * parent_radius / taper(0.0).max(1e-9) - 1.0);
+    let reach = (2.5 * parent_radius / length).clamp(0.02, 0.5);
+    let mut joint = Joint { starts: Vec::new(), collar, reach, center, axis, v: parent_v + best * parent_length };
+    let direction = direction_at(child, 0.0);
+    let (u, v) = frame(0.0);
+    let base_radius = taper(0.0) * joint.flare(0.0);
+    joint.starts = (0..sides).map(|side| {
+        let angle = 2.0 * PI * side as f64 / sides as f64;
+        let point = add(child.start, scale(add(scale(u, angle.cos()), scale(v, angle.sin())), base_radius));
+        // March along the child until this side's surface point leaves the parent's cylinder.
+        let offset = subtract(point, center);
+        let q = subtract(offset, scale(axis, dot(offset, axis)));
+        let d = subtract(direction, scale(axis, dot(direction, axis)));
+        let (a, b, c) = (dot(d, d), 2.0 * dot(q, d), dot(q, q) - parent_radius * parent_radius);
+        let discriminant = b * b - 4.0 * a * c;
+        let t = if a < 1e-9 || discriminant < 0.0 || c >= 0.0 { 0.0 } else { (-b + discriminant.sqrt()) / (2.0 * a) };
+        // Never past the parent's own end: the seam stays where the parent's surface actually is.
+        let room = (1.0 - best) * parent_length / dot(direction, axis).abs().max(1e-9);
+        (t.min(room) / length).clamp(0.0, 0.5)
+    }).collect();
+    Some(joint)
 }
