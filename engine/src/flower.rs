@@ -115,6 +115,10 @@ pub fn fruit_surface(f: &Fruit, rings: usize, sides: usize) -> Vec<Vec<(Vec3, Ve
         let t = ring as f64 / rings as f64; // 0 at the stalk, 1 at the far end
         let polar = PI * t;
         let mut width = polar.sin();
+        if f.kind == "bulb" {
+            // Onion shape: a narrow neck at the top (the stalk end) swelling to a round base.
+            width *= 0.22 + 0.78 * (t * 1.8).min(1.0);
+        }
         if f.kind == "cone" {
             width *= (1.0 - 0.35 * t) * if ring % 2 == 1 { 0.82 } else { 1.0 };
         }

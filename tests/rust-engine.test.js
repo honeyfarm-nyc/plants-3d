@@ -45,7 +45,15 @@ export const parityInputs = [
   { form: "stem", height: 0.4, branches: 2, twigs: 0, leaves: 6, leafProfile: [0.1, 0.8, 1, 0.5, 0], serration: 0.5,
     phyllotaxis: "whorled", fruit: "pod", fruitCount: 2, clusters: 2 },
   { branches: 4, twigs: 1, fruit: "round", fruitSize: 0.06, clusters: 3, inflorescence: "single", lod: 1 },
-  { branches: 5, gravity: 0.3, fruit: "cone", fruitSize: 0.08, leafShape: "needle", phyllotaxis: "alternate", age: 0.8 }
+  { branches: 5, gravity: 0.3, fruit: "cone", fruitSize: 0.08, leafShape: "needle", phyllotaxis: "alternate", age: 0.8 },
+  { form: "grass", height: 0.01, clump: 0.2, leaves: 30, leafSize: 0.4, leafWidth: 0.04, leafAngle: 65, leafDroop: 0.5,
+    inflorescence: "spike", stalks: 3, stalkLength: 0.6, petals: 0 },
+  { form: "fern", height: 0.6, stemDiameter: 0.02, branches: 6, leaves: 8, leafSize: 0.08, gravity: 0.4, spineNodes: 3, serration: 0.3 },
+  { form: "succulent", height: 0.05, stemDiameter: 0.02, leaves: 20, leafSize: 0.05, leafThickness: 0.4, leafFold: -0.3, lod: 1 },
+  { form: "bulb", height: 0.04, stemDiameter: 0.04, leaves: 4, leafSize: 0.2, inflorescence: "single", stalkLength: 0.3, age: 0.7 },
+  { form: "climber", height: 1.5, stemDiameter: 0.006, branches: 2, twigs: 1, leaves: 12, leafShape: "cordate", petiole: 0.4,
+    inflorescence: "raceme", florets: 3, fruit: "pod" },
+  { form: "climber", height: 1.5, stemDiameter: 0.006, branches: 3, twigs: 0, leaves: 12, wall: 0.25, spread: 1.2 }
 ];
 
 function near(actual, expected, path = "$") {

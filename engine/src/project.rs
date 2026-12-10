@@ -97,6 +97,14 @@ fn fruit_size() -> f64 {
     0.05
 }
 
+fn clump() -> f64 {
+    0.15
+}
+
+fn support_diameter() -> f64 {
+    0.05
+}
+
 fn no_fruit() -> String {
     "none".into()
 }
@@ -171,6 +179,18 @@ pub struct Project {
     /// Fruits per cluster.
     #[serde(default = "one")]
     pub fruit_count: u32,
+    /// Grass clump (tuft) diameter in metres.
+    #[serde(default = "clump")]
+    pub clump: f64,
+    /// Diameter in metres of the pole a climber twines around (when no wall is set).
+    #[serde(default = "support_diameter")]
+    pub support_diameter: f64,
+    /// Leaf thickness as a fraction of leaf width (succulent leaves); 0 is a thin blade.
+    #[serde(default)]
+    pub leaf_thickness: f64,
+    /// Flowering stalks rising from a rosette, succulent, bulb, or grass clump.
+    #[serde(default = "one")]
+    pub stalks: u32,
     pub height: f64,
     pub age: f64,
     pub branches: u32,

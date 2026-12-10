@@ -36,12 +36,13 @@ const help = `Plants 3D CLI
   timeline samples maturity between --from and --to (defaults: 12 frames, 0 to 1).
   export writes a Y-up OBJ or GLB. --animation selects a GLB animation. Omit --output to write to stdout.
 
-  --form woody|stem|rosette --stem-diameter N --leaf-width N --leaf-angle N
+  --form woody|stem|rosette|grass|fern|succulent|bulb|climber --stem-diameter N --leaf-width N --leaf-angle N
   --inflorescence none|single|spike|raceme|umbel|head --flower-size N --petals N --florets N
   --floret-spacing N --flower-angle N --stalk-length N --flower-color '#RRGGBB' --center-color '#RRGGBB'
   --leaf-shape card|elliptic|ovate|obovate|lanceolate|linear|needle|round|cordate|lobed --leaf-profile W,W,...|none
   --petiole N --leaf-droop N --leaf-fold N --serration N --phyllotaxis spiral|alternate|opposite|whorled
   --clusters N --fruit none|round|pod|cone --fruit-size N --fruit-count N --fruit-color '#RRGGBB'
+  --clump N --support-diameter N --leaf-thickness N --stalks N
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N

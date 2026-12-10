@@ -297,3 +297,113 @@ fn fruit_hangs_from_tips_and_clusters_spread_down_the_shoot() {
     assert_eq!(tips.flowers.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(),
         ["branch-1/flower", "branch-2/flower", "branch-3/flower"], "one cluster keeps the tip IDs");
 }
+
+fn finite(p: &Project, tree: &plants_engine::grow::Tree) -> plants_engine::mesh::Mesh {
+    let geometry = mesh(p, tree);
+    assert!(geometry.vertices.iter().chain(&geometry.normals).flatten().all(|v| v.is_finite()), "{} geometry is finite", p.form);
+    let count = geometry.vertices.len();
+    for faces in [&geometry.wood, &geometry.foliage, &geometry.petals, &geometry.florets, &geometry.fruit] {
+        assert!(faces.iter().flatten().all(|&i| i >= 1 && i <= count), "{} faces index real vertices", p.form);
+    }
+    geometry
+}
+
+#[test]
+fn grass_clumps_raise_blades_and_seed_stalks_within_the_clump() {
+    let p = project(json!({ "form": "grass", "height": 0.01, "stemDiameter": 0.01, "clump": 0.3, "leaves": 40, "leafSize": 0.5,
+        "leafWidth": 0.04, "leafAngle": 70, "leafDroop": 0.5, "inflorescence": "spike", "stalks": 5, "stalkLength": 0.8 }));
+    let tree = grow(&p);
+    assert_eq!(tree.leaves.len(), 40);
+    assert!(tree.leaves.iter().all(|leaf| leaf.blade.is_some()), "grass blades default to strap leaves");
+    assert!(tree.leaves.iter().all(|leaf| leaf.points[0][0].hypot(leaf.points[0][2]) <= 0.15 + 1e-9), "blades start inside the clump");
+    assert!(tree.leaves.iter().all(|leaf| leaf.blade.as_ref().unwrap().iter().flatten().all(|pt| pt[1] >= 0.0)));
+    let stalks: Vec<_> = tree.segments.iter().filter(|s| s.id.starts_with("scape") && !s.id.contains('/')).collect();
+    assert_eq!(stalks.len(), 5);
+    assert!(stalks.iter().all(|s| s.end[1] > 0.6));
+    finite(&p, &tree);
+}
+
+#[test]
+fn ferns_arch_fronds_with_paired_tapering_leaflets_and_never_flower() {
+    let p = project(json!({ "form": "fern", "height": 0.8, "stemDiameter": 0.02, "branches": 10, "leaves": 12, "leafSize": 0.1,
+        "leafAngle": 40, "gravity": 0.4, "inflorescence": "single", "fruit": "round" }));
+    let tree = grow(&p);
+    let fronds: Vec<_> = tree.segments.iter().filter(|s| s.parent.as_deref() == Some("trunk")).collect();
+    assert_eq!(fronds.len(), 10);
+    assert!(fronds.iter().all(|f| (0.4..=0.85).contains(&((f.end[0] - f.start[0]).hypot(f.end[1] - f.start[1]).hypot(f.end[2] - f.start[2])))));
+    assert_eq!(tree.leaves.len(), 10 * 12 * 2);
+    assert!(tree.flowers.is_empty() && tree.fruit.is_empty(), "ferns do not flower or fruit");
+    let pinna = |k: usize| tree.leaves.iter().find(|l| l.id == format!("branch-1/leaf-{k}")).unwrap();
+    let length = |l: &plants_engine::grow::Leaf| {
+        let (a, b) = (l.points[0], l.points[2]);
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
+    assert!(length(pinna(22)) < length(pinna(6)), "leaflets taper toward the frond tip");
+    finite(&p, &tree);
+}
+
+#[test]
+fn succulents_have_thick_leaves_with_a_closed_underside() {
+    let p = project(json!({ "form": "succulent", "height": 0.03, "stemDiameter": 0.025, "leaves": 24, "leafSize": 0.06,
+        "leafWidth": 0.5, "leafThickness": 0.4, "leafFold": -0.3 }));
+    let tree = grow(&p);
+    assert_eq!(tree.leaves.len(), 24);
+    let leaf = &tree.leaves[0];
+    let rows = leaf.blade.as_ref().unwrap();
+    let under = leaf.blade_under.as_ref().unwrap();
+    assert_eq!(under.len(), rows.len());
+    let middle = rows.len() / 2;
+    assert!(under[middle][1] < rows[middle][1][1], "the underside bulges below the midrib");
+    let geometry = finite(&p, &tree);
+    let thin = mesh(&project(json!({ "form": "succulent", "height": 0.03, "stemDiameter": 0.025, "leaves": 24, "leafSize": 0.06,
+        "leafWidth": 0.5 })), &grow(&project(json!({ "form": "succulent", "height": 0.03, "stemDiameter": 0.025, "leaves": 24,
+        "leafSize": 0.06, "leafWidth": 0.5 }))));
+    assert_eq!(geometry.foliage.len(), thin.foliage.len() * 2, "thick leaves add an underside");
+}
+
+#[test]
+fn bulbs_sit_below_ground_with_leaves_and_a_flower_stalk_above() {
+    let p = project(json!({ "form": "bulb", "height": 0.04, "stemDiameter": 0.04, "leaves": 5, "leafSize": 0.25,
+        "inflorescence": "single", "stalkLength": 0.35 }));
+    let tree = grow(&p);
+    assert_eq!(tree.bodies.len(), 1);
+    let bulb = &tree.bodies[0];
+    assert!(bulb.center[1] < 0.0 && (bulb.radius - 0.02).abs() < 1e-9, "a 4 cm bulb below ground");
+    assert_eq!(tree.leaves.len(), 5);
+    assert_eq!(tree.flowers.len(), 1);
+    assert!(tree.flowers[0].center[1] > 0.35);
+    let geometry = finite(&p, &tree);
+    let below = geometry.vertices.iter().filter(|v| v[1] < -0.001).count();
+    assert!(below >= 6 * 8, "the bulb is meshed below ground with the bark");
+    assert!(geometry.fruit.is_empty());
+}
+
+#[test]
+fn climbers_twine_up_a_pole_or_spread_flat_across_a_wall() {
+    let pole = project(json!({ "form": "climber", "height": 2.0, "stemDiameter": 0.006, "branches": 2, "twigs": 1, "leaves": 20,
+        "leafSize": 0.07, "supportDiameter": 0.05 }));
+    let tree = grow(&pole);
+    let runners: Vec<_> = tree.segments.iter().filter(|s| s.id.starts_with("branch-") && !s.id.contains('/')).collect();
+    assert_eq!(runners.len(), 2);
+    for runner in &runners {
+        assert!(runner.end[1] > 1.3 && runner.end[1] <= 2.0 + 1e-9, "runners climb toward the height");
+        let path: Vec<_> = (0..=40).map(|k| plants_engine::grow::centerline(runner, k as f64 / 40.0)).collect();
+        let near_pole = path.iter().skip(8).all(|pt| (pt[0].hypot(pt[2]) - 0.028).abs() < 0.02);
+        assert!(near_pole, "{} twines close around the pole", runner.id);
+    }
+    finite(&pole, &tree);
+    let wall = project(json!({ "form": "climber", "height": 2.0, "stemDiameter": 0.006, "branches": 3, "twigs": 0, "leaves": 20,
+        "leafSize": 0.06, "wall": 0.3, "spread": 1.5 }));
+    let ivy = grow(&wall);
+    assert!(ivy.segments.iter().all(|s| s.end[0] <= 0.3 + 1e-9), "nothing passes through the wall");
+    for leaf in &ivy.leaves {
+        let normal = {
+            let (a, b, c) = (leaf.points[0], leaf.points[1], leaf.points[2]);
+            let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+            let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            n[0].abs() / (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+        };
+        assert!(normal > 0.99, "{} lies flat against the wall", leaf.id);
+    }
+    finite(&wall, &ivy);
+}

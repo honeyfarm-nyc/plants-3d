@@ -6,7 +6,7 @@ import { seasonNames } from "./season.js";
 
 export const cliVersion = "0.3.0";
 
-const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", fruitSize: "m", petiole: "fraction of leaf length", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
+const units = { lightAzimuth: "degrees", lightElevation: "degrees", leafAngle: "degrees", height: "m", leafSize: "m", stemDiameter: "m", leafWidth: "fraction of leaf length", flowerSize: "m", floretSpacing: "m", stalkLength: "m", flowerAngle: "degrees", fruitSize: "m", petiole: "fraction of leaf length", clump: "m", supportDiameter: "m", leafThickness: "fraction of leaf width", wall: "m", age: "fraction 0-1", shade: "fraction 0-1" };
 const descriptions = {
   seed: "Random seed. The same seed and settings give identical output.",
   height: "Mature trunk or stem height in metres; for rosettes, the height of the basal crown the leaves grow from. Down to 0.01 (1 cm).",
@@ -33,12 +33,16 @@ const descriptions = {
   stalkLength: "Length of the flowering stalk that rises from a rosette, in metres. Other forms flower at their shoot tips.",
   petiole: "Leaf stalk length as a fraction of the blade length (shaped leaves; 0 = sessile).",
   leafDroop: "Blade curvature for shaped leaves: positive bends the tip down (up to 1), negative curls it up.",
-  leafFold: "V-fold along the midrib for shaped leaves: 0 flat, 1 sharply folded.",
+  leafFold: "Midrib fold for shaped leaves: positive raises the edges (V-fold), negative domes the blade (convex succulent leaves).",
   serration: "Toothed leaf margin depth for shaped leaves, 0-1.",
   clusters: "Flower and fruit clusters per flowering shoot: 1 at the tip only; more are spread down the shoot (blossom along branches).",
   fruitSize: "Fruit diameter in metres (e.g. 0.07 apple, 0.015 cherry, 0.06 pine cone).",
   fruitCount: "Fruits per cluster.",
   fruitColor: "Fruit colour, #RRGGBB.",
+  clump: "Grass clump (tuft) diameter in metres: blades rise from random points inside it.",
+  supportDiameter: "Diameter in metres of the pole a climber twines around when no wall is set (the pole itself is not generated).",
+  leafThickness: "Leaf thickness as a fraction of leaf width, for fleshy succulent leaves (shaped leaves only). 0 is a thin blade.",
+  stalks: "Flowering stalks rising from a rosette, succulent, bulb, or grass clump: the first from the centre, the rest from around it.",
   flowerColor: "Petal colour, #RRGGBB.",
   centerColor: "Flower centre and disc floret colour, #RRGGBB.",
   leaves: "Leaf cards per input segment; for rosettes, the number of leaves in the rosette.",
@@ -68,7 +72,7 @@ export function catalogue() {
       default: spec.value, description: descriptions[key] };
   }
   parameters.form = { flag: "--form", type: "enum", values: Object.keys(forms), default: "woody",
-    description: "Growth form. woody: trunk, branches, and twigs (trees, shrubs). stem: soft herbaceous stem with leaves at nodes along the stem and side shoots (branches become side shoots). rosette: leaves radiating from a short basal crown; branches and twigs are ignored. Herbaceous forms are usually sized in centimetres: give metres, e.g. --height 0.3." };
+    description: "Growth form. woody: trunk, branches, and twigs (trees, shrubs). stem: soft herbaceous stem with leaves at nodes along the stem and side shoots (branches become side shoots). rosette: leaves radiating from a short basal crown (height = crown height). grass: a clump of strap blades (leaves = blade count, leafSize = blade length, clump = tuft width). fern: arching fronds (branches = fronds, height = frond length, leaves = leaflet pairs per frond, leafSize = longest leaflet). succulent: a rosette of thick leaves stacked along the crown (tall crowns make columns; set leafThickness). bulb: a bulb below ground (stemDiameter = bulb diameter) with strap leaves from its neck. climber: runners (branches) that twine up a pole of supportDiameter, or climb the wall when wall is set, to height metres. rosette, succulent, bulb, and grass flower on stalks; climbers and stems at their shoot tips; ferns never flower. Non-woody forms are usually sized in centimetres: give metres, e.g. --height 0.3." };
   parameters.inflorescence = { flag: "--inflorescence", type: "enum", values: Object.keys(inflorescences), default: "none",
     description: "Flower arrangement at the shoot tips (woody: terminal shoots; stem: every shoot; rosette: one stalk of stalkLength). single: one flower; spike: flowers seated along an axis; raceme: flowers on short stalks along an axis; umbel: rays from one point (e.g. allium, yarrow); head: composite head of ray petals around disc florets (sunflower, daisy). Flowers open from age 0.5 and are hidden in autumn and winter." };
   parameters.leafShape = { flag: "--leaf-shape", type: "enum", values: Object.keys(leafShapes), default: "card",

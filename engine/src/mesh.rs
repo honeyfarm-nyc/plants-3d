@@ -94,6 +94,7 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         let pts = leaf.points;
         if let (Some(rows), Some((along, edges))) = (&leaf.blade, &leaf.blade_uv) {
             // Shaped blade: three vertices per row (left, midrib, right), two quads between rows.
+            let mut row_normals = Vec::with_capacity(rows.len());
             for (r, row) in rows.iter().enumerate() {
                 let next = rows[(r + 1).min(rows.len() - 1)][1];
                 let previous = rows[r.saturating_sub(1)][1];
@@ -104,6 +105,7 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
                     normal = cross(subtract(pts[1], pts[0]), subtract(pts[2], pts[0]));
                 }
                 let normal = unit(normal);
+                row_normals.push(normal);
                 let us = [edges[r][0], 0.5, edges[r][1]];
                 for (k, point) in row.iter().enumerate() {
                     m.vertex(*point, [us[k], along[r]], normal, p.wall);
@@ -112,6 +114,18 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
                     let a = first + 1 + r * 3;
                     m.foliage.push(vec![a, a + 3, a + 4, a + 1]);
                     m.foliage.push(vec![a + 1, a + 4, a + 5, a + 2]);
+                }
+            }
+            if let Some(under) = &leaf.blade_under {
+                // Thick leaves: an underside midrib joined to both edges, closing a lens-shaped cross-section.
+                let bottom = first + 1 + rows.len() * 3;
+                for (r, point) in under.iter().enumerate() {
+                    m.vertex(*point, [0.5, along[r]], scale(row_normals[r], -1.0), p.wall);
+                }
+                for r in 0..rows.len() - 1 {
+                    let (left, right, below) = (first + 1 + r * 3, first + 3 + r * 3, bottom + r);
+                    m.foliage.push(vec![left, below, below + 1, left + 3]);
+                    m.foliage.push(vec![below, right, right + 3, below + 1]);
                 }
             }
         } else {
@@ -141,7 +155,8 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
             count: m.vertices.len() - first, pivot: flower.center });
     }
     let (rings, sides) = [(6usize, 8usize), (4, 6), (3, 5)][lod];
-    for item in &tree.fruit {
+    // Bodies (bulbs) use the bark material; fruit has its own.
+    for (item, wood) in tree.bodies.iter().map(|b| (b, true)).chain(tree.fruit.iter().map(|f| (f, false))) {
         let first = m.vertices.len();
         let surface = fruit_surface(item, rings, sides);
         for (ring, points) in surface.iter().enumerate() {
@@ -153,7 +168,8 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
             for side in 0..sides {
                 let a = first + 1 + ring * sides + side;
                 let b = first + 1 + ring * sides + (side + 1) % sides;
-                m.fruit.push(vec![a, a + sides, b + sides, b]);
+                let face = vec![a, a + sides, b + sides, b];
+                if wood { m.wood.push(face) } else { m.fruit.push(face) }
             }
         }
         m.parts.push(Part { id: item.id.clone(), parent: Some(item.parent.clone()), first, count: m.vertices.len() - first,

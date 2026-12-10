@@ -122,6 +122,12 @@ Regenerate these previews with `npm run thumbnails`.
 | ![Romaine lettuce](docs/images/presets/romaine-lettuce.png) | `romaine-lettuce` | Romaine lettuce (*Lactuca sativa var. longifolia*). Upright head of long, crisp leaves rising from a short crown. | Small plants |
 | ![Hosta](docs/images/presets/hosta.png) | `hosta` | Hosta (*Hosta sieboldiana*). Low, spreading clump of large, broad, blue-green leaves. | Small plants |
 | ![Common dandelion](docs/images/presets/common-dandelion.png) | `common-dandelion` | Common dandelion (*Taraxacum officinale*). Flat basal rosette of narrow leaves pressed close to the ground. | Small plants |
+| ![Feather reed grass](docs/images/presets/feather-reed-grass.png) | `feather-reed-grass` | Feather reed grass (*Calamagrostis × acutiflora*). Upright clump of narrow, arching blades with tall, wheat-coloured seed spikes. | Grasses |
+| ![Lady fern](docs/images/presets/lady-fern.png) | `lady-fern` | Lady fern (*Athyrium filix-femina*). Shuttlecock of arching, finely divided fronds with toothed leaflets. | Small plants |
+| ![Echeveria](docs/images/presets/echeveria.png) | `echeveria` | Echeveria (*Echeveria elegans*). Tight rosette of thick, blue-grey, spoon-shaped leaves. | Small plants |
+| ![Garden tulip](docs/images/presets/garden-tulip.png) | `garden-tulip` | Garden tulip (*Tulipa gesneriana*). Bulb with a few broad, upright leaves and one red flower on a bare stalk. | Flowers |
+| ![Scarlet runner bean](docs/images/presets/scarlet-runner-bean.png) | `scarlet-runner-bean` | Scarlet runner bean (*Phaseolus coccineus*). Twining vine on a pole with broad leaves, red flower sprays, and hanging pods. | Climbers |
+| ![Common ivy](docs/images/presets/common-ivy.png) | `common-ivy` | Common ivy (*Hedera helix*). Evergreen climber spreading up a wall with flat, lobed leaves. | Climbers |
 
 ### Growth forms
 
@@ -132,10 +138,21 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
   its side shoots. Branches become side shoots.
 - `rosette`: leaves radiating from a short basal crown (`height` is the crown height). Outer leaves are the
   longest and flattest; inner leaves are shorter and more upright.
+- `grass`: a clump of arching strap blades (`leaves` blades of `leafSize`, rising inside a `clump` wide tuft), with
+  optional seed-head `stalks`.
+- `fern`: arching fronds (`branches` fronds of `height` metres) carrying `leaves` pairs of leaflets that taper toward
+  the frond tip. Ferns never flower.
+- `succulent`: a rosette of thick, fleshy leaves (`leafThickness`) stacked along the crown; a tall crown makes a
+  column.
+- `bulb`: an onion-shaped bulb just below ground (`stemDiameter` is the bulb's diameter) with strap leaves from its
+  neck and flower `stalks`.
+- `climber`: `branches` runners that twine up a pole of `supportDiameter` to `height` metres, or, when `wall` is set,
+  spread across the wall with their leaves held flat against it (like ivy). The support itself is not generated.
 
-`leafWidth` (all forms) and `leafAngle` (stem and rosette) shape the leaves. Herbaceous plants are usually a
+`leafWidth` (all forms) and `leafAngle` (non-woody forms) shape the leaves. Herbaceous plants are usually a
 few centimetres to a metre tall, so Studio shows their height, stem diameter, and leaf length in centimetres.
-Projects, the CLI, and exports stay in metres, for example
+Each form has a library preset: `feather-reed-grass`, `lady-fern`, `echeveria`, `garden-tulip`,
+`scarlet-runner-bean`, and `common-ivy`. Projects, the CLI, and exports stay in metres, for example
 `node apps/cli/main.js export --form rosette --height 0.02 --leaves 24 --leaf-size 0.15 --output rosette.glb`.
 
 ### Flowers
@@ -275,7 +292,7 @@ accelerated leaf-card placement and lacked newer features, so it was removed.
 
 | Area | Available now | Planned |
 | --- | --- | --- |
-| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems and basal rosettes at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, merged branch junctions, roots, 3D flower shapes (bells, trumpets), grasses and ferns, and more species |
+| Procedural authoring | Curved centerlines, tapered wood, editable node inputs, trunk, branches, twigs, leaves, soft stems, rosettes, grasses, ferns, succulents, bulbs, and climbers at centimetre scale, flowers (single, spikes, racemes, umbels, composite heads), shaped leaves, fruit, and a species library of trees, shrubs, flowers, and small plants | Reusable node groups, merged branch junctions, roots, 3D flower shapes (bells, trumpets), climbing on scene geometry, and more species |
 | Viewport editing | Orbit, zoom, selection, pruning, tip and bend handles, persistent edits, and undo and redo | Hand-drawn branches, more detailed curve editing, and reusable authoring presets |
 | Growth | Timeline, CLI frame sampling, GLB growth animation, directional shade, obstacle boxes, and spatial shade boxes | Light simulation, growth responses to neighboring plants, and pruning followed by regrowth |
 | Runtime assets | Three detail levels, branch pivots, wind weights, and animated wind GLB | Impostors, detail transitions, leaf flutter, and engine integrations |

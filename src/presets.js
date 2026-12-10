@@ -7,7 +7,9 @@ export const categories = {
   tree: "Trees",
   shrub: "Shrubs",
   flower: "Flowers",
-  "small-plant": "Small plants"
+  "small-plant": "Small plants",
+  grass: "Grasses",
+  climber: "Climbers"
 };
 
 const species = [
@@ -124,6 +126,46 @@ const species = [
       leafShape: "linear", phyllotaxis: "opposite" }
   },
   {
+    id: "feather-reed-grass", category: "grass", label: "Feather reed grass", scientificName: "Calamagrostis × acutiflora", version: 1,
+    description: "Upright clump of narrow, arching blades with tall, wheat-coloured seed spikes.",
+    settings: { form: "grass", height: 0.01, stemDiameter: 0.01, clump: 0.25, leaves: 80, leafSize: 0.6, leafWidth: 0.03, leafAngle: 70,
+      leafDroop: 0.6, inflorescence: "spike", stalks: 8, stalkLength: 1.1, florets: 24, floretSpacing: 0.009, flowerSize: 0.012,
+      petals: 0, barkColor: "#9fb070", leafColor: "#6f9a45", flowerColor: "#c9b27a", centerColor: "#b89a5a" }
+  },
+  {
+    id: "lady-fern", category: "small-plant", label: "Lady fern", scientificName: "Athyrium filix-femina", version: 1,
+    description: "Shuttlecock of arching, finely divided fronds with toothed leaflets.",
+    settings: { form: "fern", height: 0.8, stemDiameter: 0.02, branches: 12, spineNodes: 3, gravity: 0.4, leaves: 18, leafSize: 0.12,
+      leafWidth: 0.3, leafAngle: 40, serration: 0.4, barkColor: "#6b6b3a", leafColor: "#5a9a3a" }
+  },
+  {
+    id: "echeveria", category: "small-plant", label: "Echeveria", scientificName: "Echeveria elegans", version: 1,
+    description: "Tight rosette of thick, blue-grey, spoon-shaped leaves.",
+    settings: { form: "succulent", height: 0.03, stemDiameter: 0.025, leaves: 40, leafSize: 0.07, leafWidth: 0.55, leafAngle: 20,
+      leafThickness: 0.35, leafFold: -0.3, barkColor: "#a3b89a", leafColor: "#8fb3a3" }
+  },
+  {
+    id: "garden-tulip", category: "flower", label: "Garden tulip", scientificName: "Tulipa gesneriana", version: 1,
+    description: "Bulb with a few broad, upright leaves and one red flower on a bare stalk.",
+    settings: { form: "bulb", height: 0.04, stemDiameter: 0.035, leaves: 4, leafSize: 0.25, leafWidth: 0.18, leafAngle: 72, leafDroop: 0.25,
+      inflorescence: "single", flowerSize: 0.06, petals: 6, flowerAngle: 90, stalkLength: 0.35,
+      barkColor: "#8f9a5a", leafColor: "#6a9a5a", flowerColor: "#d6304a", centerColor: "#2b1a1a" }
+  },
+  {
+    id: "scarlet-runner-bean", category: "climber", label: "Scarlet runner bean", scientificName: "Phaseolus coccineus", version: 1,
+    description: "Twining vine on a pole with broad leaves, red flower sprays, and hanging pods.",
+    settings: { form: "climber", height: 2.4, stemDiameter: 0.006, branches: 3, twigs: 2, supportDiameter: 0.04, leaves: 30, leafSize: 0.09,
+      leafShape: "ovate", petiole: 0.5, leafAngle: 15, inflorescence: "raceme", florets: 6, floretSpacing: 0.012, flowerSize: 0.02,
+      flowerAngle: 0, fruit: "pod", fruitSize: 0.04, fruitCount: 2, barkColor: "#6f8a3a", leafColor: "#4f8a3a",
+      flowerColor: "#d9301f", centerColor: "#f2b6a6", fruitColor: "#5f8f3a" }
+  },
+  {
+    id: "common-ivy", category: "climber", label: "Common ivy", scientificName: "Hedera helix", version: 1,
+    description: "Evergreen climber spreading up a wall with flat, lobed leaves.",
+    settings: { form: "climber", height: 2.5, stemDiameter: 0.008, branches: 6, twigs: 3, wall: 0.2, spread: 1.5, leaves: 60, leafSize: 0.06,
+      leafShape: "lobed", petiole: 0.4, barkColor: "#5a4a3a", leafColor: "#2f5f2a" }
+  },
+  {
     id: "sweet-basil", category: "small-plant", label: "Sweet basil", scientificName: "Ocimum basilicum", version: 2,
     description: "Bushy herb on a soft green stem with paired side shoots and broad, glossy leaves.",
     settings: { form: "stem", graph: { twigs: "none" }, height: 0.4, stemDiameter: 0.007, branches: 6, spread: 1.4, curvature: 0.12,
@@ -154,7 +196,7 @@ const species = [
 ];
 
 // Seasonal foliage per preset: conifers and boxwood/rhododendron are evergreen; the rest are deciduous.
-const evergreen = new Set(["norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron", "english-lavender"]);
+const evergreen = new Set(["norway-spruce", "scots-pine", "windswept-pine", "boxwood", "rhododendron", "english-lavender", "echeveria", "common-ivy"]);
 const autumn = {
   "silver-birch": ["#e0b93a", "#d4a52c", "#c8962b"],
   "english-oak": ["#9c6a2c", "#7d5527", "#b0813a"],

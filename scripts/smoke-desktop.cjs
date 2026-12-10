@@ -193,8 +193,22 @@ app.whenReady().then(async () => {
     })()`);
     await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
     assert.deepEqual(orchard, { shape: "ovate", petiole: true, fruit: "round" });
+    const growthForms = await window.webContents.executeJavaScript(`(() => {
+      const preset = document.querySelector("#preset");
+      const fieldsFor = id => {
+        preset.value = id;
+        preset.dispatchEvent(new Event("change"));
+        document.querySelector("#nodes button").click();
+        return ["clump", "supportDiameter", "stemDiameter"].filter(key => document.querySelector("#parameters input[data-field=" + key + "]"));
+      };
+      return { grass: fieldsFor("feather-reed-grass"), climber: fieldsFor("common-ivy"), tree: fieldsFor("silver-birch"),
+        form: (fieldsFor("echeveria"), document.querySelector("#form").value) };
+    })()`);
+    await window.webContents.executeJavaScript("(" + waitForPreview + ")()");
+    assert.deepEqual(growthForms, { grass: ["clump", "stemDiameter"], climber: ["supportDiameter", "stemDiameter"], tree: [],
+      form: "succulent" });
     await verifyDownload(window);
-    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, and GLB download.");
+    console.log("Desktop smoke passed: viewport, graph routing, branch edits, LOD, growth playback, preset, scene edits, flowers, leaves and fruit, growth forms, and GLB download.");
     app.exit(0);
   } catch (error) {
     console.error(error);
