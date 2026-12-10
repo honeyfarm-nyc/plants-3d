@@ -61,7 +61,10 @@ azimuth** and **Light elevation**. Pins still fix a segment's tip exactly.
 Set **Twig levels** on the Twigs node to let twigs grow their own twigs (up
 to four levels). Segment IDs extend with each level, for example
 `branch-3/twig-1/twig-2`, so pins, pruning, and spine edits stay attached. **Undo** and
-**Redo** operate within the open project. A drag counts as one edit.
+**Redo** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl+Y) cover every project edit: node settings, materials and
+colours, presets, graph wiring, pruning and restoring, handle drags, and scene volumes. A viewport drag, a slider drag,
+or typing a number counts as one edit; Escape or a lost pointer cancels a drag without recording it. Opening a
+project starts a fresh history.
 
 Choose **Input source** on the Branches, Twigs, or Leaves node to rewire it.
 Twigs can grow directly from the trunk or from branches. Leaves can attach to

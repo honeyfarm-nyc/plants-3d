@@ -157,9 +157,11 @@ function syncSelection() {
   draw();
 }
 
+// `record`: true records an undo step, false does not (previews, playback, undo itself), and a string names a
+// gesture whose repeated edits merge into one step until the control commits (see the change listeners below).
 function setProject(next, record = true) {
   const updated = project(next);
-  if (record) history.record(state, updated);
+  if (record) history.record(state, updated, typeof record === "string" ? record : undefined);
   state = updated;
   element("undo").disabled = !history.canUndo;
   element("redo").disabled = !history.canRedo;
@@ -314,7 +316,8 @@ function showStage(index) {
       if (input.value === "" && key !== "wall") return;
       try {
         if (key === "age") stopGrowth();
-        setProject({ ...state, [key]: input.type === "color" ? input.value : input.value === "" ? null : input.valueAsNumber / factor });
+        setProject({ ...state, [key]: input.type === "color" ? input.value : input.value === "" ? null : input.valueAsNumber / factor },
+          "field:" + key);
         input.setCustomValidity("");
       } catch (error) {
         input.setCustomValidity(error.message);
@@ -653,7 +656,9 @@ async function save(name, mime, content) {
   }
 }
 const showVolumes = sceneControls(element("volumes"), () => state,
-  volumes => setProject({ ...state, volumes }), status);
+  volumes => setProject({ ...state, volumes }, "volumes"), status);
+// A control's change event ends its gesture: the next edit starts a new undo step.
+for (const id of ["parameters", "volumes"]) element(id).addEventListener("change", () => history.seal(), true);
 element("open").onclick = () => element("file").click();
 element("file").onchange = async event => {
   const file = event.target.files[0];
