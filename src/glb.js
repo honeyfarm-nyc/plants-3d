@@ -357,13 +357,13 @@ export function glb(input, { animation = "none", meshAtAge, windData = "attribut
   const data = {
     asset: { version: "2.0", generator: "Plants 3D Studio" },
     scene: 0, scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0, name: "Plant" }],
+    nodes: [{ mesh: 0, name: "Plant", extras: { plants3dLod: lodHints(state, geometry) } }],
     meshes: [plant], materials, accessors: out.accessors, bufferViews: out.views, buffers: []
   };
   if (dequantize) {
     // The quantized mesh sits on a child node that scales it back to metres; the Plant node (and any colliders) stay
     // in metres.
-    data.nodes = [{ name: "Plant", children: [1] },
+    data.nodes = [{ name: "Plant", children: [1], extras: data.nodes[0].extras },
       { name: "Plant mesh", mesh: 0, translation: dequantize.translation, scale: Array(3).fill(dequantize.scale) }];
     data.extensionsUsed = ["KHR_mesh_quantization"];
     data.extensionsRequired = ["KHR_mesh_quantization"];
@@ -516,6 +516,73 @@ function growthOffsets(mature, younger) {
     }
   }
   return offsets;
+}
+
+// LOD switching hints shared by plant and impostor GLBs: the bounding sphere, and the fraction of the screen height
+// its diameter covers below which an engine should switch to the next level (LOD 0 → 1 → 2 → impostor), with a
+// dither crossfade over `crossfade` of that range. Engines that do their own LOD selection can ignore them.
+export const lodScreenSizes = { lod0: 0.45, lod1: 0.2, lod2: 0.08, impostor: 0.01 };
+export function lodHints(state, geometry) {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (const point of geometry.vertices) {
+    for (let c = 0; c < 3; c++) {
+      low[c] = Math.min(low[c], point[c]);
+      high[c] = Math.max(high[c], point[c]);
+    }
+  }
+  if (!geometry.vertices.length) low.fill(0), high.fill(0);
+  const center = low.map((value, c) => (value + high[c]) / 2);
+  let radius = 0;
+  for (const point of geometry.vertices) radius = Math.max(radius, Math.hypot(point[0] - center[0], point[1] - center[1], point[2] - center[2]));
+  const round = value => Math.round(value * 1e4) / 1e4;
+  return { lod: state.lod, boundingSphere: { center: center.map(round), radius: round(radius) },
+    switchBelowScreenSize: lodScreenSizes, crossfade: { mode: "dither", width: 0.1 } };
+}
+
+// Octahedral impostor (render.js impostorAtlas): one quad, 2 × radius square, centred on the bounding sphere and
+// facing +Z. A shader turns it toward the camera and picks (and blends) atlas cells by view direction; mesh extras
+// plants3dImpostor document the layout. The albedo atlas is the base colour (alpha-masked); the normal and depth
+// atlases are extra textures for that shader (listed in the extras, not bound to the material).
+export function impostorGlb(input, atlas, { deflate, geometry } = {}) {
+  const state = project(input);
+  const out = writer();
+  const [cx, cy, cz] = atlas.center;
+  const r = atlas.radius;
+  const positions = [cx - r, cy - r, cz, cx + r, cy - r, cz, cx + r, cy + r, cz, cx - r, cy + r, cz];
+  const attributes = {
+    POSITION: out.accessor(positions, 3, 5126, { target: 34962, bounded: true }),
+    NORMAL: out.accessor([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3, 5126, { target: 34962 }),
+    TEXCOORD_0: out.accessor([0, 1, 1, 1, 1, 0, 0, 0], 2, 5126, { target: 34962 })
+  };
+  const primitive = { attributes, material: 0, indices: out.accessor([0, 1, 2, 0, 2, 3], 1, 5125, { target: 34963 }) };
+  const image = pixels => out.view(png({ width: atlas.width, height: atlas.height, pixels }, { deflate }));
+  const images = [["albedo", atlas.albedo], ["normal", atlas.normal], ["depth", atlas.depth]]
+    .map(([name, pixels]) => ({ bufferView: image(pixels), mimeType: "image/png", name: "Impostor " + name }));
+  const round = value => Math.round(value * 1e5) / 1e5;
+  const layout = {
+    layout: atlas.hemi ? "hemi-octahedral" : "octahedral", frames: atlas.frames, frameSize: atlas.size,
+    center: atlas.center.map(round), radius: round(r),
+    textures: { albedo: 0, normal: 1, depth: 2 },
+    cell: "cell (i, j) from the top-left shows the plant seen from octahedralDirection(2 (i + 0.5) / frames - 1, 2 (j + 0.5) / frames - 1)",
+    direction: atlas.hemi
+      ? "hemi-octahedral: x = (u + v) / 2, z = (u - v) / 2, y = 1 - |x| - |z|, normalised (y up, toward the viewer)"
+      : "octahedral: x = u, z = v, y = 1 - |u| - |v|; where y < 0, (x, z) = ((1 - |z|) sign x, (1 - |x|) sign z); normalised",
+    framing: "each cell is a 2 × radius square centred on the bounding sphere centre, screen up = world up projected",
+    normalEncoding: "world-space unit normal, rgb = n * 0.5 + 0.5, alpha 0 where empty",
+    depthEncoding: "r = 0.5 + 0.5 * (distance toward the viewer from the sphere centre) / radius, 0 where empty"
+  };
+  const data = {
+    asset: { version: "2.0", generator: "Plants 3D Studio" },
+    scene: 0, scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "Impostor", ...(geometry ? { extras: { plants3dLod: lodHints(state, geometry) } } : {}) }],
+    meshes: [{ name: "Impostor", primitives: [primitive], extras: { plants3dImpostor: layout } }],
+    materials: [{ name: "Impostor", doubleSided: true, alphaMode: "MASK", alphaCutoff: 0.5,
+      pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.8 } }],
+    images, samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 33071, wrapT: 33071 }],
+    textures: images.map((_, source) => ({ sampler: 0, source })),
+    accessors: out.accessors, bufferViews: out.views, buffers: []
+  };
+  return out.finish(data);
 }
 
 // Far-distance impostor: crossed, double-sided quads textured from a billboard atlas (render.js billboardAtlas), with

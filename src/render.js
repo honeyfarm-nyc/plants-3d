@@ -26,6 +26,7 @@ function parseColor(value, field) {
 }
 
 function camera({ yaw, pitch }) {
+  // The viewer looks from direction (sin yaw cos pitch, sin pitch, cos yaw cos pitch).
   const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosP = Math.cos(pitch), sinP = Math.sin(pitch);
   // Returns [screen x right, screen y up, depth toward viewer].
   return ([x, y, z]) => {
@@ -44,7 +45,9 @@ function sample(texture, u, v, wrap) {
 
 // Renders one view into an RGBA buffer of size × size. `frame` ({ centerX, centerY, extent } in view units) fixes
 // the framing instead of fitting the plant, so billboard cells line up with their quads.
-function renderView(state, geometry, view, size, background, frame, decode = () => null) {
+// `channels` (impostors) also returns unlit albedo, world-space normals, and depth toward the viewer (view units)
+// per output pixel: { pixels (shaded), albedo, normal, depth, coverage }.
+function renderView(state, geometry, view, size, background, frame, decode = () => null, channels = false) {
   const project = camera(view);
   const points = geometry.vertices.map(project);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -64,6 +67,8 @@ function renderView(state, geometry, view, size, background, frame, decode = () 
 
   const color = new Float32Array(full * full * 4);
   const depth = new Float32Array(full * full).fill(-Infinity);
+  const albedo = channels ? new Float32Array(full * full * 3) : null;
+  const normalBuffer = channels ? new Float32Array(full * full * 3) : null;
   if (background) {
     for (let i = 0; i < full * full; i++) color.set([...background, 255], i * 4);
   }
@@ -134,12 +139,19 @@ function renderView(state, geometry, view, size, background, frame, decode = () 
             const tint = tints[group];
             const vertex = palette ? ids[0] * 3 : -1;
             color.set([0, 1, 2].map(c => tint[c] * shade * (texel ? texel[c] / 255 : 1) * (vertex >= 0 ? palette[vertex + c] : 1)).concat(255), index * 4);
+            if (channels) {
+              for (let c = 0; c < 3; c++) albedo[index * 3 + c] = tint[c] * (texel ? texel[c] / 255 : 1) * (vertex >= 0 ? palette[vertex + c] : 1);
+              // Double-sided cards face the viewer: flip normals that point away (the view looks down -depth).
+              const facing = (nx * view.direction[0] + ny * view.direction[1] + nz * view.direction[2]) < 0 && surface.doubleSided ? -1 : 1;
+              normalBuffer.set([nx * facing / length, ny * facing / length, nz * facing / length], index * 3);
+            }
           }
         }
       }
     }
   });
 
+  if (channels) return downsampleChannels(color, albedo, normalBuffer, depth, size, full);
   // Box-filter down to the requested size.
   const pixels = new Uint8Array(size * size * 4);
   const n = supersample * supersample;
@@ -159,6 +171,112 @@ function renderView(state, geometry, view, size, background, frame, decode = () 
     }
   }
   return pixels;
+}
+
+// Impostor channels at output size: albedo RGBA (alpha = coverage), normals averaged over covered samples (unit
+// vectors), and depth as the nearest covered sample (-Infinity where empty).
+function downsampleChannels(color, albedo, normals, depth, size, full) {
+  const out = { albedo: new Uint8Array(size * size * 4), normal: new Float32Array(size * size * 3), depth: new Float32Array(size * size).fill(-Infinity) };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const sum = [0, 0, 0], n = [0, 0, 0];
+      let covered = 0, nearest = -Infinity;
+      for (let dy = 0; dy < supersample; dy++) {
+        for (let dx = 0; dx < supersample; dx++) {
+          const i = (y * supersample + dy) * full + x * supersample + dx;
+          if (color[i * 4 + 3] === 0) continue;
+          covered++;
+          for (let c = 0; c < 3; c++) {
+            sum[c] += albedo[i * 3 + c];
+            n[c] += normals[i * 3 + c];
+          }
+          nearest = Math.max(nearest, depth[i]);
+        }
+      }
+      const o = y * size + x;
+      if (!covered) continue;
+      for (let c = 0; c < 3; c++) out.albedo[o * 4 + c] = Math.round(sum[c] / covered);
+      out.albedo[o * 4 + 3] = Math.round(255 * covered / (supersample * supersample));
+      const length = Math.hypot(...n) || 1;
+      out.normal.set(n.map(value => value / length), o * 3);
+      out.depth[o] = nearest;
+    }
+  }
+  return out;
+}
+
+// Hemi-octahedral (upper hemisphere, `hemi`) or full octahedral mapping between a unit view direction (y up, pointing
+// from the plant toward the viewer) and grid coordinates in [-1, 1]². The same formulas belong in an impostor shader.
+export function octahedralDirection(u, v, hemi = true) {
+  let x, y, z;
+  if (hemi) {
+    x = (u + v) / 2;
+    z = (u - v) / 2;
+    y = 1 - Math.abs(x) - Math.abs(z);
+  } else {
+    x = u;
+    z = v;
+    y = 1 - Math.abs(u) - Math.abs(v);
+    if (y < 0) {
+      [x, z] = [(1 - Math.abs(z)) * Math.sign(x || 1), (1 - Math.abs(x)) * Math.sign(z || 1)];
+    }
+  }
+  const length = Math.hypot(x, y, z);
+  return [x / length, y / length, z / length];
+}
+
+// Octahedral impostor atlas: the plant rendered from `frames` × `frames` directions on the upper hemisphere (hemi) or
+// whole sphere, one cell per direction, each framed on the plant's bounding sphere. Cell (i, j), counting from the
+// top-left, is seen from octahedralDirection(2 (i + 0.5) / frames - 1, 2 (j + 0.5) / frames - 1). Returns RGBA
+// albedo (unlit, alpha coverage), world-space normals packed as RGB = n * 0.5 + 0.5, and depth packed as
+// 0.5 + 0.5 * (distance toward the viewer from the sphere centre) / radius (0 where empty), all in the same layout.
+export function impostorAtlas(state, geometry, { frames = 8, size = 128, hemi = true, inflate } = {}) {
+  const decode = imageDecoder({ inflate });
+  if (!Number.isInteger(frames) || frames < 2 || frames > 32) throw invalid("impostor.frames", "Impostor frames must be 2-32 per side");
+  if (!Number.isInteger(size) || size < 16 || size > 512) throw invalid("impostor.size", "Impostor frame size must be 16-512 pixels");
+  if (typeof hemi !== "boolean") throw invalid("impostor.hemi", "hemi must be true or false");
+  if (frames * size > 4096) throw invalid("impostor.size", "frames × size must be at most 4096 pixels");
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (const point of geometry.vertices) {
+    for (let c = 0; c < 3; c++) {
+      low[c] = Math.min(low[c], point[c]);
+      high[c] = Math.max(high[c], point[c]);
+    }
+  }
+  if (!geometry.vertices.length) low.fill(0), high.fill(0);
+  const center = low.map((value, c) => (value + high[c]) / 2);
+  let radius = 1e-3;
+  for (const point of geometry.vertices) radius = Math.max(radius, Math.hypot(point[0] - center[0], point[1] - center[1], point[2] - center[2]));
+  radius *= 1.01;
+  const width = frames * size;
+  const albedo = new Uint8Array(width * width * 4), normal = new Uint8Array(width * width * 4), depth = new Uint8Array(width * width * 4);
+  const directions = [];
+  for (let j = 0; j < frames; j++) {
+    for (let i = 0; i < frames; i++) {
+      const direction = octahedralDirection(2 * (i + 0.5) / frames - 1, 2 * (j + 0.5) / frames - 1, hemi);
+      directions.push(direction);
+      const pitch = Math.max(-Math.PI / 2 + 1e-4, Math.min(Math.PI / 2 - 1e-4, Math.asin(direction[1])));
+      const yaw = Math.atan2(direction[0], direction[2]);
+      const view = { yaw, pitch, direction };
+      const [cx, cy, cz] = camera(view)(center);
+      const tile = renderView(state, geometry, view, size, null, { centerX: cx, centerY: cy, extent: 2 * radius }, decode, true);
+      const filled = bleed(tile.albedo, size);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const t = y * size + x, o = ((j * size + y) * width + i * size + x) * 4;
+          albedo.set(filled.subarray(t * 4, t * 4 + 4), o);
+          if (tile.depth[t] === -Infinity) continue;
+          for (let c = 0; c < 3; c++) normal[o + c] = Math.round((tile.normal[t * 3 + c] * 0.5 + 0.5) * 255);
+          normal[o + 3] = 255;
+          const d = Math.round((0.5 + 0.5 * (tile.depth[t] - cz) / radius) * 255);
+          depth[o] = depth[o + 1] = depth[o + 2] = Math.min(255, Math.max(1, d));
+          depth[o + 3] = 255;
+        }
+      }
+    }
+  }
+  return { width, height: width, frames, size, hemi, center, radius, directions, albedo, normal, depth,
+    warnings: imageWarnings(state, decode) };
 }
 
 function imageWarnings(state, decode) {

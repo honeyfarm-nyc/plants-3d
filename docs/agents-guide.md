@@ -42,7 +42,7 @@ Call it from the command line or as an MCP server.
   changes only its own nodes' settings, so one twig or flower setup can be reused on any species. Forest
   `species` entries take `nodePresets` too. Files saved per node by Studio
   (`{"version": 1, "name": "Short twigs", "nodes": {"twigs": {"twigs": 2}}}`) are accepted as well.
-- `outputs[].format` is inferred from `.glb`, `.obj`, or `.usda` (OpenUSD). Animations (`growth`, `wind`), wind data, and billboards need GLB.
+- `outputs[].format` is inferred from `.glb`, `.obj`, or `.usda` (OpenUSD). Animations (`growth`, `wind`), wind data, billboards, and impostors need GLB.
 - `budget.maxTriangles` lowers the level of detail until the plant fits. If even
   LOD 2 is too large, the job fails with `BUDGET_EXCEEDED`.
 - `variants: { "count": 10, "seed": "random" }` writes `name-001.glb` to `name-010.glb`.
@@ -205,7 +205,8 @@ show `ok: false` for that job, and the exit code is 3.
   fail with `INVALID_IMAGE` (or `READ_FAILED`) and `field: "images.<slot>"`.
 - **Game assets**: set `textures: "procedural"`, `animation: "wind"`, and a
   `budget`, and export a far LOD with `"lod": 2`. Add a far-distance impostor with an
-  output `{ "path": "far.glb", "billboard": true }` (or `{ "planes": 4, "size": 1024 }`).
+  output `{ "path": "far.glb", "billboard": true }` (or `{ "planes": 4, "size": 1024 }`), or an octahedral
+  impostor with `{ "path": "far.glb", "impostor": true }` (or `{ "frames": 12, "size": 128, "hemi": false }`).
   For engine shaders, GLBs carry `_BRANCH_PIVOT`, `_WIND_WEIGHT`, `_BRANCH_LEVEL`, and
   `_WIND_PHASE`; add `"windData": "uv"` to also pack them into TEXCOORD_1-3 for Unity,
   Unreal, or Godot. See docs/wind.md.
