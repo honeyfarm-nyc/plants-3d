@@ -23,7 +23,7 @@ test("CLI authors, inspects, restores and exports a project", () => {
     assert.deepEqual(state, {version: 1, form: "woody", inflorescence: "none", stemDiameter: 0.01, leafWidth: 0.48, leafAngle: 30,
       flowerSize: 0.04, petals: 5, florets: 12, floretSpacing: 0.015, flowerAngle: 60, stalkLength: 0.25,
       flowerShape: "flat", flowerDepth: 1, flowerFlare: 0.5, flowerColor: "#f2c94c", centerColor: "#7a5a1e", fruitColor: "#c0392b", spineColor: "#e6dcc0", leafShape: "card", phyllotaxis: "spiral",
-      fruit: "none", leafProfile: [], petiole: 0, leafDroop: 0, leafFold: 0, serration: 0, clusters: 1, fruitSize: 0.05,
+      fruit: "none", leafProfile: [], petiole: 0, leafDroop: 0, leafFacing: 0, leafFold: 0, serration: 0, clusters: 1, fruitSize: 0.05,
       fruitCount: 1, stalks: 1, clump: 0.15, supportDiameter: 0.05, leafThickness: 0, weld: 0, attractors: 800,
       crownBase: 0.35, crown: "procedural", crownShape: "ellipsoid", seed: 8, height: 10, age: 0.8, branches: 8,
       spread: 1.2, curvature: 0.12, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,

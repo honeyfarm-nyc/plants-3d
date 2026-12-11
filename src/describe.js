@@ -39,6 +39,7 @@ const descriptions = {
   stalkLength: "Length of the flowering stalk that rises from a rosette, in metres. Other forms flower at their shoot tips.",
   petiole: "Leaf stalk length as a fraction of the blade length (shaped leaves; 0 = sessile).",
   leafDroop: "Blade curvature for shaped leaves: positive bends the tip down (up to 1), negative curls it up.",
+  leafFacing: "For woody plants, biases leaves to extend away from the trunk, with their upper surfaces angled toward the sky and crown exterior.",
   leafFold: "Midrib fold for shaped leaves: positive raises the edges (V-fold), negative domes the blade (convex succulent leaves).",
   serration: "Toothed leaf margin depth for shaped leaves, 0-1.",
   clusters: "Flower and fruit clusters per flowering shoot: 1 at the tip only; more are spread down the shoot (blossom along branches).",
@@ -284,6 +285,10 @@ export function schema() {
   properties.crownShape = { enum: Object.keys(crownShapes), default: "ellipsoid", description: "Space-colonization crown envelope." };
   properties.branchProfile = { enum: Object.keys(branchProfiles), default: "classic",
     description: "Primary branch length profile for procedural woody crowns with branchLevels." };
+  properties.trunkFork = { type: "object", additionalProperties: false, required: ["height", "angle"],
+    description: "Fork a woody procedural trunk into two leaders when branchLevels is set.",
+    properties: { height: { type: "number", minimum: 0.1, maximum: 0.85, description: "Fork height as a fraction of total height." },
+      angle: { type: "number", minimum: 5, maximum: 100, description: "Spread between leaders in degrees." } } };
   properties.leafShape = { enum: Object.keys(leafShapes), default: "card", description: "Leaf outline: card or a shaped blade." };
   properties.leafProfile = { type: "array", items: { type: "number", minimum: 0, maximum: 1 }, maxItems: 16, default: [],
     description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };

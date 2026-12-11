@@ -50,3 +50,22 @@ test("crown profiles move the longest limbs without changing branch attachments"
   assert.deepEqual(grow(state).segments, segments("classic"));
   assert.throws(() => project({ ...state, branchProfile: "unknown" }), /Unknown branch profile/);
 });
+
+test("a trunk fork starts both leaders at one junction and gives each a crown", () => {
+  const state = project({ ...input, height: 10, trunkFork: { height: 0.3, angle: 46 },
+    branchLevels: [level] });
+  const { segments } = grow(state);
+  const trunk = segments.find(item => item.id === "trunk");
+  const leaders = segments.filter(item => item.parent === "trunk");
+  assert.deepEqual(trunk.end, [0, 3, 0]);
+  assert.equal(leaders.length, 2);
+  for (const leader of leaders) {
+    assert.deepEqual(leader.start, trunk.end);
+    assert.equal(leader.end[1], 10);
+    assert.equal(segments.filter(item => item.parent === leader.id).length, level.count);
+  }
+  const [a, b] = leaders.map(({ start, end }) => end.map((value, i) => value - start[i]));
+  const angle = Math.acos(a.reduce((sum, value, i) => sum + value * b[i], 0) / (Math.hypot(...a) * Math.hypot(...b)));
+  assert.ok(Math.abs(angle * 180 / Math.PI - 46) < 1e-9);
+  assert.throws(() => project({ trunkFork: { height: 0.3, angle: 46 } }), /requires branchLevels/);
+});

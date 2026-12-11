@@ -152,7 +152,8 @@ show `ok: false` for that job, and the exit code is 3.
 - **Leaves**: `"leafShape"` swaps the leaf card for a shaped blade (`ovate`,
   `lanceolate`, `cordate`, `lobed`, `linear`, `needle`, …) or give `"leafProfile"`
   half-widths base to tip (`--leaf-profile 0.2,0.9,1,0.6,0`). Add `petiole` (stalk,
-  × length), `leafDroop`, `leafFold`, and `serration` (teeth). `phyllotaxis`:
+  × length), `leafDroop`, `leafFold`, and `serration` (teeth). On woody trees, `leafFacing` (0–1)
+  biases leaf orientation upward and outward. `phyllotaxis`:
   `spiral`, `alternate`, `opposite`, `whorled`. Shaped blades cost ~10–50 triangles
   per leaf instead of 2, so lower `leaves` on big trees or use a `budget`.
 - **Fruit**: `"fruit"` is `round` (apple, cherry, berry), `pod`, or `cone`, with

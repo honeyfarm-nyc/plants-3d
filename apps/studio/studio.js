@@ -311,6 +311,7 @@ function showStage(index) {
   const hasBranchLevels = state.form === "woody" && state.crown === "procedural" && state.branchLevels;
   choices.branchProfile = ["Crown profile", branchProfiles];
   const controls = node.fields.filter(key => (herbaceous || !herbaceousFields.includes(key)) &&
+    (key !== "leafFacing" || state.form === "woody") &&
     (shapedLeaves || formShaped || ![...bladeFields, "leafThickness"].includes(key)) &&
     (!formFields[key] || formFields[key].includes(state.form)) &&
     (state.crown === "colonization" || !["crownShape", "attractors"].includes(key)) &&
