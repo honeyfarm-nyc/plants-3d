@@ -2,7 +2,8 @@
 // It uses the same orthographic camera as the CPU overlay in studio.js, so picking and handles line up.
 import { textureSlots, wraps } from "./core/textures.js";
 import { flatNormal } from "./core/images.js";
-import { faceGroups, surfaces } from "./core/surfaces.js";
+import { surfaces } from "./core/surfaces.js";
+import { packedMeshField, triangulatedIndices } from "./core/mesh-frame.js";
 
 // Placeholder for slots without a colour texture (the surface is drawn untextured, so it is never sampled).
 const blank = { width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) };
@@ -12,23 +13,26 @@ const textureFlag = (set, surface) => Boolean(surface.texture && set[surface.tex
 const stride = 11; // position (3), normal (3), uv (2), colour (3)
 
 function pack(geometry, tints) {
-  const { vertices, normals, uv } = geometry;
-  const data = new Float32Array(vertices.length * stride);
+  const vertices = packedMeshField(geometry, "vertices") ?? geometry.vertices.flat();
+  const normals = packedMeshField(geometry, "normals") ?? geometry.normals.flat();
+  const uv = packedMeshField(geometry, "uv") ?? geometry.uv.flat();
+  const count = vertices.length / 3;
+  const data = new Float32Array(count * stride);
   let radius = 0, low = Infinity, high = -Infinity;
-  vertices.forEach(([x, y, z], i) => {
-    data.set([x, y, z, ...normals[i], ...uv[i], ...(tints ? tints.subarray(i * 3, i * 3 + 3) : [1, 1, 1])], i * stride);
+  for (let i = 0; i < count; i++) {
+    const p = i * 3, u = i * 2, d = i * stride;
+    const x = vertices[p], y = vertices[p + 1], z = vertices[p + 2];
+    data[d] = x; data[d + 1] = y; data[d + 2] = z;
+    data[d + 3] = normals[p]; data[d + 4] = normals[p + 1]; data[d + 5] = normals[p + 2];
+    data[d + 6] = uv[u]; data[d + 7] = uv[u + 1];
+    data[d + 8] = tints ? tints[p] : 1;
+    data[d + 9] = tints ? tints[p + 1] : 1;
+    data[d + 10] = tints ? tints[p + 2] : 1;
     radius = Math.max(radius, Math.hypot(x, z));
     low = Math.min(low, y);
     high = Math.max(high, y);
-  });
-  const indices = faces => {
-    const list = [];
-    for (const face of faces) {
-      for (let i = 1; i + 1 < face.length; i++) list.push(face[0] - 1, face[i] - 1, face[i + 1] - 1);
-    }
-    return new Uint32Array(list);
-  };
-  return { data, groups: faceGroups(geometry).map(indices),
+  }
+  return { data, groups: surfaces.map(({ key }) => triangulatedIndices(geometry, key)),
     bounds: { radius, low: Number.isFinite(low) ? low : 0, high: Number.isFinite(high) ? high : 0 } };
 }
 

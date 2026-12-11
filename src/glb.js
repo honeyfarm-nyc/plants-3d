@@ -5,6 +5,7 @@ import { foliageTints } from "./season.js";
 import { faceGroups, materialColors, surfaces } from "./surfaces.js";
 import { PlantsError } from "./errors.js";
 import { imageInfo, isEmbedded, parseDataUrl } from "./images.js";
+import { meshFaces, meshTriangleCount, meshVectorReader, meshVertexCount, packedMeshField, triangulatedIndices } from "./mesh-frame.js";
 
 const align = size => Math.ceil(size / 4) * 4;
 const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -30,10 +31,10 @@ function writer() {
     // are not a multiple of four bytes (VEC3 of int8 or int16) are padded to a four-byte stride, as glTF requires.
     accessor(data, components, type, { target, bounded = false, normalized = false } = {}) {
       const Kind = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5122: Int16Array, 5120: Int8Array }[type];
-      const array = Kind.from(data);
+      const array = data instanceof Kind ? data : Kind.from(data);
       const element = components * Kind.BYTES_PER_ELEMENT;
       const stride = target === 34962 && element % 4 ? align(element) : element;
-      let bytes = new Uint8Array(array.buffer);
+      let bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
       if (stride !== element) {
         const padded = new Uint8Array(stride * (array.length / components));
         for (let i = 0; i < array.length / components; i++) padded.set(bytes.subarray(i * element, (i + 1) * element), i * stride);
@@ -129,17 +130,22 @@ export function windMetadata(state, maxLevel, windData) {
 // so that cross(normal, tangent) * w points up the image (towards smaller v, the normal map's +Y). Accumulated over
 // every triangle a vertex touches; vertices without usable UV gradients get any vector perpendicular to the normal.
 export function tangents(geometry) {
-  const { vertices, normals, uv } = geometry;
-  const along = vertices.map(() => [0, 0, 0]);
-  const across = vertices.map(() => [0, 0, 0]);
-  for (const faces of faceGroups(geometry)) {
-    for (const face of faces) {
+  const count = meshVertexCount(geometry);
+  const vertices = meshVectorReader(geometry, "vertices", 3);
+  const normals = meshVectorReader(geometry, "normals", 3);
+  const uv = meshVectorReader(geometry, "uv", 2);
+  const along = Array.from({ length: count }, () => [0, 0, 0]);
+  const across = Array.from({ length: count }, () => [0, 0, 0]);
+  for (const { key } of surfaces) {
+    for (const face of meshFaces(geometry, key)) {
       for (let k = 1; k + 1 < face.length; k++) {
         const [a, b, c] = [face[0] - 1, face[k] - 1, face[k + 1] - 1];
-        const e1 = vertices[b].map((x, i) => x - vertices[a][i]);
-        const e2 = vertices[c].map((x, i) => x - vertices[a][i]);
-        const [du1, dv1] = [uv[b][0] - uv[a][0], uv[b][1] - uv[a][1]];
-        const [du2, dv2] = [uv[c][0] - uv[a][0], uv[c][1] - uv[a][1]];
+        const start = vertices(a), startUv = uv(a);
+        const e1 = vertices(b).map((x, i) => x - start[i]);
+        const e2 = vertices(c).map((x, i) => x - start[i]);
+        const uv1 = uv(b), uv2 = uv(c);
+        const [du1, dv1] = [uv1[0] - startUv[0], uv1[1] - startUv[1]];
+        const [du2, dv2] = [uv2[0] - startUv[0], uv2[1] - startUv[1]];
         const det = du1 * dv2 - du2 * dv1;
         if (Math.abs(det) < 1e-12) continue;
         const s = e1.map((x, i) => (x * dv2 - e2[i] * dv1) / det);
@@ -151,8 +157,8 @@ export function tangents(geometry) {
     }
   }
   const out = [];
-  for (let v = 0; v < vertices.length; v++) {
-    const n = normals[v];
+  for (let v = 0; v < count; v++) {
+    const n = normals(v);
     const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
     let t = along[v].map((x, i) => x - n[i] * dot(n, along[v]));
     if (Math.hypot(...t) < 1e-12) t = Math.abs(n[0]) < 0.9 ? [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]] : [-n[1] * n[0], 1 - n[1] * n[1], -n[1] * n[2]];
@@ -173,18 +179,21 @@ export function tangents(geometry) {
 // (KHR_mesh_quantization); the returned `dequantize` ({ translation, scale }) maps them back to metres and belongs on
 // the node that holds the mesh. _BRANCH_PIVOT (and UV-packed pivots) use the same quantized space as the positions.
 function plantMesh(out, materials, textures, state, geometry, { windData = "attributes", quantize = false } = {}) {
-  const { vertices, normals, uv, parts } = geometry;
+  const { parts } = geometry;
+  const vertices = packedMeshField(geometry, "vertices") ?? geometry.vertices.flat();
+  const normals = packedMeshField(geometry, "normals") ?? geometry.normals.flat();
+  const uv = packedMeshField(geometry, "uv") ?? geometry.uv.flat();
   const box = quantize ? quantization(vertices) : null;
   const place = box ? point => point.map((value, i) => (value - box.translation[i]) / box.scale) : point => point;
   const snorm8 = values => values.map(value => Math.round(Math.max(-1, Math.min(1, value)) * 127));
   const attributes = box ? {
-    POSITION: out.accessor(vertices.flatMap(point => place(point).map(Math.round)), 3, 5122, { target: 34962, bounded: true }),
-    NORMAL: out.accessor(snorm8(normals.flat()), 3, 5120, { target: 34962, normalized: true }),
-    TEXCOORD_0: out.accessor(uv.flat(), 2, 5126, { target: 34962 })
+    POSITION: out.accessor(vertices.map((value, i) => Math.round((value - box.translation[i % 3]) / box.scale)), 3, 5122, { target: 34962, bounded: true }),
+    NORMAL: out.accessor(snorm8(normals), 3, 5120, { target: 34962, normalized: true }),
+    TEXCOORD_0: out.accessor(uv, 2, 5126, { target: 34962 })
   } : {
-    POSITION: out.accessor(vertices.flat(), 3, 5126, { target: 34962, bounded: true }),
-    NORMAL: out.accessor(normals.flat(), 3, 5126, { target: 34962 }),
-    TEXCOORD_0: out.accessor(uv.flat(), 2, 5126, { target: 34962 })
+    POSITION: out.accessor(vertices, 3, 5126, { target: 34962, bounded: true }),
+    NORMAL: out.accessor(normals, 3, 5126, { target: 34962 }),
+    TEXCOORD_0: out.accessor(uv, 2, 5126, { target: 34962 })
   };
   if (usesNormalMaps(state)) {
     attributes.TANGENT = box ? out.accessor(snorm8(tangents(geometry)), 4, 5120, { target: 34962, normalized: true })
@@ -195,34 +204,49 @@ function plantMesh(out, materials, textures, state, geometry, { windData = "attr
   if (tints) {
     attributes.COLOR_0 = out.accessor(Array.from(tints, linear), 3, 5126, { target: 34962 });
   }
-  const pivots = [];
-  const weights = [];
-  const levels = [];
-  const phases = [];
+  const windCount = parts.reduce((count, part) => count + part.count, 0);
+  const pivots = new Float32Array(windCount * 3);
+  const weights = new Float64Array(windCount);
+  const levels = new Uint32Array(windCount);
+  const phases = new Float64Array(windCount);
   const depth = partLevels(parts);
+  let index = 0;
   for (const part of parts) {
     const level = depth.get(part.id);
     const phase = phaseOf(part.id);
     const pivot = place(part.pivot);
     for (let i = part.first; i < part.first + part.count; i++) {
-      pivots.push(...pivot);
-      weights.push(windWeight(vertices[i][1], state.height));
-      levels.push(level);
-      phases.push(phase);
+      pivots.set(pivot, index * 3);
+      weights[index] = windWeight(vertices[i * 3 + 1], state.height);
+      levels[index] = level;
+      phases[index] = phase;
+      index++;
     }
   }
   attributes._BRANCH_PIVOT = out.accessor(pivots, 3, 5126, { target: 34962 });
   // The scalars are stored as VEC3 (value in x): Blender 4.2-5.1's glTF importer fails at random on custom attributes
   // of different widths (it fills them in hash-set order), and VEC3 matches _BRANCH_PIVOT. A shader that declares
   // them as float still reads x. Wind metadata version 2 records this.
-  const padded = values => values.flatMap(value => [value, 0, 0]);
+  const padded = values => {
+    const result = new Float32Array(values.length * 3);
+    for (let i = 0; i < values.length; i++) result[i * 3] = values[i];
+    return result;
+  };
   attributes._WIND_WEIGHT = out.accessor(padded(weights), 3, 5126, { target: 34962 });
   attributes._BRANCH_LEVEL = out.accessor(padded(levels), 3, 5126, { target: 34962 });
   attributes._WIND_PHASE = out.accessor(padded(phases), 3, 5126, { target: 34962 });
   if (windData === "uv") {
-    attributes.TEXCOORD_1 = out.accessor(weights.flatMap((weight, i) => [weight, phases[i]]), 2, 5126, { target: 34962 });
-    attributes.TEXCOORD_2 = out.accessor(levels.flatMap((_, i) => [pivots[i * 3], pivots[i * 3 + 1]]), 2, 5126, { target: 34962 });
-    attributes.TEXCOORD_3 = out.accessor(levels.flatMap((level, i) => [pivots[i * 3 + 2], level]), 2, 5126, { target: 34962 });
+    const pairs = (first, second) => {
+      const result = new Float32Array(windCount * 2);
+      for (let i = 0; i < windCount; i++) {
+        result[i * 2] = first(i);
+        result[i * 2 + 1] = second(i);
+      }
+      return result;
+    };
+    attributes.TEXCOORD_1 = out.accessor(pairs(i => weights[i], i => phases[i]), 2, 5126, { target: 34962 });
+    attributes.TEXCOORD_2 = out.accessor(pairs(i => pivots[i * 3], i => pivots[i * 3 + 1]), 2, 5126, { target: 34962 });
+    attributes.TEXCOORD_3 = out.accessor(pairs(i => pivots[i * 3 + 2], i => levels[i]), 2, 5126, { target: 34962 });
   }
   let maxLevel = 0;
   for (const level of depth.values()) maxLevel = Math.max(maxLevel, level);
@@ -230,9 +254,9 @@ function plantMesh(out, materials, textures, state, geometry, { windData = "attr
   const colors = materialColors(state, Boolean(tints));
   const sources = textureSources(state);
   const primitives = [];
-  for (const [group, faces] of faceGroups(geometry).entries()) {
-    if (!faces.length && group > 1) continue;
-    const surface = surfaces[group];
+  for (const [group, surface] of surfaces.entries()) {
+    const hasFaces = meshTriangleCount(geometry, surface.key) > 0;
+    if (!hasFaces && group > 1) continue;
     const definition = { name: surface.name, doubleSided: surface.doubleSided,
       pbrMetallicRoughness: { baseColorFactor: rgb(colors[group]), metallicFactor: 0, roughnessFactor: surface.roughness } };
     const source = surface.texture && sources[surface.texture];
@@ -243,13 +267,10 @@ function plantMesh(out, materials, textures, state, geometry, { windData = "attr
     if (source?.normal) definition.normalTexture = { index: textures.normal(state, surface.texture) };
     materials.push(definition);
     const material = materials.length - 1;
-    if (!faces.length) continue;
-    const indices = [];
-    for (const face of faces) {
-      for (let i = 1; i + 1 < face.length; i++) indices.push(face[0] - 1, face[i] - 1, face[i + 1] - 1);
-    }
+    if (!hasFaces) continue;
+    const indices = triangulatedIndices(geometry, surface.key);
     // Quantized meshes use 16-bit indices when they fit.
-    const narrow = box && vertices.length <= 65535;
+    const narrow = box && vertices.length / 3 <= 65535;
     primitives.push({ attributes, material, indices: out.accessor(indices, 1, narrow ? 5123 : 5125, { target: 34963 }) });
   }
   const wind = windMetadata(state, maxLevel, windData);
@@ -260,9 +281,9 @@ function plantMesh(out, materials, textures, state, geometry, { windData = "attr
 // A uniform quantization box: integers in [-32767, 32767] around the centre of the vertices' bounds.
 function quantization(vertices) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (const point of vertices) for (let i = 0; i < 3; i++) {
-    min[i] = Math.min(min[i], point[i]);
-    max[i] = Math.max(max[i], point[i]);
+  for (let i = 0; i < vertices.length; i++) {
+    min[i % 3] = Math.min(min[i % 3], vertices[i]);
+    max[i % 3] = Math.max(max[i % 3], vertices[i]);
   }
   if (!vertices.length) return { translation: [0, 0, 0], scale: 1 };
   const translation = min.map((value, i) => (value + max[i]) / 2);
@@ -530,16 +551,24 @@ function growthOffsets(mature, younger) {
 export const lodScreenSizes = { lod0: 0.45, lod1: 0.2, lod2: 0.08, impostor: 0.01 };
 export function lodHints(state, geometry) {
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-  for (const point of geometry.vertices) {
+  const packed = packedMeshField(geometry, "vertices");
+  const count = meshVertexCount(geometry);
+  for (let i = 0; i < count; i++) {
     for (let c = 0; c < 3; c++) {
-      low[c] = Math.min(low[c], point[c]);
-      high[c] = Math.max(high[c], point[c]);
+      const value = packed ? packed[i * 3 + c] : geometry.vertices[i][c];
+      low[c] = Math.min(low[c], value);
+      high[c] = Math.max(high[c], value);
     }
   }
-  if (!geometry.vertices.length) low.fill(0), high.fill(0);
+  if (!count) low.fill(0), high.fill(0);
   const center = low.map((value, c) => (value + high[c]) / 2);
   let radius = 0;
-  for (const point of geometry.vertices) radius = Math.max(radius, Math.hypot(point[0] - center[0], point[1] - center[1], point[2] - center[2]));
+  for (let i = 0; i < count; i++) {
+    const x = (packed ? packed[i * 3] : geometry.vertices[i][0]) - center[0];
+    const y = (packed ? packed[i * 3 + 1] : geometry.vertices[i][1]) - center[1];
+    const z = (packed ? packed[i * 3 + 2] : geometry.vertices[i][2]) - center[2];
+    radius = Math.max(radius, Math.hypot(x, y, z));
+  }
   const round = value => Math.round(value * 1e4) / 1e4;
   return { lod: state.lod, boundingSphere: { center: center.map(round), radius: round(radius) },
     switchBelowScreenSize: lodScreenSizes, crossfade: { mode: "dither", width: 0.1 } };

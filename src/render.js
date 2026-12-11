@@ -4,7 +4,8 @@ import { png, texturePixels, wraps } from "./textures.js";
 import { invalid } from "./errors.js";
 import { imageDecoder, undecodedSlots } from "./images.js";
 import { foliageTints } from "./season.js";
-import { faceGroups, materialColors, surfaces } from "./surfaces.js";
+import { materialColors, surfaces } from "./surfaces.js";
+import { meshFaces, meshVectorReader, meshVertexCount } from "./mesh-frame.js";
 import { tangents } from "./glb.js";
 import { cross } from "./tree.js";
 
@@ -72,7 +73,8 @@ function renderTextures(state, geometry, decode) {
 // per output pixel: { pixels (shaded), albedo, normal, depth, coverage }.
 function renderView(state, geometry, view, size, background, frame, materials, channels = false) {
   const project = camera(view);
-  const points = geometry.vertices.map(project);
+  const vertexAt = meshVectorReader(geometry, "vertices", 3);
+  const points = Array.from({ length: meshVertexCount(geometry) }, (_, i) => project(vertexAt(i)));
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const [x, y, z] of points) {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
@@ -120,12 +122,13 @@ function renderView(state, geometry, view, size, background, frame, materials, c
   const palette = foliageTints(state, geometry);
   const tints = materialColors(state, Boolean(palette), slot => textures[slot].imageColor)
     .map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
-  faceGroups(geometry).forEach((faces, group) => {
-    const surface = surfaces[group];
+  const normalAt = meshVectorReader(geometry, "normals", 3);
+  const uvAt = meshVectorReader(geometry, "uv", 2);
+  surfaces.forEach((surface, group) => {
     const texture = surface.texture ? textures[surface.texture].color : null;
     const normalMap = surface.texture ? textures[surface.texture].normal : null;
     const wrap = surface.texture ? wraps[surface.texture] : false;
-    for (const face of faces) {
+    for (const face of meshFaces(geometry, surface.key)) {
       for (let k = 1; k + 1 < face.length; k++) {
         const ids = [face[0] - 1, face[k] - 1, face[k + 1] - 1];
         const [p0, p1, p2] = ids.map(i => screen[i]);
@@ -135,8 +138,8 @@ function renderView(state, geometry, view, size, background, frame, materials, c
         const x1 = Math.min(full - 1, Math.ceil(Math.max(p0[0], p1[0], p2[0])));
         const y0 = Math.max(0, Math.floor(Math.min(p0[1], p1[1], p2[1])));
         const y1 = Math.min(full - 1, Math.ceil(Math.max(p0[1], p1[1], p2[1])));
-        const normals = ids.map(i => geometry.normals[i]);
-        const uvs = ids.map(i => geometry.uv[i]);
+        const normals = ids.map(normalAt);
+        const uvs = ids.map(uvAt);
         const frame = normalMap ? ids.map(i => tangentData.slice(i * 4, i * 4 + 4)) : null;
         for (let y = y0; y <= y1; y++) {
           for (let x = x0; x <= x1; x++) {
@@ -271,16 +274,21 @@ export function impostorAtlas(state, geometry, { frames = 8, size = 128, hemi = 
   if (typeof hemi !== "boolean") throw invalid("impostor.hemi", "hemi must be true or false");
   if (frames * size > 4096) throw invalid("impostor.size", "frames × size must be at most 4096 pixels");
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-  for (const point of geometry.vertices) {
+  const count = meshVertexCount(geometry), vertexAt = meshVectorReader(geometry, "vertices", 3);
+  for (let i = 0; i < count; i++) {
+    const point = vertexAt(i);
     for (let c = 0; c < 3; c++) {
       low[c] = Math.min(low[c], point[c]);
       high[c] = Math.max(high[c], point[c]);
     }
   }
-  if (!geometry.vertices.length) low.fill(0), high.fill(0);
+  if (!count) low.fill(0), high.fill(0);
   const center = low.map((value, c) => (value + high[c]) / 2);
   let radius = 1e-3;
-  for (const point of geometry.vertices) radius = Math.max(radius, Math.hypot(point[0] - center[0], point[1] - center[1], point[2] - center[2]));
+  for (let i = 0; i < count; i++) {
+    const point = vertexAt(i);
+    radius = Math.max(radius, Math.hypot(point[0] - center[0], point[1] - center[1], point[2] - center[2]));
+  }
   radius *= 1.01;
   const width = frames * size;
   const albedo = new Uint8Array(width * width * 4), normal = new Uint8Array(width * width * 4), depth = new Uint8Array(width * width * 4);
@@ -350,12 +358,14 @@ export function billboardAtlas(state, geometry, { planes = 3, size = 512, inflat
   if (!Number.isInteger(size) || size < 64 || size > 2048) throw invalid("billboard.size", "Billboard size must be 64-2048 pixels");
   const materials = renderTextures(state, geometry, decode);
   let radius = 0, bottom = Infinity, top = -Infinity;
-  for (const [x, y, z] of geometry.vertices) {
+  const count = meshVertexCount(geometry), vertexAt = meshVectorReader(geometry, "vertices", 3);
+  for (let i = 0; i < count; i++) {
+    const [x, y, z] = vertexAt(i);
     radius = Math.max(radius, Math.hypot(x, z));
     bottom = Math.min(bottom, y);
     top = Math.max(top, y);
   }
-  if (!geometry.vertices.length) bottom = top = 0;
+  if (!count) bottom = top = 0;
   const extent = Math.max(2 * radius, top - bottom, 1e-3) * 1.02;
   const base = Math.min(bottom, 0);
   const frame = { centerX: 0, centerY: base + extent / 2, extent };
