@@ -241,6 +241,31 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
   above `crownBase`, with pipe-model branch thickness. It avoids walls and obstacles and thins under shade. See the
   `european-beech` preset. **Junction weld** (`weld`, 0–1) starts every child branch on its parent's surface with a
   collar, blended normals, and continuous bark UVs instead of overlapping tubes.
+
+  Set `branchLevels` in a woody project JSON to give each level of a procedural crown its own branching rules.
+  The first entry describes branches on the trunk, the second describes branches on those branches, and so on
+  for up to four levels. Open the project JSON in Studio or pass it to the CLI with `--project`.
+
+  ```json
+  {
+    "form": "woody",
+    "seed": 7,
+    "height": 12,
+    "branchLevels": [
+      { "count": 12, "length": 0.42, "angle": 85, "rotation": 137.5, "curvature": 42, "taper": 0.92 },
+      { "count": 4, "length": 0.55, "angle": 55, "rotation": 155, "curvature": 15, "taper": 0.95 }
+    ]
+  }
+  ```
+
+  `count` is per parent. This example grows up to 12 primary branches and 48 side branches.
+  `length` is the maximum branch length relative to its parent, with shorter branches near the parent's tip.
+  `angle` is measured from the parent tangent, `rotation` is the turn around the parent between siblings,
+  and `curvature` is the total turn of the branch. All three use degrees. Positive curvature turns toward
+  the parent tangent. `taper` ranges from 0 (constant radius) to 1 (nearly pointed).
+  The levels replace the flat branch count, spread, and twig settings for this crown. The flat curvature
+  still controls the trunk.
+
 - `rosette`: leaves radiating from a short basal crown (`height` is the crown height). Outer leaves are the
   longest and flattest; inner leaves are shorter and more upright.
 - `grass`: a clump of arching strap blades (`leaves` blades of `leafSize`, rising inside a `clump` wide tuft), with

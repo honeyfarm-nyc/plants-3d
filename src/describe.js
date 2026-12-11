@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { barkStyles, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { barkStyles, branchLevelFields, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
 import { nodePresets } from "./node-presets.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
@@ -276,6 +276,9 @@ export function schema() {
   properties.form = { enum: Object.keys(forms), default: "woody", description: "Growth form: woody, stem (soft herbaceous stem), or rosette (basal rosette)." };
   properties.inflorescence = { enum: Object.keys(inflorescences), default: "none", description: "Flower arrangement at the shoot tips." };
   properties.crown = { enum: Object.keys(crowns), default: "procedural", description: "Woody crown generator." };
+  properties.branchLevels = { type: "array", minItems: 1, maxItems: 4,
+    description: "Optional levels for a woody procedural crown, starting with branches on the trunk. At most 16,000 branches across all levels.",
+    items: { type: "object", additionalProperties: false, required: Object.keys(branchLevelFields), properties: branchLevelFields } };
   properties.crownShape = { enum: Object.keys(crownShapes), default: "ellipsoid", description: "Space-colonization crown envelope." };
   properties.leafShape = { enum: Object.keys(leafShapes), default: "card", description: "Leaf outline: card or a shaped blade." };
   properties.leafProfile = { type: "array", items: { type: "number", minimum: 0, maximum: 1 }, maxItems: 16, default: [],

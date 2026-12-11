@@ -223,10 +223,48 @@ const presetOwned = ["form", "inflorescence", "flowerShape", "frondType", "cactu
   ...Object.keys(fields).filter(key => !["seed", "age", "lod", ...barkTiling].includes(key)), ...Object.keys(materials)];
 
 export function applyPreset(state, id) {
+  const { branchLevels, ...base } = state;
   const empty = { graph: {}, leafProfile: [] };
   const defaults = Object.fromEntries(presetOwned.map(key => [key, key in fields ? fields[key].value
     : key in materials ? materials[key].value : empty[key]]));
-  return presetOnto({ ...state, ...defaults }, id);
+  return presetOnto({ ...base, ...defaults }, id);
+}
+
+export const branchLevelFields = {
+  count: { type: "integer", minimum: 0, maximum: 200, description: "Branches per parent stem." },
+  length: { type: "number", minimum: 0, maximum: 2, description: "Maximum branch length as a fraction of its parent." },
+  angle: { type: "number", minimum: 0, maximum: 180, description: "Departure angle from the parent tangent, in degrees." },
+  rotation: { type: "number", minimum: -360, maximum: 360, description: "Azimuth step between siblings, in degrees." },
+  curvature: { type: "number", minimum: -120, maximum: 120, description: "Total turn in degrees. Positive curves toward the parent tangent." },
+  taper: { type: "number", minimum: 0, maximum: 1, description: "Fraction of base radius lost at the tip." }
+};
+
+function validateBranchLevels(levels) {
+  if (!Array.isArray(levels) || !levels.length || levels.length > 4) {
+    throw invalid("branchLevels", "Expected 1–4 branch levels");
+  }
+  let stems = 1;
+  let total = 0;
+  return Array.from(levels, (level, index) => {
+    const path = "branchLevels." + index;
+    if (!record(level)) throw invalid(path, "Expected a branch level object");
+    for (const key of Object.keys(level)) {
+      if (!Object.hasOwn(branchLevelFields, key)) throw invalid(path + "." + key, "Unknown branch level field");
+    }
+    const normalized = {};
+    for (const [key, { type, minimum, maximum }] of Object.entries(branchLevelFields)) {
+      const value = level[key];
+      if (!Number.isFinite(value) || value < minimum || value > maximum ||
+          (type === "integer" && !Number.isInteger(value))) {
+        throw invalid(path + "." + key, `Expected ${type === "integer" ? "an integer" : "a number"} between ${minimum} and ${maximum}`);
+      }
+      normalized[key] = value;
+    }
+    stems *= normalized.count;
+    total += stems;
+    if (total > 16000) throw invalid(path + ".count", "Branch levels can generate at most 16,000 branches");
+    return normalized;
+  });
 }
 
 export function project(data = {}) {
@@ -236,6 +274,9 @@ export function project(data = {}) {
   const form = data.form ?? "woody";
   if (!Object.hasOwn(forms, form)) throw invalid("form", "Unknown growth form " + form, Object.keys(forms));
   result.form = form;
+  if (Object.hasOwn(data, "branchLevels")) {
+    result.branchLevels = validateBranchLevels(data.branchLevels);
+  }
   const inflorescence = data.inflorescence ?? "none";
   if (!Object.hasOwn(inflorescences, inflorescence)) {
     throw invalid("inflorescence", "Unknown inflorescence " + inflorescence, Object.keys(inflorescences));

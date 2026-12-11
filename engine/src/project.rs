@@ -182,8 +182,20 @@ fn no_fruit() -> String {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct BranchLevel {
+    pub count: u32,
+    pub length: f64,
+    pub angle: f64,
+    pub rotation: f64,
+    pub curvature: f64,
+    pub taper: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
+    #[serde(default)]
+    pub branch_levels: Vec<BranchLevel>,
     pub seed: i64,
     /// Growth form: "woody" (trees and shrubs), "stem" (soft herbaceous stem), or "rosette" (basal rosette).
     #[serde(default = "woody")]
