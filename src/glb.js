@@ -460,14 +460,18 @@ export function glbScene(assets, instances, { name = "Forest", instancing = "nod
       if (!members.length) return null;
       const transforms = members.map(instance => composed(instance, boxes[index]).instance);
       const box = boxes[index];
+      // Rotation and scale default to identity. Translation also carries the instance count.
+      const attributes = { TRANSLATION: out.accessor(transforms.flatMap(t => t.translation), 3, 5126) };
+      if (transforms.some(t => t.rotation[0] !== 0 || t.rotation[1] !== 0 || t.rotation[2] !== 0 || t.rotation[3] !== 1)) {
+        attributes.ROTATION = out.accessor(transforms.flatMap(t => t.rotation), 4, 5126);
+      }
+      if (transforms.some(t => t.scale.some(value => value !== 1))) {
+        attributes.SCALE = out.accessor(transforms.flatMap(t => t.scale), 3, 5126);
+      }
       return {
         name: asset.name, mesh: index,
         ...(box ? { translation: box.translation, scale: Array(3).fill(box.scale) } : {}),
-        extensions: { EXT_mesh_gpu_instancing: { attributes: {
-          TRANSLATION: out.accessor(transforms.flatMap(t => t.translation), 3, 5126),
-          ROTATION: out.accessor(transforms.flatMap(t => t.rotation), 4, 5126),
-          SCALE: out.accessor(transforms.flatMap(t => t.scale), 3, 5126)
-        } } },
+        extensions: { EXT_mesh_gpu_instancing: { attributes } },
         extras: { ...asset.extras, plants3dInstances: members.map(instance => instance.name) }
       };
     }).filter(Boolean);
@@ -490,8 +494,10 @@ export function glbScene(assets, instances, { name = "Forest", instancing = "nod
 }
 
 // Draw calls a scene needs: one per primitive per mesh node, or per asset with GPU instancing.
+export const meshDrawCalls = geometry => faceGroups(geometry).filter(faces => faces.length).length;
+
 export function drawCalls(assets, instances, instancing = "nodes") {
-  const primitives = assets.map(asset => faceGroups(asset.geometry).filter(faces => faces.length).length);
+  const primitives = assets.map(asset => meshDrawCalls(asset.geometry));
   return instancing === "gpu"
     ? primitives.filter((_, index) => instances.some(instance => instance.asset === index)).reduce((a, b) => a + b, 0)
     : instances.reduce((sum, instance) => sum + primitives[instance.asset], 0);

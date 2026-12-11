@@ -5,7 +5,7 @@ import { applyPreset, categories, connections, fields, forms, leafSourceAfter, m
 import { mtl, obj } from "../../src/tree.js";
 import { usda } from "../../src/usd.js";
 
-import { billboardGlb, exportAges, glb, impostorGlb, windDataModes } from "../../src/glb.js";
+import { billboardGlb, exportAges, glb, impostorGlb, meshDrawCalls, windDataModes } from "../../src/glb.js";
 import { catalogue, cliVersion, schema } from "../../src/describe.js";
 import { errorEnvelope, exitCodeFor, invalid, PlantsError } from "../../src/errors.js";
 import { plantStats } from "../../src/stats.js";
@@ -322,7 +322,8 @@ async function emit(command, values, content, extra = {}) {
   const outputs = [];
   if (values.output) {
     const bytes = await write(values.output, content);
-    outputs.push({ path: values.output, ...(extra.format ? { format: extra.format } : {}), bytes });
+    outputs.push({ path: values.output, ...(extra.format ? { format: extra.format } : {}), bytes,
+      ...(extra.drawCalls === undefined ? {} : { drawCalls: extra.drawCalls }) });
     // An OBJ's material library and OBJ/USD texture images are written next to it, under the names it references.
     for (const companion of extra.companions ?? []) {
       const path = join(dirname(values.output), companion.name);
@@ -381,7 +382,8 @@ async function run() {
     const warnings = [...engine.warnings, ...result.warnings ?? []];
     const envelope = { backend: result.backend, ...(result.stats ? { stats: result.stats } : {}), warnings };
     if (!values.json) for (const warning of warnings) console.error("plants-3d: warning: " + warning);
-    await emit(command, values, result.content, { format: result.format, envelope, companions: result.companions });
+    await emit(command, values, result.content, { format: result.format, envelope, companions: result.companions,
+      drawCalls: result.drawCalls });
   } finally {
     engine.close();
   }
@@ -505,7 +507,7 @@ async function evaluate(command, state, values, json, engine) {
     const { trees: [tree], meshes: [surface], backend } = await engine.generate(state, [state.age], true);
     const atlas = impostorAtlas(state, surface, { frames: integer("impostor-frames", 8), size: integer("impostor-size", 128),
       hemi: !values["impostor-sphere"], inflate: inflateSync });
-    return { backend, format, warnings: atlas.warnings, stats: { ...plantStats(tree, surface), impostor: { frames: atlas.frames,
+    return { backend, format, drawCalls: 1, warnings: atlas.warnings, stats: { ...plantStats(tree, surface), impostor: { frames: atlas.frames,
       size: atlas.size, layout: atlas.hemi ? "hemi-octahedral" : "octahedral", radius: atlas.radius, triangles: 2 } },
       content: impostorGlb(state, atlas, { deflate: deflateSync, geometry: surface }) };
   }
@@ -517,7 +519,7 @@ async function evaluate(command, state, values, json, engine) {
     const { trees: [tree], meshes: [surface], backend } = await engine.generate(state, [state.age], true);
     const atlas = billboardAtlas(state, surface, { planes: integer("billboard-planes", 3), size: integer("billboard-size", 512),
       inflate: inflateSync });
-    return { backend, format, warnings: atlas.warnings, stats: { ...plantStats(tree, surface), billboard: { planes: atlas.cells.length, size: atlas.height,
+    return { backend, format, drawCalls: 1, warnings: atlas.warnings, stats: { ...plantStats(tree, surface), billboard: { planes: atlas.cells.length, size: atlas.height,
       extent: atlas.extent, triangles: atlas.cells.length * 2 } }, content: billboardGlb(state, atlas, { deflate: deflateSync }) };
   }
   const ages = exportAges(state.age, animation);
@@ -538,7 +540,8 @@ async function evaluate(command, state, values, json, engine) {
       companions: images };
   }
   const byAge = new Map(ages.map((age, index) => [age, meshes[index]]));
-  return { backend, stats, format, content: glb(state, { animation, windData, quantize: values.quantize, meshAtAge: age => byAge.get(age) }) };
+  return { backend, stats, format, drawCalls: meshDrawCalls(meshes[0]),
+    content: glb(state, { animation, windData, quantize: values.quantize, meshAtAge: age => byAge.get(age) }) };
 }
 
 run().catch(error => {

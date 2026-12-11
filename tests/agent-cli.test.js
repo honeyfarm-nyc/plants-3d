@@ -77,7 +77,7 @@ test("--json wraps results and file outputs in an envelope", () => {
     assert.equal(envelope.ok, true);
     assert.equal(envelope.command, "export");
     assert.equal(envelope.backend, "rust-wasm", "--backend js runs WebAssembly in process");
-    assert.deepEqual(envelope.outputs, [{ path: output, format: "glb", bytes: readFileSync(output).length }]);
+    assert.deepEqual(envelope.outputs, [{ path: output, format: "glb", bytes: readFileSync(output).length, drawCalls: 2 }]);
     assert.ok(envelope.stats.triangles > 0 && envelope.stats.vertices > 0);
     assert.ok(envelope.stats.bounds.max[1] > 0);
     const inspect = parsed(run(["inspect", "--branches", "4", "--backend", "js", "--json"]));
