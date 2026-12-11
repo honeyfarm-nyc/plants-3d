@@ -28,7 +28,7 @@ jobs:
       - run: npm run build:engine
       - run: npm run package:desktop
       - name: Archive desktop bundle
-        run: tar -cf Plants-3D-desktop.tar -C release .
+        run: tar -czf Plants-3D-${{ runner.os }}-${{ runner.arch }}.tar.gz -C release .
       - if: runner.os == 'Linux'
         name: Configure Electron sandbox helpers for tests
         run: |
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Plants-3D-${{ runner.os }}-${{ runner.arch }}
-          path: Plants-3D-desktop.tar
+          path: Plants-3D-${{ runner.os }}-${{ runner.arch }}.tar.gz
           if-no-files-found: error
 
   android:
@@ -116,3 +116,36 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$device" com.plants3d.studio
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [desktop, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: package-release-${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Plants-3D-*
+          path: packages
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="build-${GITHUB_SHA}"
+          if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease \
+              --title "Plants 3D build ${GITHUB_SHA:0:12}" \
+              --notes 'Automated build from main. Includes desktop bundles, an Android debug APK, and an iOS Simulator build.'
+            draft=true
+          fi
+          if [[ "$draft" == true ]]; then
+            gh release upload "$tag" --clobber \
+              packages/Plants-3D-{Windows,Linux,macOS}-*/Plants-3D-*.tar.gz \
+              packages/Plants-3D-Android-debug/*.apk \
+              packages/Plants-3D-iOS-Simulator/Plants-3D-iOS-Simulator.zip
+            gh release edit "$tag" --draft=false
+          fi
