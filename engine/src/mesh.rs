@@ -106,7 +106,8 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
     let knots = knot_bumps(p, tree, &index, lod);
     // LOD 2 drops twigs, except on cacti, where the upright half of a saguaro arm is a twig.
     for item in tree.segments.iter().filter(|s| lod != 2 || !s.id.contains('/') || p.form == "cactus") {
-        let cactus = p.form == "cactus";
+        let root = crate::grow::is_root(&item.id);
+        let cactus = p.form == "cactus" && !root;
         let pad = cactus && p.cactus_shape == "pads";
         // Ribbed cacti need a few sides per rib so the ridges and grooves show.
         let culm = is_culm(p, item);
@@ -180,7 +181,8 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
         };
         let taper = |fraction: f64| radius_at(p, item, fraction);
         // Roots start inside the flared trunk base and grow out through it, so they need no weld.
-        let root = crate::grow::is_root(&item.id);
+        let buttressed = p.buttress > 0.0 && root && item.id[5..].parse::<u32>()
+            .is_ok_and(|number| number <= crate::grow::MAX_SURFACE_ROOTS);
         // Welding: where the child leaves its parent, each side of the tube starts on the parent's surface.
         let joint = match (p.weld > 0.0 && !root, item.parent.as_deref().and_then(|id| index.get(id))) {
             (true, Some(parent)) if length > 1e-9 => junction(p, parent, item, &taper, &frame, sides, p.weld, length,
@@ -216,7 +218,7 @@ pub fn mesh(p: &Project, tree: &Tree) -> Mesh {
                     radial = unit(add(radial, scale(along_side, slope)));
                 }
                 // Buttress roots are tall planks near the trunk: stretch the section vertically, easing out along it.
-                if root && p.buttress > 0.0 {
+                if buttressed {
                     // Only the upper half rises, so the plank stands on the ground and climbs the trunk.
                     let stretch = p.buttress * 4.0 * (1.0 - fraction).powi(2) * if radial[1] > 0.0 { 1.0 } else { 0.0 };
                     point[1] += radial[1] * radius * stretch;

@@ -59,6 +59,8 @@ const descriptions = {
   rootFlare: "Woody trunks only: how much the trunk widens where it meets the ground (0 none, 1 about 2.4 times the radius at the base).",
   roots: "Woody plants only: roots root-1 … root-N running out over the ground from the trunk base (0 none). They can be pruned, pinned, bent and given spines like branches; set weld to blend them into the trunk.",
   rootSize: "Root base radius as a fraction of the trunk radius.",
+  undergroundRoots: "Number of roots that grow below the soil line. Herbaceous forms use thinner roots for a fibrous root ball.",
+  rootDepth: "Maximum depth of a mature root system in metres. Requires undergroundRoots.",
   rootSpread: "Root length as a multiple of the default (about 9 trunk radii at maturity).",
   buttress: "Buttress roots (0-1): roots start higher on the trunk and are tall, narrow planks near it, as on figs and kapok trees.",
   colliders: "Collision capsules for game engines (0 none, up to 64): the thickest wood spans, largest first. GLB adds them as static KHR_physics_rigid_bodies nodes with KHR_implicit_shapes capsules (plus mesh extras plants3dColliders); USD as UsdPhysics Capsule prims under /<name>/Colliders. Studio outlines them.",

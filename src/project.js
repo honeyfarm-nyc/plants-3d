@@ -63,6 +63,8 @@ export const fields = {
   spineLength: { label: "Spine length (m)", min: 0, max: 0.2, value: 0.03, step: 0.005 },
   rootFlare: { label: "Trunk flare", min: 0, max: 1, value: 0, step: 0.05 },
   roots: { label: "Roots", min: 0, max: 16, value: 0, step: 1 },
+  undergroundRoots: { label: "Below-ground roots", min: 0, max: 32, value: 0, step: 1 },
+  rootDepth: { label: "Root depth (m)", min: 0.01, max: 20, value: 0.25, step: 0.01 },
   rootSize: { label: "Root thickness (× trunk)", min: 0.1, max: 1.5, value: 0.45, step: 0.05 },
   rootSpread: { label: "Root length", min: 0.1, max: 3, value: 1, step: 0.05 },
   buttress: { label: "Buttress", min: 0, max: 1, value: 0, step: 0.05 },
@@ -204,7 +206,7 @@ export function leafSources(form) {
 
 export const stages = [
   { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter", "frondType", "frondLength", "cactusShape", "ribs", "ribDepth", "spineLength", "spineColor", "bambooHabit", "internodes", "barkStyle", "barkRelief", "knots", "moss", "mossColor"] },
-  { name: "Roots", fields: ["rootFlare", "roots", "rootSize", "rootSpread", "buttress"] },
+  { name: "Roots", fields: ["rootFlare", "roots", "rootSize", "rootSpread", "buttress", "undergroundRoots", "rootDepth"] },
   { id: "branches", name: "Branches", fields: ["crown", "crownShape", "branchProfile", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafFacing", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },

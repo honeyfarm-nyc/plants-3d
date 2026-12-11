@@ -59,6 +59,7 @@ const help = `Plants 3D CLI
   --crown procedural|colonization --crown-shape ellipsoid|cone|dome|column|vase --attractors N --crown-base N
   --branch-profile classic|ellipsoid|cone|dome|column|vase (for projects with branchLevels)
   --seed N --height N --age N --branches N --spread N --twigs N
+  --underground-roots N --root-depth N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
   --branches-from trunk|none --twigs-from branches|trunk|none

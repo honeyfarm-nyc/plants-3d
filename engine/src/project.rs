@@ -342,6 +342,10 @@ pub struct Project {
     pub root_flare: f64,
     #[serde(default)]
     pub roots: u32,
+    #[serde(default)]
+    pub underground_roots: u32,
+    #[serde(default)]
+    pub root_depth: f64,
     #[serde(default = "root_size")]
     pub root_size: f64,
     #[serde(default = "one_f64")]
