@@ -2,7 +2,7 @@ import { project } from "./project.js";
 import { mesh } from "./tree.js";
 import { materialTextures, png, proceduralName, textureSources, usesNormalMaps, wraps } from "./textures.js";
 import { foliageTints } from "./season.js";
-import { faceGroups, materialColors, surfaces } from "./surfaces.js";
+import { materialColors, surfaces } from "./surfaces.js";
 import { PlantsError } from "./errors.js";
 import { imageInfo, isEmbedded, parseDataUrl } from "./images.js";
 import { meshFaces, meshTriangleCount, meshVectorReader, meshVertexCount, packedMeshField, triangulatedIndices } from "./mesh-frame.js";
@@ -515,7 +515,7 @@ export function glbScene(assets, instances, { name = "Forest", instancing = "nod
 }
 
 // Draw calls a scene needs: one per primitive per mesh node, or per asset with GPU instancing.
-export const meshDrawCalls = geometry => faceGroups(geometry).filter(faces => faces.length).length;
+export const meshDrawCalls = geometry => surfaces.filter(({ key }) => meshTriangleCount(geometry, key) > 0).length;
 
 export function drawCalls(assets, instances, instancing = "nodes") {
   const primitives = assets.map(asset => meshDrawCalls(asset.geometry));
