@@ -261,6 +261,8 @@ pub struct Project {
     /// Blade curvature: positive bends the tip down, negative curls it up.
     #[serde(default)]
     pub leaf_droop: f64,
+    #[serde(default)]
+    pub leaf_facing: f64,
     /// V-fold along the midrib: 0 flat, 1 sharply folded.
     #[serde(default)]
     pub leaf_fold: f64,

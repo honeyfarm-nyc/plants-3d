@@ -44,6 +44,7 @@ export const fields = {
   stalkLength: { label: "Flower stalk (m)", min: 0, max: 3, value: 0.25, step: 0.005 },
   petiole: { label: "Leaf stalk (× length)", min: 0, max: 1, value: 0, step: 0.05 },
   leafDroop: { label: "Leaf droop", min: -1, max: 1, value: 0, step: 0.05 },
+  leafFacing: { label: "Leaf orientation bias", min: 0, max: 1, value: 0, step: 0.05 },
   leafFold: { label: "Leaf fold", min: -1, max: 1, value: 0, step: 0.05 },
   leafThickness: { label: "Leaf thickness (× width)", min: 0, max: 1, value: 0, step: 0.05 },
   serration: { label: "Leaf teeth", min: 0, max: 1, value: 0, step: 0.05 },
@@ -206,7 +207,7 @@ export const stages = [
   { name: "Roots", fields: ["rootFlare", "roots", "rootSize", "rootSpread", "buttress"] },
   { id: "branches", name: "Branches", fields: ["crown", "crownShape", "branchProfile", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
-  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
+  { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafFacing", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
   { name: "Flowers", fields: ["inflorescence", "flowerShape", "flowerDepth", "flowerFlare", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
   { name: "Output", fields: ["lod", "colliders", "colliderMin", "barkColor", "leafColor", "textures", "images", "barkTileU", "barkTileV", "barkOffsetU", "barkOffsetV"] }
 ];

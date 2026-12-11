@@ -39,6 +39,7 @@ const descriptions = {
   stalkLength: "Length of the flowering stalk that rises from a rosette, in metres. Other forms flower at their shoot tips.",
   petiole: "Leaf stalk length as a fraction of the blade length (shaped leaves; 0 = sessile).",
   leafDroop: "Blade curvature for shaped leaves: positive bends the tip down (up to 1), negative curls it up.",
+  leafFacing: "For woody plants, biases leaves to extend away from the trunk, with their upper surfaces angled toward the sky and crown exterior.",
   leafFold: "Midrib fold for shaped leaves: positive raises the edges (V-fold), negative domes the blade (convex succulent leaves).",
   serration: "Toothed leaf margin depth for shaped leaves, 0-1.",
   clusters: "Flower and fruit clusters per flowering shoot: 1 at the tip only; more are spread down the shoot (blossom along branches).",

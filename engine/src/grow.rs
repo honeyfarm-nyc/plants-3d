@@ -1534,14 +1534,30 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
             }
             let (position, turn) = arrangement(&p.phyllotaxis, i, p.leaves);
             let center = centerline(item, position);
-            let angle = turn + random(p.seed, &item.id, "leaf") * 2.0 * PI;
+            let mut angle = turn + random(p.seed, &item.id, "leaf") * 2.0 * PI;
+            let facing = if p.form == "woody" { p.leaf_facing.clamp(0.0, 1.0) } else { 0.0 };
+            if facing > 0.0 && center[0].hypot(center[2]) > 1e-9 {
+                let difference = center[2].atan2(center[0]) - angle;
+                angle += facing * difference.sin().atan2(difference.cos());
+            }
             let (x, z) = (angle.cos() * length, angle.sin() * length);
-            let points = [
+            let mut points = [
                 center,
                 add(center, [x * 0.5 - z * half_width, length * 0.18, z * 0.5 + x * half_width]),
                 add(center, [x, length * 0.34, z]),
                 add(center, [x * 0.5 + z * half_width, length * 0.15, z * 0.5 - x * half_width]),
             ];
+            if facing > 0.0 {
+                let (sin, cos) = (facing * 0.48).sin_cos();
+                let axis = [angle.cos(), 0.0, angle.sin()];
+                for point in &mut points[1..] {
+                    let offset = subtract(*point, center);
+                    let forward = offset[0] * axis[0] + offset[2] * axis[2];
+                    let rotated = forward * cos + offset[1] * sin;
+                    *point = add(*point, scale(axis, rotated - forward));
+                    point[1] = center[1] + offset[1] * cos - forward * sin;
+                }
+            }
             if keep(&points) {
                 leaves.push(Leaf::new(p, format!("{}/leaf-{}", item.id, i), item.id.clone(), points));
             }

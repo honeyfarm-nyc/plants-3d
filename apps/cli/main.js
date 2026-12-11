@@ -50,7 +50,7 @@ const help = `Plants 3D CLI
   --flower-shape flat|cup|bell|trumpet|tube|corona --flower-depth N --flower-flare N
   --floret-spacing N --flower-angle N --stalk-length N --flower-color '#RRGGBB' --center-color '#RRGGBB'
   --leaf-shape card|elliptic|ovate|obovate|lanceolate|linear|needle|round|cordate|lobed --leaf-profile W,W,...|none
-  --petiole N --leaf-droop N --leaf-fold N --serration N --phyllotaxis spiral|alternate|opposite|whorled
+  --petiole N --leaf-droop N --leaf-fold N --leaf-facing N --serration N --phyllotaxis spiral|alternate|opposite|whorled
   --clusters N --fruit none|round|pod|cone --fruit-size N --fruit-count N --fruit-color '#RRGGBB'
   --clump N --support-diameter N --leaf-thickness N --stalks N
   --bark-image FILE --bark-normal-image FILE --leaf-image FILE --leaf-normal-image FILE

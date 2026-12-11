@@ -349,7 +349,8 @@ Composite heads ignore the shape.
 **Leaf shape** (`leafShape`) replaces the classic leaf card with a shaped blade: `elliptic`, `ovate`, `obovate`,
 `lanceolate`, `linear`, `needle`, `round`, `cordate` (heart), or `lobed` (oak, maple). For any other outline, give
 `leafProfile`: 2–16 half-widths from base to tip (`--leaf-profile 0.2,0.9,1,0.6,0`, or the Custom outline field in
-Studio). Shaped blades also take a leaf stalk (`petiole`), `leafDroop`, a midrib `leafFold`, and toothed margins
+Studio). For woody trees, `leafFacing` (0–1) biases the leaf blades to extend outward, with their upper
+surfaces facing the sky and crown exterior. Shaped blades also take a leaf stalk (`petiole`), `leafDroop`, a midrib `leafFold`, and toothed margins
 (`serration`). `phyllotaxis` arranges leaves along shoots: `spiral` (golden angle), `alternate`, `opposite` pairs, or
 `whorled`. Shaped blades cost more triangles than cards, so large trees may need a lower `leaves` count or a budget.
 
