@@ -93,6 +93,16 @@ over the upper hemisphere (or the whole sphere). `mesh.extras.plants3dImpostor` 
 
 The atlases are rendered by the same software renderer as previews, so they are deterministic for a seed.
 
+The [three.js example](../examples/three-impostor/) uses the generated metadata to dither between LOD 0,
+LOD 2 and the impostor. Zoom through each transition and orbit to see the impostor blend nearby atlas cells.
+
+```sh
+node apps/cli/main.js generate --spec examples/three-impostor/tree.json
+python -m http.server 8000 --directory examples/three-impostor
+```
+
+Open [the local demo](http://localhost:8000/) in a WebGL 2 browser. It loads a pinned version of three.js from jsDelivr.
+
 ## Other DCC tools
 
 - **Houdini, Maya, NVIDIA Omniverse, Apple Reality Composer**: open or reference the `.usda` directly. Each surface

@@ -1,0 +1,10 @@
+{
+  "name": "oak-lod-demo",
+  "preset": "english-oak",
+  "project": { "seed": 7, "textures": "procedural" },
+  "outputs": [
+    { "path": "out/oak-lod0.glb", "lod": 0 },
+    { "path": "out/oak-lod2.glb", "lod": 2 },
+    { "path": "out/oak-impostor.glb", "lod": 0, "impostor": { "frames": 8, "size": 96 } }
+  ]
+}
