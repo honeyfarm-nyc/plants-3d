@@ -13,13 +13,15 @@
   <div class="tools">
     <select id="compute-backend" hidden aria-label="Generation processor">
       <option value="">Default processor</option><option value="auto">Automatic</option>
-      <option value="cpu">CPU</option><option value="cuda">NVIDIA CUDA</option>
+      <option value="cpu">CPU</option><option value="cuda">NVIDIA CUDA (runs on CPU until GPU support lands)</option>
     </select>
+    <select id="preset-category" aria-label="Plant type"></select>
     <select id="preset" aria-label="Species preset"><option value="">Apply preset</option></select>
     <button id="undo" title="Ctrl or Command+Z" disabled>Undo</button>
     <button id="redo" title="Ctrl or Command+Shift+Z" disabled>Redo</button>
     <button id="open">Open</button><button id="save">Save project</button>
     <button id="export">Export OBJ</button>
+    <button id="export-usd" title="OpenUSD (.usda): geometry and colours, no animation">Export USD</button>
     <select id="animation" aria-label="GLB animation"><option value="none">Static</option><option value="growth">Growth</option><option value="wind">Wind</option></select>
     <button id="export-glb" class="accent">Export GLB</button>
     <input id="file" type="file" accept=".json,application/json" hidden>
@@ -48,10 +50,24 @@
   <aside>
     <h2 id="stage-title">Trunk</h2><div id="parameters"></div>
     <details class="scene-panel">
+      <summary>Node presets</summary>
+      <label for="library-node-preset">Preset</label><select id="library-node-preset"></select>
+      <div class="edit-tools">
+        <button id="library-apply-node-preset" type="button">Apply</button>
+        <button id="export-node-preset" type="button">Save JSON</button>
+        <button id="import-node-preset" type="button">Import JSON</button>
+        <input id="node-preset-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <fieldset id="node-preset-stages"><legend>Nodes to capture</legend></fieldset>
+      <label for="library-node-preset-name">Preset name</label><input id="library-node-preset-name" maxlength="80">
+      <button id="capture-node-preset" type="button">Capture preset</button>
+    </details>
+    <details class="scene-panel">
       <summary>Scene volumes</summary>
       <div class="edit-tools">
         <button id="add-obstacle" type="button">Add obstacle</button>
         <button id="add-shade" type="button">Add shade</button>
+        <button id="add-neighbor" type="button" title="Another plant's crown that competes for light">Add neighbor</button>
       </div>
       <div id="volumes"></div>
     </details>

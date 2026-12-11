@@ -3,10 +3,11 @@
 import { createInterface } from "node:readline";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
-import { deflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
+import { embedImages, resolveImages } from "./images.js";
 import { catalogue, cliVersion, schema } from "../../src/describe.js";
 import { errorEnvelope, PlantsError } from "../../src/errors.js";
-import { presets, project } from "../../src/project.js";
+import { applyPreset, presets, project } from "../../src/project.js";
 import { renderPreview, views } from "../../src/render.js";
 import { plantStats } from "../../src/stats.js";
 import { createEngine } from "./engine.js";
@@ -64,7 +65,7 @@ function buildState({ preset, project: settings } = {}) {
   if (preset !== undefined && !Object.hasOwn(presets, preset)) {
     throw new PlantsError("UNKNOWN_PRESET", "Unknown preset " + preset, { field: "preset", allowed: Object.keys(presets) });
   }
-  return project({ ...(preset ? presets[preset].settings : {}), ...(settings ?? {}) });
+  return project({ ...(preset ? applyPreset({}, preset) : {}), ...(settings ?? {}) });
 }
 
 const text = value => ({ type: "text", text: JSON.stringify(value, null, 2) });
@@ -90,11 +91,13 @@ export function createHandlers(engine, cwd = process.cwd()) {
       return { content: [text({ ok, jobs: results, warnings: engine.warnings })], isError: !ok };
     },
     async render_preview(args) {
-      const state = buildState(args);
-      const { trees: [tree], meshes: [geometry] } = await engine.generate(state, [state.age], true);
+      const built = buildState(args);
+      const state = await embedImages({ ...built, images: resolveImages(built.images, cwd) });
+      const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
       const image = renderPreview(state, geometry, { views: args.views, size: args.size ?? 384,
-        background: args.background, deflate: deflateSync });
-      const result = { ok: true, views: image.views, width: image.width, height: image.height, stats: plantStats(tree, geometry) };
+        background: args.background, deflate: deflateSync, inflate: inflateSync });
+      const result = { ok: true, backend, warnings: [...engine.warnings, ...image.warnings], views: image.views,
+        width: image.width, height: image.height, stats: plantStats(tree, geometry) };
       if (args.path) {
         const path = isAbsolute(args.path) ? args.path : resolve(cwd, args.path);
         await mkdir(dirname(path), { recursive: true });
@@ -107,7 +110,8 @@ export function createHandlers(engine, cwd = process.cwd()) {
       const state = buildState(args);
       const { trees: [tree], meshes: [geometry], backend } = await engine.generate(state, [state.age], true);
       return { content: [text({ ok: true, backend, project: state, stats: plantStats(tree, geometry),
-        segments: tree.segments.map(segment => ({ id: segment.id, parent: segment.parent })) })] };
+        segments: tree.segments.map(segment => ({ id: segment.id, parent: segment.parent })),
+        warnings: engine.warnings })] };
     }
   };
 }

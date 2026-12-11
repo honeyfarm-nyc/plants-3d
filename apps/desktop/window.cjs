@@ -1,17 +1,19 @@
 const { app, BrowserWindow, ipcMain, net, protocol } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { pythonWorker, rustEnginePath, rustWorker } = require("./engine-worker.cjs");
+const { rustEnginePath, rustWorker, wasmWorker } = require("./engine-worker.cjs");
 
 const studioURL = "plants://studio/index.html";
 
-const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/errors.js", "/core/engine-wasm.js", "/core/plants-engine.wasm", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/environment.js"]);
+const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/images.js", "/core/node-presets.js", "/core/errors.js", "/core/presets.js", "/core/season.js", "/core/surfaces.js", "/core/engine-wasm.js", "/core/mesh-frame.js", "/core/engine.js", "/core/plants-engine.wasm", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/usd.js", "/core/environment.js"]);
 protocol.registerSchemesAsPrivileged([
   { scheme: "plants", privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ]);
 
 function registerStudio() {
-  const validator = import(pathToFileURL(path.join(__dirname, "../../dist/core/project.js")).href);
+  const coreDirectory = path.join(__dirname, "../../dist/core");
+  const validator = import(pathToFileURL(path.join(coreDirectory, "project.js")).href);
+  const generation = import(pathToFileURL(path.join(coreDirectory, "generation.js")).href);
   const workers = {};
   ipcMain.handle("plants:growth", async (event, input, ages, backend, includeMesh) => {
     if (event.senderFrame?.url !== studioURL) throw new Error("Plants 3D editor required");
@@ -24,12 +26,16 @@ function registerStudio() {
     }
     const { project } = await validator;
     const validated = project(input);
-    // Rust for CPU work; the CuPy Python worker only for CUDA (or when the Rust worker is missing).
-    const kind = backend === "cuda" || !rustEnginePath() ? "python" : "rust";
+    // The Rust engine: native worker when built, otherwise WebAssembly on a worker thread. GPU arrives with #31 phase 2.
+    const native = process.env.PLANTS3D_ENGINE !== "none" && rustEnginePath();
+    const kind = native ? "rust" : "wasm";
+    const { cudaFallbackWarning } = await generation;
+    const warning = backend === "cuda" ? cudaFallbackWarning(validated, kind === "rust" ? "rust" : "rust-wasm") : undefined;
     if (!workers[kind] || workers[kind].failed) {
-      workers[kind] = kind === "rust" ? rustWorker() : pythonWorker(path.join(__dirname, "../../src/python/worker.py"));
+      workers[kind] = kind === "rust" ? rustWorker(native) : wasmWorker(coreDirectory);
     }
-    return workers[kind].generate(validated, ages, kind === "rust" ? "rust" : backend, includeMesh === true);
+    const result = await workers[kind].generate(validated, ages, kind, includeMesh === true);
+    return warning ? { ...result, warning } : result;
   });
   app.once("before-quit", () => Object.values(workers).forEach(worker => worker.close()));
   protocol.handle("plants", request => {

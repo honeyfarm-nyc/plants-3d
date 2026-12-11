@@ -63,12 +63,49 @@ test("GLB export embeds textures only when requested", () => {
   assert.equal(plainDoc.materials[1].alphaMode, undefined);
 
   const textured = document(glb({ branches: 3, textures: "procedural" }));
-  assert.equal(textured.images.length, 2);
+  assert.equal(textured.images.length, 4);
+  assert.deepEqual(textured.images.map(image => image.name), ["Bark", "Bark normal", "Leaf", "Leaf normal"]);
   assert.ok(textured.images.every(image => image.mimeType === "image/png" && Number.isInteger(image.bufferView)));
-  assert.deepEqual(textured.textures, [{ sampler: 0, source: 0 }, { sampler: 1, source: 1 }]);
-  assert.equal(textured.materials[0].pbrMetallicRoughness.baseColorTexture.index, 0);
-  assert.equal(textured.materials[1].pbrMetallicRoughness.baseColorTexture.index, 1);
+  assert.deepEqual(textured.textures, [{ sampler: 0, source: 0 }, { sampler: 0, source: 1 }, { sampler: 1, source: 2 },
+    { sampler: 1, source: 3 }]);
+  const image = (material, kind) => textured.images[textured.textures[kind === "normal"
+    ? material.normalTexture.index : material.pbrMetallicRoughness.baseColorTexture.index].source].name;
+  assert.deepEqual([image(textured.materials[0]), image(textured.materials[0], "normal")], ["Bark", "Bark normal"]);
+  assert.deepEqual([image(textured.materials[1]), image(textured.materials[1], "normal")], ["Leaf", "Leaf normal"]);
+  assert.equal(textured.materials.slice(2).filter(m => m.normalTexture).length, 0, "untextured surfaces get no normal map");
+  assert.ok(textured.meshes[0].primitives.every(p => Number.isInteger(p.attributes.TANGENT)));
+  assert.equal(plainDoc.meshes[0].primitives[0].attributes.TANGENT, undefined);
   assert.equal(textured.materials[1].alphaMode, "MASK");
   assert.equal(textured.materials[1].alphaCutoff, 0.5);
   assert.equal(textured.samplers[0].wrapT, 10497);
+});
+
+test("normal maps follow the glTF convention and tangents point the right way", async () => {
+  const { materialTextures } = await import("../src/textures.js");
+  const { tangents } = await import("../src/glb.js");
+  const { barkNormal, leafNormal } = materialTextures();
+  for (const map of [barkNormal, leafNormal]) {
+    for (let i = 0; i < map.pixels.length; i += 4) {
+      const n = [0, 1, 2].map(k => map.pixels[i + k] / 255 * 2 - 1);
+      assert.ok(Math.abs(Math.hypot(...n) - 1) < 0.02 && n[2] > 0.3, "unit length, facing out");
+    }
+  }
+  // Bark ridges run along v, so the relief tilts normals across u (red channel) much more than along v (green).
+  let spreadX = 0, spreadY = 0;
+  for (let i = 0; i < barkNormal.pixels.length; i += 4) {
+    spreadX += Math.abs(barkNormal.pixels[i] - 128);
+    spreadY += Math.abs(barkNormal.pixels[i + 1] - 128);
+  }
+  assert.ok(spreadX > 3 * spreadY, `${spreadX} vs ${spreadY}`);
+
+  // A flat quad facing +Z with u along +X and v increasing towards -Y (image top at +Y, as glTF samples it).
+  const quad = { vertices: [[0, 0, 0], [1, 0, 0], [1, -1, 0], [0, -1, 0]], normals: Array(4).fill([0, 0, 1]),
+    uv: [[0, 0], [1, 0], [1, 1], [0, 1]], wood: [[1, 2, 3, 4]], foliage: [], petals: [], florets: [], fruit: [], parts: [] };
+  const t = tangents(quad);
+  for (let v = 0; v < 4; v++) {
+    const [x, y, z, w] = t.slice(v * 4, v * 4 + 4);
+    assert.deepEqual([x, y, z].map(c => Math.round(c * 1e9) / 1e9), [1, 0, 0], "tangent along +u");
+    // bitangent = cross(N, T) * w = +Y: the normal map's "up" is the image's top.
+    assert.equal(w, 1);
+  }
 });

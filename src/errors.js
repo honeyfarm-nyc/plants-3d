@@ -14,6 +14,7 @@ export const errorCodes = {
   UNKNOWN_COMMAND: exitCodes.invalid,
   INVALID_PARAMETER: exitCodes.invalid,
   INVALID_PROJECT: exitCodes.invalid,
+  INVALID_IMAGE: exitCodes.invalid,
   UNKNOWN_PRESET: exitCodes.invalid,
   INVALID_SPEC: exitCodes.invalid,
   READ_FAILED: exitCodes.invalid,

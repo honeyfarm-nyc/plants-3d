@@ -85,3 +85,28 @@ test("spine node handles edit one node and keep the others", () => {
   assert.deepEqual(nodes[1], [0, 0.2, 0], "original is not mutated");
   assert.deepEqual(project(moved).spines, moved.spines);
 });
+
+test("edit history merges one control's gesture into a single undo step", () => {
+  const history = editHistory();
+  const states = [0, 1, 2, 3].map(height => ({ height }));
+  history.record(states[0], states[1], "field:height");
+  history.record(states[1], states[2], "field:height");
+  history.record(states[2], states[3], "field:height");
+  assert.deepEqual(history.undo(states[3]), states[0], "a slider drag is one edit");
+  assert.deepEqual(history.redo(states[0]), states[3], "and redoes as one");
+  history.record(states[3], { height: 4 }, "field:height");
+  history.seal();
+  history.record({ height: 4 }, { height: 5 }, "field:height");
+  assert.deepEqual(history.undo({ height: 5 }), { height: 4 }, "a committed gesture is sealed");
+  history.record({ height: 4 }, { height: 4, leaves: 2 }, "field:leaves");
+  history.record({ height: 4, leaves: 2 }, { height: 4, leaves: 3 });
+  assert.deepEqual(history.undo({ height: 4, leaves: 3 }), { height: 4, leaves: 2 }, "a plain edit is its own step");
+  assert.deepEqual(history.undo({ height: 4, leaves: 2 }), { height: 4 }, "and ends the gesture before it");
+  history.reset();
+  assert.equal(history.canUndo, false);
+  history.record({ a: 1 }, { a: 2 }, "volumes");
+  history.undo({ a: 2 });
+  history.record({ a: 1 }, { a: 3 }, "volumes");
+  assert.equal(history.canRedo, false, "a new edit clears redo");
+  assert.deepEqual(history.undo({ a: 3 }), { a: 1 }, "undo ended the earlier gesture");
+});

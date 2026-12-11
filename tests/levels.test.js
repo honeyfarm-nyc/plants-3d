@@ -8,15 +8,18 @@ import { centerline, grow, mesh, obj, spineOffset } from "../src/tree.js";
 const hash = data => createHash("sha256").update(data).digest("hex").slice(0, 16);
 
 test("projects without the new settings produce byte-identical files", () => {
-  // Checksums recorded on develop before branch levels and spines were added.
+  // Checksums recorded on develop before branch levels and spines were added; the OBJ ones were updated once when
+  // OBJ texture coordinates switched to bottom-left origin (vt v = 1 - v), with every other line unchanged.
   const golden = {
-    default: [{}, "ac1dc9e20eec4cb0", "83f82f93b2f78922"],
-    birch: [{ ...presets["silver-birch"].settings }, "734a869b6cd33030", "8ce9277775589727"],
+    default: [{}, "208d4be71aaf461a", "83f82f93b2f78922"],
+    // Silver birch version 1 settings (version 2 added smooth bark).
+    birch: [{ height: 13, branches: 30, spread: 0.86, curvature: 0.21, twigs: 3, leaves: 12, leafSize: 0.11,
+      barkColor: "#cdc6b3", leafColor: "#91af56" }, "ddddcb7057d41c37", "8ce9277775589727"],
     edited: [{ branches: 9, curvature: 0.3, wall: 1.2, pruned: ["branch-2"], pinned: { "branch-1": [1, 0.5, -0.3] },
       bends: { "branch-3": [0.2, 0.1, 0] }, volumes: [{ kind: "obstacle", min: [0.8, 0, -1], max: [2, 9, 1] }] },
-      "15c7daf78c16bba7", "8ebc7db7ebc2691f"],
-    trunkTwigs: [{ lod: 1, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } }, "2edace480c1dc098", "ac79fc507e7ce93b"],
-    sapling: [{ age: 0.37, lod: 2 }, "bed11ff028133351", "4bcf245e5173dab4"]
+      "2e205830a2301842", "8ebc7db7ebc2691f"],
+    trunkTwigs: [{ lod: 1, graph: { branches: "none", twigs: "trunk", leaves: "twigs" } }, "d63fa02d45d64ff8", "ac79fc507e7ce93b"],
+    sapling: [{ age: 0.37, lod: 2 }, "714d502c1e121b84", "4bcf245e5173dab4"]
   };
   // OBJ rounds to 9 significant digits, so its checksum is stable across Node versions. GLB stores raw
   // float32 values whose last bits can differ between V8 math libraries, so it is compared within one run.
@@ -46,7 +49,8 @@ test("twig levels repeat with stable ancestry IDs that edits can target", () => 
   assert.deepEqual(pinned.end.map((value, i) => +(value - pinned.start[i]).toFixed(12)), [0.1, 0.2, 0.3]);
   const leaves = grow({ ...input, graph: { leaves: "twigs" } }).leaves;
   assert.ok(leaves.some(leaf => leaf.parent.split("/").length === 4), "deepest twigs carry leaves");
-  assert.throws(() => project({ pruned: ["branch-1/twig-1/twig-1/twig-1/twig-1/twig-1"] }));
+  // Space-colonization crowns name up to 12 twig levels; deeper IDs are still rejected.
+  assert.throws(() => project({ pruned: ["branch-1/" + Array(13).fill("twig-1").join("/")] }));
   assert.throws(() => project({ twigDepth: 5 }));
 });
 

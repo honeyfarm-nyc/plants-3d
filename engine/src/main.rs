@@ -9,8 +9,8 @@ fn main() {
         if line.trim().is_empty() {
             continue;
         }
-        let response = plants_engine::worker::respond(&line);
-        if writeln!(stdout, "{response}").and_then(|_| stdout.flush()).is_err() {
+        let frame = plants_engine::worker::respond_frame(&line);
+        if stdout.write_all(&frame).and_then(|_| stdout.flush()).is_err() {
             break;
         }
     }

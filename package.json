@@ -9,10 +9,13 @@
     "plants": "node apps/cli/main.js",
     "desktop": "electron .",
     "verify:desktop": "node scripts/verify-desktop.js",
+    "verify:blender": "node scripts/verify-blender.js",
     "package:desktop": "npm run build && node scripts/package-desktop.js",
     "build": "node scripts/build.js",
     "build:engine": "node scripts/build-engine.js",
-    "build:engine:wasm": "node scripts/build-engine.js --wasm"
+    "build:engine:wasm": "node scripts/build-engine.js --wasm",
+    "thumbnails": "node scripts/preset-thumbnails.js",
+    "pack:library": "node scripts/pack-library.js"
   },
   "devDependencies": {
     "@capacitor/android": "^8.0.0",

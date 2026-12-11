@@ -20,9 +20,15 @@ test("CLI authors, inspects, restores and exports a project", () => {
       "--lod", "1", "--prune", "branch-2", "--pin", "branch-1=1,1,1");
     assert.equal(result.status, 0, result.stderr);
     const state = JSON.parse(readFileSync(file, "utf8"));
-    assert.deepEqual(state, {version: 1, seed: 8, height: 10, age: 0.8, branches: 8,
+    assert.deepEqual(state, {version: 1, form: "woody", inflorescence: "none", stemDiameter: 0.01, leafWidth: 0.48, leafAngle: 30,
+      flowerSize: 0.04, petals: 5, florets: 12, floretSpacing: 0.015, flowerAngle: 60, stalkLength: 0.25,
+      flowerShape: "flat", flowerDepth: 1, flowerFlare: 0.5, flowerColor: "#f2c94c", centerColor: "#7a5a1e", fruitColor: "#c0392b", spineColor: "#e6dcc0", leafShape: "card", phyllotaxis: "spiral",
+      fruit: "none", leafProfile: [], petiole: 0, leafDroop: 0, leafFold: 0, serration: 0, clusters: 1, fruitSize: 0.05,
+      fruitCount: 1, stalks: 1, clump: 0.15, supportDiameter: 0.05, leafThickness: 0, weld: 0, attractors: 800,
+      crownBase: 0.35, crown: "procedural", crownShape: "ellipsoid", seed: 8, height: 10, age: 0.8, branches: 8,
       spread: 1.2, curvature: 0.12, twigs: 2, leaves: 5, leafSize: 0.2, wall: 1.5, shade: 0.5, lod: 1,
-      barkColor: "#88674b", leafColor: "#81aa52", textures: "none", volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}, spines: {}, twigDepth: 1, spineNodes: 1, gnarl: 0, gravity: 0, phototropism: 0, lightAzimuth: 0, lightElevation: 90});
+      barkColor: "#88674b", leafColor: "#81aa52", textures: "none", images: {}, barkTileU: 1, barkTileV: 1, barkOffsetU: 0,
+      barkOffsetV: 0, colliders: 0, colliderMin: 0.25, frondType: "pinnate", frondLength: 3, cactusShape: "columnar", ribs: 12, ribDepth: 0.12, spineLength: 0.03, bambooHabit: "clumping", barkStyle: "furrowed", barkRelief: 0, knots: 0, moss: 0, mossColor: "#6b8a3a", internodes: 14, rootFlare: 0, roots: 0, rootSize: 0.45, rootSpread: 1, buttress: 0, volumes: [], graph: {branches: "trunk", twigs: "branches", leaves: "tips"}, pruned: ["branch-2"], pinned: {"branch-1": [1, 1, 1]}, bends: {}, spines: {}, twigDepth: 1, spineNodes: 1, gnarl: 0, gravity: 0, phototropism: 0, lightAzimuth: 0, lightElevation: 90, selfShading: 0, regrowth: 0, prunedAt: {}});
     result = run("inspect", "--project", file);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!JSON.parse(result.stdout).segments.some(item => item.id === "branch-2"));
@@ -106,7 +112,7 @@ test("CLI exports procedural textures in GLB and rejects unknown texture modes",
     assert.equal(result.status, 0, result.stderr);
     const bytes = readFileSync(output);
     const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
-    assert.equal(json.images.length, 2);
+    assert.equal(json.images.length, 4);
     assert.equal(json.materials[1].alphaMode, "MASK");
     const invalid = run("project", "--textures", "photo");
     assert.equal(invalid.status, 2);

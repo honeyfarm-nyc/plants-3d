@@ -1,0 +1,48 @@
+{
+  "jobs": [
+    {
+      "name": "sunflower",
+      "preset": "common-sunflower",
+      "outputs": [
+        {
+          "path": "out/flowers/sunflower.glb",
+          "animation": "wind"
+        }
+      ],
+      "preview": {
+        "path": "out/flowers/sunflower.png",
+        "views": [
+          "front",
+          "iso"
+        ],
+        "size": 160
+      }
+    },
+    {
+      "name": "custom-umbel",
+      "project": {
+        "form": "rosette",
+        "height": 0.02,
+        "leaves": 8,
+        "leafSize": 0.2,
+        "leafWidth": 0.2,
+        "inflorescence": "umbel",
+        "florets": 24,
+        "floretSpacing": 0.02,
+        "flowerSize": 0.015,
+        "petals": 6,
+        "stalkLength": 0.5,
+        "flowerColor": "#e8e2f7",
+        "centerColor": "#c9a64a"
+      },
+      "outputs": [
+        {
+          "path": "out/flowers/umbel.obj"
+        }
+      ],
+      "budget": {
+        "maxTriangles": 20000
+      }
+    }
+  ]
+}

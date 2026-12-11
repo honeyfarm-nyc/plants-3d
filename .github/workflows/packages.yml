@@ -3,6 +3,8 @@ name: Application packages
 on:
   push:
     branches: [develop, main]
+    # A version tag (v0.3.0) also publishes the desktop builds as a GitHub release.
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -21,9 +23,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - run: npm ci
       - run: npm run build:engine
       - run: npm run package:desktop
@@ -50,6 +49,43 @@ jobs:
           name: Plants-3D-${{ runner.os }}-${{ runner.arch }}
           path: Plants-3D-${{ runner.os }}-${{ runner.arch }}.tar.gz
           if-no-files-found: error
+      - if: startsWith(github.ref, 'refs/tags/v')
+        name: Archive the app for the release
+        shell: bash
+        run: |
+          mkdir -p download
+          name="Plants-3D-${GITHUB_REF_NAME}-${RUNNER_OS,,}-${RUNNER_ARCH,,}"
+          cd release
+          case "$RUNNER_OS" in
+            Linux) tar -czf "../download/$name.tar.gz" . ;;
+            macOS) ditto -c -k --keepParent "$(ls -d */ | head -1)" "../download/$name.zip" ;;
+            Windows) 7z a -tzip "../download/$name.zip" . > /dev/null ;;
+          esac
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: download-${{ runner.os }}
+          path: download/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: download-*
+          path: download
+          merge-multiple: true
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" download/* --repo "$GITHUB_REPOSITORY" --title "Plants 3D $GITHUB_REF_NAME" \
+            --generate-notes --notes "Unsigned desktop builds for Windows, macOS and Linux. See the README's Download section."
 
   android:
     runs-on: ubuntu-latest
@@ -117,7 +153,7 @@ jobs:
           xcrun simctl install "$device" ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$device" com.plants3d.studio
 
-  release:
+  prerelease:
     if: github.ref == 'refs/heads/main'
     needs: [desktop, android, ios]
     runs-on: ubuntu-latest

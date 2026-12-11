@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -36,7 +36,15 @@ test("a spec writes every output next to the spec file, plus a preview", () => w
   assert.equal(job.project.height, 13, "preset applied");
   assert.equal(job.project.textures, "procedural");
   assert.deepEqual(job.outputs.map(output => [output.path, output.format, output.animation]),
-    [[join(folder, "out/birch.glb"), "glb", "wind"], [join(folder, "out/birch.obj"), "obj", "none"]]);
+    [[join(folder, "out/birch.glb"), "glb", "wind"], [join(folder, "out/birch.obj"), "obj", "none"],
+      [join(folder, "out/birch.mtl"), "mtl", undefined],
+      // OBJ references its textures as image files beside it.
+      ...["bark", "bark_normal", "leaf", "leaf_normal"].map(name => [join(folder, "out/birch_" + name + ".png"), "png", undefined])]);
+  assert.match(readFileSync(join(folder, "out/birch.obj"), "utf8"), /^mtllib birch\.mtl$/m);
+  const library = readFileSync(join(folder, "out/birch.mtl"), "utf8");
+  assert.match(library, /^newmtl Wood\nKd 0\.\d+ /m);
+  assert.match(library, /^map_Kd birch_bark\.png\nmap_Bump birch_bark_normal\.png$/m);
+  assert.match(library, /^map_Kd birch_leaf\.png\nmap_d birch_leaf\.png\nmap_Bump birch_leaf_normal\.png$/m);
   for (const output of envelope.outputs) assert.equal(readFileSync(output.path).length, output.bytes);
   assert.equal(job.preview.width, 96);
   assert.equal(envelope.manifest, undefined, "single job without --manifest writes no manifest");
@@ -83,7 +91,11 @@ test("batches and variants write numbered files and a manifest, continuing past 
   for (const name of ["oak-001.glb", "oak-002.glb", "oak-003.glb", "shrub.obj"]) assert.ok(existsSync(join(folder, "forest", name)), name);
   assert.equal(envelope.manifest, join(folder, "manifest.json"));
   const manifest = JSON.parse(readFileSync(envelope.manifest, "utf8"));
-  assert.deepEqual(manifest.jobs, envelope.jobs);
+  // The manifest matches the envelope, with paths relative to the manifest's folder.
+  const relativePaths = job => ({ ...job, ...(job.outputs ? { outputs: job.outputs.map(output =>
+    ({ ...output, path: relative(folder, output.path).split(sep).join("/") })) } : {}) });
+  assert.deepEqual(manifest.jobs, envelope.jobs.map(relativePaths));
+  assert.equal(manifest.jobs[0].outputs[0].path, "forest/oak-001.glb");
   const sequential = JSON.parse(run(["--spec", spec("seq.json", { project: { seed: 10 }, outputs: [{ path: "s.obj" }],
     variants: { count: 2 } }), "--manifest", join(folder, "m.json")]).stdout);
   assert.deepEqual(sequential.jobs.map(job => job.project.seed), [10, 11]);

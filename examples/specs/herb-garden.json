@@ -1,0 +1,16 @@
+{
+  "jobs": [
+    {
+      "name": "basil",
+      "preset": "sweet-basil",
+      "outputs": [{ "path": "out/herbs/basil.glb" }],
+      "preview": { "path": "out/herbs/basil.png", "views": ["front"], "size": 128 }
+    },
+    {
+      "name": "rosette",
+      "project": { "form": "rosette", "height": 0.02, "stemDiameter": 0.015, "leaves": 20, "leafSize": 0.12,
+        "leafWidth": 0.35, "leafAngle": 20, "leafColor": "#5e9a3a" },
+      "outputs": [{ "path": "out/herbs/rosette.obj" }]
+    }
+  ]
+}

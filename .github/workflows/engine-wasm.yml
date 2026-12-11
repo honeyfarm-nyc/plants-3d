@@ -1,0 +1,43 @@
+name: WebAssembly engine
+
+# Rebuilds src/plants-engine.wasm whenever the Rust engine changes and commits it to the same branch,
+# so a clone without Rust can still run the CLI, MCP server, and Studio.
+on:
+  push:
+    paths:
+      - "engine/**"
+      - "rust-toolchain.toml"
+      - "scripts/build-engine.js"
+      - ".github/workflows/engine-wasm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm run build:engine:wasm
+      - name: Commit the rebuilt module if it changed
+        run: |
+          if git diff --quiet -- src/plants-engine.wasm && git ls-files --error-unmatch src/plants-engine.wasm >/dev/null 2>&1; then
+            echo "WebAssembly engine is up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/plants-engine.wasm
+          git commit -m "ci: rebuild the WebAssembly engine [skip ci]"
+          git push
+          # Pushes made with GITHUB_TOKEN start no workflows, and the test run on the previous commit
+          # fails its stale-module check, so test the rebuilt commit explicitly.
+          gh workflow run test.yml --ref "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}

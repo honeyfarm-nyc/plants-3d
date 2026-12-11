@@ -1,0 +1,23 @@
+{
+  "name": "library",
+  "batch": {
+    "presets": [
+      "silver-birch",
+      "apple-tree",
+      "echeveria"
+    ],
+    "seeds": [
+      1,
+      2,
+      3
+    ]
+  },
+  "outputs": [
+    {
+      "path": "out/library/{preset}/{name}.glb"
+    }
+  ],
+  "budget": {
+    "maxTriangles": 150000
+  }
+}

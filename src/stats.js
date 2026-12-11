@@ -1,9 +1,9 @@
 // Summary numbers for generated plants, used in CLI results and budgets.
+import { faceGroups } from "./surfaces.js";
 
 export function triangleCount(geometry) {
   let count = 0;
-  for (const face of geometry.wood) count += face.length - 2;
-  for (const face of geometry.foliage) count += face.length - 2;
+  for (const faces of faceGroups(geometry)) for (const face of faces) count += face.length - 2;
   return count;
 }
 
@@ -19,6 +19,8 @@ export function plantStats(tree, geometry) {
   return {
     segments: tree.segments.length,
     leaves: tree.leaves.length,
+    flowers: tree.flowers?.length ?? 0,
+    fruit: tree.fruit?.length ?? 0,
     vertices: geometry.vertices.length,
     triangles: triangleCount(geometry),
     bounds: { min: round(min), max: round(max) }
