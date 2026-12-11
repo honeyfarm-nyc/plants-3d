@@ -269,6 +269,8 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
   `dome`, `column`, and `vase` give a rounded top, even lengths, and a wider upper crown, respectively.
   If omitted, the project uses `classic`, the original per-level length profile. Studio shows **Crown profile**
   in the Branches node for these projects, and the CLI accepts `--branch-profile`.
+  To grow two leaders, add `"trunkFork": { "height": 0.3, "angle": 46 }` to the project JSON.
+  The trunk divides 30% of the way up, the leaders spread by 46°, and each grows its own branch levels.
 
 - `rosette`: leaves radiating from a short basal crown (`height` is the crown height). Outer leaves are the
   longest and flattest; inner leaves are shorter and more upright.

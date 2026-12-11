@@ -224,7 +224,7 @@ const presetOwned = ["form", "inflorescence", "flowerShape", "frondType", "cactu
   ...Object.keys(fields).filter(key => !["seed", "age", "lod", ...barkTiling].includes(key)), ...Object.keys(materials)];
 
 export function applyPreset(state, id) {
-  const { branchLevels, branchProfile, ...base } = state;
+  const { branchLevels, branchProfile, trunkFork, ...base } = state;
   const empty = { graph: {}, leafProfile: [] };
   const defaults = Object.fromEntries(presetOwned.map(key => [key, key in fields ? fields[key].value
     : key in materials ? materials[key].value : empty[key]]));
@@ -240,12 +240,12 @@ export const branchLevelFields = {
   taper: { type: "number", minimum: 0, maximum: 1, description: "Fraction of base radius lost at the tip." }
 };
 
-function validateBranchLevels(levels) {
+function validateBranchLevels(levels, forked) {
   if (!Array.isArray(levels) || !levels.length || levels.length > 4) {
     throw invalid("branchLevels", "Expected 1–4 branch levels");
   }
-  let stems = 1;
-  let total = 0;
+  let stems = forked ? 2 : 1;
+  let total = forked ? 2 : 0;
   return Array.from(levels, (level, index) => {
     const path = "branchLevels." + index;
     if (!record(level)) throw invalid(path, "Expected a branch level object");
@@ -276,7 +276,21 @@ export function project(data = {}) {
   if (!Object.hasOwn(forms, form)) throw invalid("form", "Unknown growth form " + form, Object.keys(forms));
   result.form = form;
   if (Object.hasOwn(data, "branchLevels")) {
-    result.branchLevels = validateBranchLevels(data.branchLevels);
+    result.branchLevels = validateBranchLevels(data.branchLevels, Object.hasOwn(data, "trunkFork"));
+  }
+  if (Object.hasOwn(data, "trunkFork")) {
+    const fork = data.trunkFork;
+    if (!result.branchLevels) throw invalid("trunkFork", "A trunk fork requires branchLevels");
+    if (!record(fork) || Object.keys(fork).some(key => key !== "height" && key !== "angle")) {
+      throw invalid("trunkFork", "Expected a trunk fork with height and angle");
+    }
+    if (!Number.isFinite(fork.height) || fork.height < 0.1 || fork.height > 0.85) {
+      throw invalid("trunkFork.height", "Fork height must be between 0.1 and 0.85 of the trunk height");
+    }
+    if (!Number.isFinite(fork.angle) || fork.angle < 5 || fork.angle > 100) {
+      throw invalid("trunkFork.angle", "Fork angle must be between 5 and 100 degrees");
+    }
+    result.trunkFork = { height: fork.height, angle: fork.angle };
   }
   if (Object.hasOwn(data, "branchProfile")) {
     if (!Object.hasOwn(branchProfiles, data.branchProfile)) {

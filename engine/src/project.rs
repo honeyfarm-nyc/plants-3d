@@ -192,12 +192,20 @@ pub struct BranchLevel {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct TrunkFork {
+    pub height: f64,
+    pub angle: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     #[serde(default)]
     pub branch_levels: Vec<BranchLevel>,
     #[serde(default)]
     pub branch_profile: Option<String>,
+    #[serde(default)]
+    pub trunk_fork: Option<TrunkFork>,
     pub seed: i64,
     /// Growth form: "woody" (trees and shrubs), "stem" (soft herbaceous stem), or "rosette" (basal rosette).
     #[serde(default = "woody")]

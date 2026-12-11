@@ -986,7 +986,7 @@ impl<'a> Grower<'a> {
             }
             *budget -= 1;
             let i = n + 1;
-            let id = if depth == 0 { format!("branch-{i}") } else { format!("{}/twig-{i}", parent.id) };
+            let id = if parent.id == "trunk" { format!("branch-{i}") } else { format!("{}/twig-{i}", parent.id) };
             let fraction = (f64::from(n) + 0.5) / f64::from(count);
             let position = base + (0.95 - base) * fraction;
             let start = centerline(&parent, position);
@@ -1018,6 +1018,21 @@ impl<'a> Grower<'a> {
                 if p.graph.twigs == "branches" {
                     self.grow_branch_level(child, depth + 1, budget);
                 }
+            }
+        }
+    }
+
+    fn grow_fork(&mut self, trunk: usize, height: f64, angle: f64, tip: f64, budget: &mut usize) {
+        let start = self.segments[trunk].end;
+        let radius = self.segments[trunk].tip * std::f64::consts::FRAC_1_SQRT_2;
+        let turn = random(self.p.seed, "trunk", "fork-rotation") * 2.0 * PI;
+        let reach = height * (angle.to_radians() * 0.5).tan();
+        let lateral = [turn.cos() * reach, 0.0, turn.sin() * reach];
+        for (i, sign) in [(1, 1.0), (2, -1.0)] {
+            let delta = add([0.0, height, 0.0], scale(lateral, sign));
+            let id = format!("branch-{i}");
+            if let Some(child) = self.segment(id, Some("trunk"), start, delta, radius, tip.min(radius)) {
+                self.grow_branch_level(child, 0, budget);
             }
         }
     }
@@ -1204,13 +1219,22 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
         "woody" if p.crown == "colonization" => (height * p.crown_base).max(height * 0.05),
         _ => height,
     };
-    let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, trunk_height, 0.0], trunk_radius, trunk_tip);
     let colonized = p.form == "woody" && p.crown == "colonization";
     let layered = p.form == "woody" && !colonized && !p.branch_levels.is_empty();
+    let fork = p.trunk_fork.as_ref().filter(|_| layered && p.graph.branches == "trunk");
+    let fork_height = fork.map_or(trunk_height, |fork| trunk_height * fork.height);
+    let tip_at_fork = trunk_radius + (trunk_tip - trunk_radius) * (fork_height / trunk_height);
+    let tip = if fork.is_some() { tip_at_fork } else { trunk_tip };
+    let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, fork_height, 0.0], trunk_radius, tip);
     let generic = !crowned && !matches!(p.form.as_str(), "climber" | "palm" | "cactus" | "bamboo") && !colonized && !layered;
     if layered && p.graph.branches == "trunk" {
         if let Some(index) = trunk {
-            g.grow_branch_level(index, 0, &mut 16000);
+            let mut budget = 16000;
+            if let Some(fork) = fork {
+                g.grow_fork(index, trunk_height - fork_height, fork.angle, trunk_tip, &mut budget);
+            } else {
+                g.grow_branch_level(index, 0, &mut budget);
+            }
         }
     }
     let branch_count = if p.graph.branches == "trunk" && generic { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
