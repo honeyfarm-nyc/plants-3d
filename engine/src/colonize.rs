@@ -14,14 +14,17 @@ fn inside(shape: &str, t: f64, r: f64) -> bool {
     if !(0.0..=1.0).contains(&t) {
         return false;
     }
-    let limit = match shape {
+    r <= crown_radius_fraction(shape, t)
+}
+
+pub(crate) fn crown_radius_fraction(shape: &str, t: f64) -> f64 {
+    match shape {
         "cone" => 1.0 - t,
         "dome" => (1.0 - t * t).sqrt(),
         "column" => 1.0,
         "vase" => 0.35 + 0.65 * t,
         _ => (1.0 - (2.0 * t - 1.0).powi(2)).sqrt(),
-    };
-    r <= limit
+    }
 }
 
 struct Node {

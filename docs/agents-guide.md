@@ -116,6 +116,8 @@ show `ok: false` for that job, and the exit code is 3.
   `crownShape`, `attractors` 300–3000, `crownBase`; `branches`/`twigs` do not apply);
   `"weld": 0.5` welds branch junctions on any woody tree. Colonization twig IDs can
   go past `twig-3` and 4 levels, and prune/pin/bend accept them.
+  With `branchLevels` in a procedural woody project, set `branchProfile` or `--branch-profile` to
+  `classic`, `ellipsoid`, `cone`, `dome`, `column`, or `vase` to change primary branch length by height.
 - **Small plants**: `"form": "stem"` (or `--form stem`) gives a soft herbaceous
   stem (herbs, seedlings) and `"form": "rosette"` a basal rosette (lettuce, hosta,
   dandelion). Sizes stay in metres, so a 30 cm herb is `height: 0.3` with

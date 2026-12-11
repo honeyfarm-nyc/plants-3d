@@ -1,4 +1,4 @@
-import { applyPreset, barkStyles, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
+import { applyPreset, barkStyles, branchProfiles, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
 import { faceGroups, materialColors } from "./core/surfaces.js";
 import { texturePixels } from "./core/textures.js";
 import { decodeResult } from "./core/mesh-frame.js";
@@ -308,10 +308,15 @@ function showStage(index) {
   const choices = { crown: ["Crown generator", crowns], crownShape: ["Crown shape", crownShapes], leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds], flowerShape: ["Flower shape", flowerShapes], frondType: ["Frond type", frondTypes], cactusShape: ["Cactus shape", cactusShapes], bambooHabit: ["Bamboo habit", bambooHabits], barkStyle: ["Bark style", barkStyles] };
   // Grasses, ferns, succulents, and bulbs use shaped leaves by default.
   const formShaped = ["grass", "fern", "succulent", "bulb"].includes(state.form);
+  const hasBranchLevels = state.form === "woody" && state.crown === "procedural" && state.branchLevels;
+  choices.branchProfile = ["Crown profile", branchProfiles];
   const controls = node.fields.filter(key => (herbaceous || !herbaceousFields.includes(key)) &&
     (shapedLeaves || formShaped || ![...bladeFields, "leafThickness"].includes(key)) &&
     (!formFields[key] || formFields[key].includes(state.form)) &&
-    (state.crown === "colonization" || !["crownShape", "attractors", "crownBase"].includes(key))).map(key => {
+    (state.crown === "colonization" || !["crownShape", "attractors"].includes(key)) &&
+    (key !== "crownBase" || state.crown === "colonization" || hasBranchLevels) &&
+    (key !== "branchProfile" || hasBranchLevels) &&
+    (!hasBranchLevels || !["branches", "spread", "twigs", "twigDepth"].includes(key))).map(key => {
     if (choices[key]) {
       const [title, table] = choices[key];
       const label = document.createElement("label");
@@ -320,7 +325,7 @@ function showStage(index) {
       const select = document.createElement("select");
       select.id = key;
       select.replaceChildren(...Object.entries(table).map(([value, name]) => new Option(name, value)));
-      select.value = state[key];
+      select.value = state[key] ?? Object.keys(table)[0];
       select.onchange = () => {
         setProject({ ...state, [key]: select.value });
         showStage(stage);

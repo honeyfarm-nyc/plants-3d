@@ -57,6 +57,7 @@ const help = `Plants 3D CLI
   --petal-image FILE --petal-normal-image FILE (PNG/JPEG, or none) --bark-tile-u N --bark-tile-v N
   --bark-offset-u N --bark-offset-v N --weld N
   --crown procedural|colonization --crown-shape ellipsoid|cone|dome|column|vase --attractors N --crown-base N
+  --branch-profile classic|ellipsoid|cone|dome|column|vase (for projects with branchLevels)
   --seed N --height N --age N --branches N --spread N --twigs N
   --leaves N --leaf-size N --wall N|none --shade N --lod 0|1|2
   --twig-depth 1-4 --spine-nodes 1-6 --gnarl N
@@ -114,6 +115,7 @@ export function parse(argv) {
       "leaf-shape": { type: "string" },
       crown: { type: "string" },
       "crown-shape": { type: "string" },
+      "branch-profile": { type: "string" },
       "leaf-profile": { type: "string" },
       phyllotaxis: { type: "string" },
       fruit: { type: "string" },
@@ -221,6 +223,7 @@ export async function buildProject(values) {
   if (values["leaf-shape"] !== undefined) data.leafShape = values["leaf-shape"];
   if (values.crown !== undefined) data.crown = values.crown;
   if (values["crown-shape"] !== undefined) data.crownShape = values["crown-shape"];
+  if (values["branch-profile"] !== undefined) data.branchProfile = values["branch-profile"];
   if (values.phyllotaxis !== undefined) data.phyllotaxis = values.phyllotaxis;
   if (values.fruit !== undefined) data.fruit = values.fruit;
   if (values["flower-shape"] !== undefined) data.flowerShape = values["flower-shape"];

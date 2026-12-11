@@ -372,6 +372,10 @@ impl<'a> Grower<'a> {
     }
 
     fn segment(&mut self, id: String, parent: Option<&str>, start: Vec3, delta: Vec3, radius: f64, tip: f64) -> Option<usize> {
+        self.segment_with_curve(id, parent, start, delta, radius, tip, None)
+    }
+
+    fn segment_with_curve(&mut self, id: String, parent: Option<&str>, start: Vec3, delta: Vec3, radius: f64, tip: f64, curve: Option<Vec3>) -> Option<usize> {
         let p = self.p;
         if self.light.shed.contains(&id) {
             return None;
@@ -412,7 +416,10 @@ impl<'a> Grower<'a> {
             }
             // Roots wander sideways over the ground instead of arching down.
             None if is_root(&id) => [angle.cos() * length * 0.12, 0.0, angle.sin() * length * 0.12],
-            None => [angle.cos() * amount, if parent.is_some() { -amount * 0.55 } else { 0.0 }, angle.sin() * amount],
+            None => curve.map_or_else(
+                || [angle.cos() * amount, if parent.is_some() { -amount * 0.55 } else { 0.0 }, angle.sin() * amount],
+                |offset| scale(offset, length),
+            ),
         };
         let sags = p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id) && !is_root(&id) && p.form != "cactus";
         let chord = scale(subtract(end, start), 1.0 / length);
@@ -962,6 +969,59 @@ impl<'a> Grower<'a> {
         }
     }
 
+    fn grow_branch_level(&mut self, parent_index: usize, depth: usize, budget: &mut usize) {
+        let p = self.p;
+        let Some(level) = p.branch_levels.get(depth).filter(|_| depth < 4) else { return };
+        let parent = self.segments[parent_index].clone();
+        let parent_length = hypot(subtract(parent.end, parent.start));
+        let base = if depth == 0 { p.crown_base } else { 0.18 };
+        let phase = random(p.seed, &parent.id, "branch-level-phase") * 2.0 * PI;
+        let count = level.count.min(200);
+        let grown = f64::from(count) * p.age;
+        let angle = level.angle.to_radians();
+        let half_turn = level.curvature.to_radians() * 0.5;
+        for n in 0..grown.ceil() as u32 {
+            if *budget == 0 {
+                break;
+            }
+            *budget -= 1;
+            let i = n + 1;
+            let id = if depth == 0 { format!("branch-{i}") } else { format!("{}/twig-{i}", parent.id) };
+            let fraction = (f64::from(n) + 0.5) / f64::from(count);
+            let position = base + (0.95 - base) * fraction;
+            let start = centerline(&parent, position);
+            let tangent = direction_at(&parent, position);
+            let reference = if tangent[1].abs() < 0.95 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+            let side = unit(cross(tangent, reference));
+            let front = cross(side, tangent);
+            let turn = phase + f64::from(n) * level.rotation.to_radians();
+            let radial = add(scale(front, turn.cos()), scale(side, turn.sin()));
+            let chord_angle = angle - half_turn;
+            let chord = add(scale(tangent, chord_angle.cos()), scale(radial, chord_angle.sin()));
+            let normal = add(scale(tangent, chord_angle.sin()), scale(radial, -chord_angle.cos()));
+            // The quadratic centerline has endpoint slopes of four times the bend.
+            let bend = scale(normal, -0.25 * half_turn.tan());
+            let profile = match (depth, p.branch_profile.as_deref()) {
+                (0, None | Some("classic")) => 1.0 - 0.72 * fraction * fraction,
+                (0, Some(shape)) => 0.2 + 0.8 * crate::colonize::crown_radius_fraction(shape, fraction),
+                _ => 1.0 - 0.65 * fraction,
+            };
+            let maturity = (grown - f64::from(n)).min(1.0);
+            let arc_to_chord = if half_turn == 0.0 { 1.0 } else { half_turn.sin() / half_turn };
+            let length = parent_length * level.length * profile * maturity * arc_to_chord * self.vigor(&id);
+            let delta = scale(chord, length);
+            let delta = scale(delta, self.spatial_light(start, delta));
+            let local_radius = parent.radius + (parent.tip - parent.radius) * position;
+            let radius = (local_radius * level.length.sqrt() * 0.8).min(hypot(delta) * 0.15);
+            let tip = radius * (1.0 - 0.99 * level.taper);
+            if let Some(child) = self.segment_with_curve(id, Some(&parent.id), start, delta, radius, tip, Some(bend)) {
+                if p.graph.twigs == "branches" {
+                    self.grow_branch_level(child, depth + 1, budget);
+                }
+            }
+        }
+    }
+
     fn grow_twigs(&mut self, parent_index: usize) {
         let p = self.p;
         let parent = self.segments[parent_index].clone();
@@ -1146,7 +1206,13 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     };
     let trunk = g.segment("trunk".into(), None, [0.0; 3], [0.0, trunk_height, 0.0], trunk_radius, trunk_tip);
     let colonized = p.form == "woody" && p.crown == "colonization";
-    let generic = !crowned && !matches!(p.form.as_str(), "climber" | "palm" | "cactus" | "bamboo") && !colonized;
+    let layered = p.form == "woody" && !colonized && !p.branch_levels.is_empty();
+    let generic = !crowned && !matches!(p.form.as_str(), "climber" | "palm" | "cactus" | "bamboo") && !colonized && !layered;
+    if layered && p.graph.branches == "trunk" {
+        if let Some(index) = trunk {
+            g.grow_branch_level(index, 0, &mut 16000);
+        }
+    }
     let branch_count = if p.graph.branches == "trunk" && generic { (p.branches as f64 * p.age).ceil() as u32 } else { 0 };
     if colonized && p.graph.branches == "trunk" {
         if let Some(index) = trunk {
