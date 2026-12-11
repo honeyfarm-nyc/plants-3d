@@ -54,6 +54,10 @@ has a bend handle. Descendants follow the edited curve and the edit remains
 attached to the same segment ID when the plant regenerates. Use **Clear shape**
 (bend and spine nodes) or **Clear pin** to restore the corresponding procedural default.
 
+Choose **Draw branch**, set a radius, and draw outward from a trunk or branch in the viewport.
+The stroke becomes an editable branch with its own twigs and leaves. Studio saves it in `drawnBranches`,
+with a stable `drawn-N` ID and an attachment along its parent. Drawing is one undoable action.
+
 Set **Spine nodes** on the Branches node to give every branch, twig, and the trunk
 several control nodes instead of one curve. **Gnarl** offsets those nodes
 randomly, and in **Shape handles** mode each node has a diamond handle you can

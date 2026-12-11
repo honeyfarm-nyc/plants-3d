@@ -55,9 +55,11 @@ footer { background: #1b2722; color: #c4d3c8; border-top: 1px solid #37473e; pad
 .volume-bounds label { display: grid; gap: 3px; font-size: 12px; }
 .volume-bounds input { min-width: 0; width: 100%; padding: 5px; }
 
-#shape-mode[aria-pressed="true"] { color: #bef5a9; border-color: #abe68e; }
+#shape-mode[aria-pressed="true"], #draw-branch[aria-pressed="true"] { color: #bef5a9; border-color: #abe68e; }
 .shape-hint { position: absolute; top: 14px; left: 16px; background: #17251ee8;
   color: #dcebe0; border-radius: 4px; padding: 5px 8px; max-width: calc(100% - 72px); pointer-events: none; }
+#draw-hint label { display: inline-flex; align-items: center; gap: 4px; pointer-events: auto; }
+#draw-radius { width: 5rem; }
 .images { margin: 0 0 8px; }
 .image-slot { flex-wrap: wrap; }
 .image-slot span { flex: 1 0 100%; }
