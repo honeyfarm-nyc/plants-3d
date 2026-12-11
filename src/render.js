@@ -5,6 +5,8 @@ import { invalid } from "./errors.js";
 import { imageDecoder, undecodedSlots } from "./images.js";
 import { foliageTints } from "./season.js";
 import { faceGroups, materialColors, surfaces } from "./surfaces.js";
+import { tangents } from "./glb.js";
+import { cross } from "./tree.js";
 
 export const views = {
   front: { yaw: 0, pitch: 0 },
@@ -43,11 +45,32 @@ function sample(texture, u, v, wrap) {
   return texture.pixels.subarray(i, i + 4);
 }
 
+function mappedNormal(normal, tangent, handedness, texel) {
+  const normalLength = Math.hypot(...normal);
+  if (normalLength < 1e-9) return normal;
+  const n = normal.map(value => value / normalLength);
+  const along = tangent[0] * n[0] + tangent[1] * n[1] + tangent[2] * n[2];
+  const t = tangent.map((value, axis) => value - n[axis] * along);
+  const length = Math.hypot(...t);
+  if (length < 1e-9) return normal;
+  const b = cross(n, t);
+  const x = (texel[0] * 2 / 255 - 1) / length;
+  const y = (texel[1] * 2 / 255 - 1) * handedness / length;
+  const z = texel[2] * 2 / 255 - 1;
+  return n.map((value, axis) => t[axis] * x + b[axis] * y + value * z);
+}
+
+function renderTextures(state, geometry, decode) {
+  const textures = texturePixels(state, decode);
+  const tangentData = Object.values(textures).some(slot => slot.normal) ? tangents(geometry) : null;
+  return { textures, tangentData };
+}
+
 // Renders one view into an RGBA buffer of size × size. `frame` ({ centerX, centerY, extent } in view units) fixes
 // the framing instead of fitting the plant, so billboard cells line up with their quads.
 // `channels` (impostors) also returns unlit albedo, world-space normals, and depth toward the viewer (view units)
 // per output pixel: { pixels (shaded), albedo, normal, depth, coverage }.
-function renderView(state, geometry, view, size, background, frame, decode = () => null, channels = false) {
+function renderView(state, geometry, view, size, background, frame, materials, channels = false) {
   const project = camera(view);
   const points = geometry.vertices.map(project);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -93,13 +116,14 @@ function renderView(state, geometry, view, size, background, frame, decode = () 
     }
   }
 
-  const textures = texturePixels(state, decode);
+  const { textures, tangentData } = materials;
   const palette = foliageTints(state, geometry);
   const tints = materialColors(state, Boolean(palette), slot => textures[slot].imageColor)
     .map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
   faceGroups(geometry).forEach((faces, group) => {
     const surface = surfaces[group];
     const texture = surface.texture ? textures[surface.texture].color : null;
+    const normalMap = surface.texture ? textures[surface.texture].normal : null;
     const wrap = surface.texture ? wraps[surface.texture] : false;
     for (const face of faces) {
       for (let k = 1; k + 1 < face.length; k++) {
@@ -113,6 +137,7 @@ function renderView(state, geometry, view, size, background, frame, decode = () 
         const y1 = Math.min(full - 1, Math.ceil(Math.max(p0[1], p1[1], p2[1])));
         const normals = ids.map(i => geometry.normals[i]);
         const uvs = ids.map(i => geometry.uv[i]);
+        const frame = normalMap ? ids.map(i => tangentData.slice(i * 4, i * 4 + 4)) : null;
         for (let y = y0; y <= y1; y++) {
           for (let x = x0; x <= x1; x++) {
             const px = x + 0.5, py = y + 0.5;
@@ -124,15 +149,23 @@ function renderView(state, geometry, view, size, background, frame, decode = () 
             const index = y * full + x;
             if (z <= depth[index]) continue;
             let texel = null;
-            if (texture) {
+            let normalTexel;
+            if (texture || normalMap) {
               const u = w0 * uvs[0][0] + w1 * uvs[1][0] + w2 * uvs[2][0];
               const v = w0 * uvs[0][1] + w1 * uvs[1][1] + w2 * uvs[2][1];
-              texel = sample(texture, u, v, wrap);
-              if (surface.cutout && texel[3] < 128) continue;
+              if (texture) texel = sample(texture, u, v, wrap);
+              if (surface.cutout && texel && texel[3] < 128) continue;
+              if (normalMap) normalTexel = sample(normalMap, u, v, wrap);
             }
-            const nx = w0 * normals[0][0] + w1 * normals[1][0] + w2 * normals[2][0];
-            const ny = w0 * normals[0][1] + w1 * normals[1][1] + w2 * normals[2][1];
-            const nz = w0 * normals[0][2] + w1 * normals[1][2] + w2 * normals[2][2];
+            let nx = w0 * normals[0][0] + w1 * normals[1][0] + w2 * normals[2][0];
+            let ny = w0 * normals[0][1] + w1 * normals[1][1] + w2 * normals[2][1];
+            let nz = w0 * normals[0][2] + w1 * normals[1][2] + w2 * normals[2][2];
+            const backFace = channels && surface.doubleSided &&
+              nx * view.direction[0] + ny * view.direction[1] + nz * view.direction[2] < 0;
+            if (normalTexel) {
+              const [tx, ty, tz, sign] = frame[0].map((value, axis) => w0 * value + w1 * frame[1][axis] + w2 * frame[2][axis]);
+              [nx, ny, nz] = mappedNormal([nx, ny, nz], [tx, ty, tz], sign < 0 ? -1 : 1, normalTexel);
+            }
             const length = Math.hypot(nx, ny, nz) || 1;
             const shade = 0.68 + 0.32 * Math.abs((nx * light[0] + ny * light[1] + nz * light[2]) / length);
             depth[index] = z;
@@ -142,7 +175,7 @@ function renderView(state, geometry, view, size, background, frame, decode = () 
             if (channels) {
               for (let c = 0; c < 3; c++) albedo[index * 3 + c] = tint[c] * (texel ? texel[c] / 255 : 1) * (vertex >= 0 ? palette[vertex + c] : 1);
               // Double-sided cards face the viewer: flip normals that point away (the view looks down -depth).
-              const facing = (nx * view.direction[0] + ny * view.direction[1] + nz * view.direction[2]) < 0 && surface.doubleSided ? -1 : 1;
+              const facing = backFace ? -1 : 1;
               normalBuffer.set([nx * facing / length, ny * facing / length, nz * facing / length], index * 3);
             }
           }
@@ -232,6 +265,7 @@ export function octahedralDirection(u, v, hemi = true) {
 // 0.5 + 0.5 * (distance toward the viewer from the sphere centre) / radius (0 where empty), all in the same layout.
 export function impostorAtlas(state, geometry, { frames = 8, size = 128, hemi = true, inflate } = {}) {
   const decode = imageDecoder({ inflate });
+  const materials = renderTextures(state, geometry, decode);
   if (!Number.isInteger(frames) || frames < 2 || frames > 32) throw invalid("impostor.frames", "Impostor frames must be 2-32 per side");
   if (!Number.isInteger(size) || size < 16 || size > 512) throw invalid("impostor.size", "Impostor frame size must be 16-512 pixels");
   if (typeof hemi !== "boolean") throw invalid("impostor.hemi", "hemi must be true or false");
@@ -259,7 +293,7 @@ export function impostorAtlas(state, geometry, { frames = 8, size = 128, hemi = 
       const yaw = Math.atan2(direction[0], direction[2]);
       const view = { yaw, pitch, direction };
       const [cx, cy, cz] = camera(view)(center);
-      const tile = renderView(state, geometry, view, size, null, { centerX: cx, centerY: cy, extent: 2 * radius }, decode, true);
+      const tile = renderView(state, geometry, view, size, null, { centerX: cx, centerY: cy, extent: 2 * radius }, materials, true);
       const filled = bleed(tile.albedo, size);
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
@@ -294,10 +328,11 @@ export function renderPreview(state, geometry, { views: names = ["front", "side"
   if (!Number.isInteger(size) || size < 64 || size > 2048) throw invalid("size", "Size must be an integer between 64 and 2048");
   const fill = parseColor(background, "background");
   const decode = imageDecoder({ inflate });
+  const materials = renderTextures(state, geometry, decode);
   const width = size * names.length, height = size;
   const pixels = new Uint8Array(width * height * 4);
   names.forEach((name, column) => {
-    const tile = renderView(state, geometry, views[name], size, fill, undefined, decode);
+    const tile = renderView(state, geometry, views[name], size, fill, undefined, materials);
     for (let y = 0; y < size; y++) {
       pixels.set(tile.subarray(y * size * 4, (y + 1) * size * 4), (y * width + column * size) * 4);
     }
@@ -313,6 +348,7 @@ export function billboardAtlas(state, geometry, { planes = 3, size = 512, inflat
   const decode = imageDecoder({ inflate });
   if (!Number.isInteger(planes) || planes < 1 || planes > 8) throw invalid("billboard.planes", "Billboard planes must be 1-8");
   if (!Number.isInteger(size) || size < 64 || size > 2048) throw invalid("billboard.size", "Billboard size must be 64-2048 pixels");
+  const materials = renderTextures(state, geometry, decode);
   let radius = 0, bottom = Infinity, top = -Infinity;
   for (const [x, y, z] of geometry.vertices) {
     radius = Math.max(radius, Math.hypot(x, z));
@@ -328,7 +364,7 @@ export function billboardAtlas(state, geometry, { planes = 3, size = 512, inflat
   const cells = [];
   for (let k = 0; k < planes; k++) {
     const yaw = Math.PI * k / planes;
-    const tile = bleed(renderView(state, geometry, { yaw, pitch: 0 }, size, null, frame, decode), size);
+    const tile = bleed(renderView(state, geometry, { yaw, pitch: 0 }, size, null, frame, materials), size);
     for (let y = 0; y < size; y++) pixels.set(tile.subarray(y * size * 4, (y + 1) * size * 4), (y * width + k * size) * 4);
     cells.push({ yaw, uv: [k / planes, 0, (k + 1) / planes, 1] });
   }
