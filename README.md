@@ -153,6 +153,10 @@ trunk, as on figs and kapok trees. Roots are segments named `root-1`, `root-2`, 
 pinned, and bent like branches. See the `english-oak` and `moreton-bay-fig` presets, or
 `node apps/cli/main.js export --preset english-oak --roots 8 --buttress 0.4 --output oak.glb`.
 
+Set `undergroundRoots` and `rootDepth` to show roots below the soil line in a cutaway.
+Herbaceous plants use thinner roots for a fibrous root ball. Below-ground roots have stable IDs starting at
+`root-17` and support pruning and shape edits. In the CLI, use `--underground-roots 18 --root-depth 0.16` for a small nursery plant.
+
 ### Species library
 
 Run `node apps/cli/main.js presets` to list the library, or `presets --category shrub --json`.

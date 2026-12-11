@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
 pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653_3; // PI * (3 - sqrt(5))
+pub(crate) const MAX_SURFACE_ROOTS: u32 = 16;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Segment {
@@ -945,9 +946,10 @@ impl<'a> Grower<'a> {
         let p = self.p;
         let trunk_radius = self.segments[trunk].radius;
         let maturity = 0.35 + 0.65 * p.age;
-        for i in 0..p.roots {
+        let count = p.roots.min(MAX_SURFACE_ROOTS);
+        for i in 0..count {
             let id = format!("root-{}", i + 1);
-            let angle = (i as f64 + 0.5 + (random(p.seed, &id, "angle") - 0.5) * 0.6) * 2.0 * PI / p.roots as f64;
+            let angle = (i as f64 + 0.5 + (random(p.seed, &id, "angle") - 0.5) * 0.6) * 2.0 * PI / f64::from(count);
             let radius = trunk_radius * p.root_size * (0.8 + 0.4 * random(p.seed, &id, "size"));
             let length = (trunk_radius * 9.0).min(height * 0.5) * p.root_spread * maturity * (0.7 + 0.6 * random(p.seed, &id, "reach"));
             let (x, z) = (angle.cos(), angle.sin());
@@ -966,6 +968,24 @@ impl<'a> Grower<'a> {
                     self.segments[index].nodes = Some(nodes.clone());
                 }
             }
+        }
+    }
+
+    fn underground_roots(&mut self, trunk: usize) {
+        let p = self.p;
+        let radius = self.segments[trunk].radius;
+        let depth = p.root_depth * (0.35 + 0.65 * p.age);
+        let count = p.underground_roots.min(32);
+        for i in 0..count {
+            // Below-ground IDs are independent of the number of surface roots.
+            let id = format!("root-{}", i + MAX_SURFACE_ROOTS + 1);
+            let angle = (f64::from(i) + random(p.seed, &id, "angle") * 0.6) * 2.0 * PI / f64::from(count);
+            let down = depth * (0.65 + random(p.seed, &id, "depth") * 0.35);
+            let reach = depth * (0.35 + random(p.seed, &id, "spread") * 0.65);
+            let thickness = radius.min(depth * 0.1) * if p.form == "woody" { 0.38 } else { 0.22 };
+            let start = [0.0, thickness * 0.5, 0.0];
+            let delta = [angle.cos() * reach, -down - start[1], angle.sin() * reach];
+            self.segment(id, Some("trunk"), start, delta, thickness, thickness * 0.12);
         }
     }
 
@@ -1567,9 +1587,12 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
     }
     let (flowers, fruit) = g.reproduce(trunk);
     // Roots last: they take no leaves, flowers or light, and leave every other segment unchanged.
-    if p.form == "woody" && p.roots > 0 {
-        if let Some(index) = trunk {
+    if let Some(index) = trunk {
+        if p.form == "woody" && p.roots > 0 {
             g.roots(index, height);
+        }
+        if p.underground_roots > 0 && p.root_depth > 0.0 {
+            g.underground_roots(index);
         }
     }
     Tree { segments: g.segments, leaves, flowers, fruit, bodies }
