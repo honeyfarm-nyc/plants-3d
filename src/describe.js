@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { barkStyles, branchLevelFields, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { barkStyles, branchLevelFields, branchProfiles, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
 import { nodePresets } from "./node-presets.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
@@ -111,6 +111,8 @@ export function catalogue() {
     description: "Woody crown generator. procedural: branches, twigs, and twig levels (the classic generator). colonization: space colonization (Runions 2007) grows branches toward attractors scattered in the crownShape envelope (crown radius = 0.3 x height x spread) above crownBase; deterministic for a seed, avoids walls and obstacles, thins under shade, bends with gravity and light. branches, twigs, twigDepth, and curvature do not apply." };
   parameters.crownShape = { flag: "--crown-shape", type: "enum", values: Object.keys(crownShapes), default: "ellipsoid",
     description: "Space-colonization crown envelope: ellipsoid, cone (conifers), dome (flat-bottomed), column (fastigiate), or vase (narrow base, wide top)." };
+  parameters.branchProfile = { flag: "--branch-profile", type: "enum", values: Object.keys(branchProfiles), default: "classic",
+    description: "Primary branch length profile for procedural woody crowns with branchLevels." };
   parameters.leafShape = { flag: "--leaf-shape", type: "enum", values: Object.keys(leafShapes), default: "card",
     description: "Leaf outline. card is the classic four-point card (cheapest); the others are shaped blades sized by leafSize and leafWidth that support petiole, leafDroop, leafFold, and serration." };
   parameters.leafProfile = { flag: "--leaf-profile", type: "array", items: "number 0-1", minItems: 2, maxItems: 16, default: [],
@@ -280,6 +282,8 @@ export function schema() {
     description: "Optional levels for a woody procedural crown, starting with branches on the trunk. At most 16,000 branches across all levels.",
     items: { type: "object", additionalProperties: false, required: Object.keys(branchLevelFields), properties: branchLevelFields } };
   properties.crownShape = { enum: Object.keys(crownShapes), default: "ellipsoid", description: "Space-colonization crown envelope." };
+  properties.branchProfile = { enum: Object.keys(branchProfiles), default: "classic",
+    description: "Primary branch length profile for procedural woody crowns with branchLevels." };
   properties.leafShape = { enum: Object.keys(leafShapes), default: "card", description: "Leaf outline: card or a shaped blade." };
   properties.leafProfile = { type: "array", items: { type: "number", minimum: 0, maximum: 1 }, maxItems: 16, default: [],
     description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };

@@ -35,3 +35,18 @@ test("branch level validation identifies invalid fields and oversized trees", ()
   assert.throws(() => project({ branchLevels: Array(3).fill({ ...level, count: 100 }) }), /16,000/);
   assert.equal(Object.hasOwn(project({}), "branchLevels"), false);
 });
+
+test("crown profiles move the longest limbs without changing branch attachments", () => {
+  const state = project({ ...input, branchLevels: [{ ...level, count: 9 }] });
+  const segments = profile => grow(project({ ...state, branchProfile: profile })).segments;
+  const lengths = profile => segments(profile).slice(1).map(({ start, end }) =>
+    Math.hypot(...end.map((value, axis) => value - start[axis])));
+  const attachments = profile => segments(profile).map(({ id, parent, start }) => ({ id, parent, start }));
+  const longest = values => values.indexOf(Math.max(...values));
+  assert.equal(longest(lengths("cone")), 0);
+  assert.equal(longest(lengths("ellipsoid")), 4);
+  assert.equal(longest(lengths("vase")), 8);
+  assert.deepEqual(attachments("cone"), attachments("ellipsoid"));
+  assert.deepEqual(grow(state).segments, segments("classic"));
+  assert.throws(() => project({ ...state, branchProfile: "unknown" }), /Unknown branch profile/);
+});

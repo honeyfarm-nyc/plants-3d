@@ -265,6 +265,10 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
   the parent tangent. `taper` ranges from 0 (constant radius) to 1 (nearly pointed).
   The levels replace the flat branch count, spread, and twig settings for this crown. The flat curvature
   still controls the trunk.
+  Set `"branchProfile": "cone"` for long lower limbs or `"branchProfile": "ellipsoid"` for a wider middle.
+  `dome`, `column`, and `vase` give a rounded top, even lengths, and a wider upper crown, respectively.
+  If omitted, the project uses `classic`, the original per-level length profile. Studio shows **Crown profile**
+  in the Branches node for these projects, and the CLI accepts `--branch-profile`.
 
 - `rosette`: leaves radiating from a short basal crown (`height` is the crown height). Outer leaves are the
   longest and flattest; inner leaves are shorter and more upright.

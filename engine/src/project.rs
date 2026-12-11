@@ -196,6 +196,8 @@ pub struct BranchLevel {
 pub struct Project {
     #[serde(default)]
     pub branch_levels: Vec<BranchLevel>,
+    #[serde(default)]
+    pub branch_profile: Option<String>,
     pub seed: i64,
     /// Growth form: "woody" (trees and shrubs), "stem" (soft herbaceous stem), or "rosette" (basal rosette).
     #[serde(default = "woody")]

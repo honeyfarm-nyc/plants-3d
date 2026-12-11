@@ -1001,7 +1001,11 @@ impl<'a> Grower<'a> {
             let normal = add(scale(tangent, chord_angle.sin()), scale(radial, -chord_angle.cos()));
             // The quadratic centerline has endpoint slopes of four times the bend.
             let bend = scale(normal, -0.25 * half_turn.tan());
-            let profile = if depth == 0 { 1.0 - 0.72 * fraction * fraction } else { 1.0 - 0.65 * fraction };
+            let profile = match (depth, p.branch_profile.as_deref()) {
+                (0, None | Some("classic")) => 1.0 - 0.72 * fraction * fraction,
+                (0, Some(shape)) => 0.2 + 0.8 * crate::colonize::crown_radius_fraction(shape, fraction),
+                _ => 1.0 - 0.65 * fraction,
+            };
             let maturity = (grown - f64::from(n)).min(1.0);
             let arc_to_chord = if half_turn == 0.0 { 1.0 } else { half_turn.sin() / half_turn };
             let length = parent_length * level.length * profile * maturity * arc_to_chord * self.vigor(&id);

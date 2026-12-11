@@ -12,7 +12,7 @@ export const parityInputs = [
   { branchLevels: [
     { count: 5, length: 0.42, angle: 85, rotation: 137.5, curvature: 42, taper: 0.92 },
     { count: 3, length: 0.55, angle: 55, rotation: 155, curvature: -15, taper: 0.95 }
-  ], leaves: 3, pruned: ["branch-2/twig-1"] },
+  ], branchProfile: "ellipsoid", leaves: 3, pruned: ["branch-2/twig-1"] },
   { branches: 5, leaves: 4, seed: -2147483648, bends: { trunk: [0, 0, 0] } },
   { ...presets["silver-birch"].settings, branches: 6, lod: 1, wall: 1.4, shade: 0.35,
     volumes: [

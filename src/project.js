@@ -137,6 +137,7 @@ export const phyllotaxes = {
 // Woody crown generators and space-colonization envelopes.
 export const crowns = { procedural: "Procedural branches", colonization: "Space colonization" };
 export const crownShapes = { ellipsoid: "Ellipsoid", cone: "Cone (conifer)", dome: "Dome", column: "Column", vase: "Vase" };
+export const branchProfiles = { classic: "Classic", ...crownShapes };
 
 // Flower shapes. flat is open petals; the others loft a corolla (petals fused into a cup, bell, trumpet, or tube)
 // with stamens; corona sets a short trumpet among flat petals (daffodil). Composite heads ignore the shape.
@@ -203,7 +204,7 @@ export function leafSources(form) {
 export const stages = [
   { name: "Trunk", fields: ["seed", "form", "height", "age", "stemDiameter", "clump", "supportDiameter", "frondType", "frondLength", "cactusShape", "ribs", "ribDepth", "spineLength", "spineColor", "bambooHabit", "internodes", "barkStyle", "barkRelief", "knots", "moss", "mossColor"] },
   { name: "Roots", fields: ["rootFlare", "roots", "rootSize", "rootSpread", "buttress"] },
-  { id: "branches", name: "Branches", fields: ["crown", "crownShape", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
+  { id: "branches", name: "Branches", fields: ["crown", "crownShape", "branchProfile", "attractors", "crownBase", "weld", "branches", "spread", "curvature", "spineNodes", "gnarl", "gravity", "phototropism", "lightAzimuth", "lightElevation", "wall", "shade", "selfShading", "regrowth"] },
   { id: "twigs", name: "Twigs", fields: ["twigs", "twigDepth"] },
   { id: "leaves", name: "Leaves", fields: ["leaves", "leafSize", "leafWidth", "leafAngle", "leafShape", "leafProfile", "petiole", "leafDroop", "leafFold", "leafThickness", "serration", "phyllotaxis", "season"] },
   { name: "Flowers", fields: ["inflorescence", "flowerShape", "flowerDepth", "flowerFlare", "flowerSize", "petals", "florets", "floretSpacing", "flowerAngle", "stalkLength", "stalks", "clusters", "flowerColor", "centerColor", "fruit", "fruitSize", "fruitCount", "fruitColor"] },
@@ -223,7 +224,7 @@ const presetOwned = ["form", "inflorescence", "flowerShape", "frondType", "cactu
   ...Object.keys(fields).filter(key => !["seed", "age", "lod", ...barkTiling].includes(key)), ...Object.keys(materials)];
 
 export function applyPreset(state, id) {
-  const { branchLevels, ...base } = state;
+  const { branchLevels, branchProfile, ...base } = state;
   const empty = { graph: {}, leafProfile: [] };
   const defaults = Object.fromEntries(presetOwned.map(key => [key, key in fields ? fields[key].value
     : key in materials ? materials[key].value : empty[key]]));
@@ -276,6 +277,12 @@ export function project(data = {}) {
   result.form = form;
   if (Object.hasOwn(data, "branchLevels")) {
     result.branchLevels = validateBranchLevels(data.branchLevels);
+  }
+  if (Object.hasOwn(data, "branchProfile")) {
+    if (!Object.hasOwn(branchProfiles, data.branchProfile)) {
+      throw invalid("branchProfile", "Unknown branch profile " + data.branchProfile, Object.keys(branchProfiles));
+    }
+    result.branchProfile = data.branchProfile;
   }
   const inflorescence = data.inflorescence ?? "none";
   if (!Object.hasOwn(inflorescences, inflorescence)) {
