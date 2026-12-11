@@ -10,6 +10,28 @@ export function viewPlaneDelta(dx, dy, { yaw, pitch, pixels }) {
   ];
 }
 
+// Resample the stroke at equal arc-length intervals for the engine's editable spine nodes.
+export function strokeOffsets(points, view) {
+  if (points.length < 2) return [];
+  const distances = [0];
+  for (let i = 1; i < points.length; i++) {
+    distances.push(distances[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+  }
+  const length = distances.at(-1);
+  if (length < 6) return [];
+  const origin = points[0];
+  const samples = Math.min(6, Math.max(1, Math.ceil(length / 14)));
+  let next = 1;
+  return Array.from({ length: samples }, (_, i) => {
+    const target = length * (i + 1) / samples;
+    while (next + 1 < distances.length && distances[next] < target) next++;
+    const before = points[next - 1], after = points[next];
+    const fraction = (target - distances[next - 1]) / (distances[next] - distances[next - 1]);
+    return viewPlaneDelta(before[0] + fraction * (after[0] - before[0]) - origin[0],
+      before[1] + fraction * (after[1] - before[1]) - origin[1], view);
+  });
+}
+
 // `handle` is "tip" (pinned offset), "bend" (bend vector), or "node" (spine node `index`; `original` is every node).
 export function shapePatch(state, id, handle, original, delta, index = 0) {
   if (handle === "tip" && id === "trunk") return state;

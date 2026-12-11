@@ -216,7 +216,7 @@ export const stages = [
 
 // Twig numbers above 3 and levels below 4 come from space-colonization crowns. Regrowth shoots sprout from pruning
 // cuts: "branch-2/regrowth-1" replaces the cut "branch-2".
-export const segmentId = /^(?:root-[1-9][0-9]?|branch-[1-9][0-9]{0,2}(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){0,12}|trunk(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){1,12})$/;
+export const segmentId = /^(?:root-[1-9][0-9]?|(?:branch|drawn)-[1-9][0-9]{0,2}(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){0,12}|trunk(?:\/(?:twig-[1-9][0-9]{0,2}|regrowth-[12])){1,12})$/;
 
 // Modelling settings a preset owns. Applying a preset resets them to their defaults before applying its own,
 // so nothing carries over from the previous plant (a birch after an ivy is a tree, not a climber). The seed,
@@ -371,6 +371,7 @@ export function project(data = {}) {
   result.pinned = editVectors(data.pinned ?? {}, false);
   result.bends = editVectors(Object.hasOwn(data, "bends") ? data.bends : {}, true);
   result.spines = spineNodes(Object.hasOwn(data, "spines") ? data.spines : {});
+  if (Object.hasOwn(data, "drawnBranches")) result.drawnBranches = drawnBranches(data.drawnBranches);
   if (data.species !== undefined && data.species !== null) result.species = speciesInfo(data.species);
   // Season is optional: without one the project keeps its plain leaf colour and full foliage.
   const season = data.season ?? null;
@@ -381,6 +382,31 @@ export function project(data = {}) {
     result.seasons ??= deciduousSeasons(result.leafColor);
   }
   return result;
+}
+
+function drawnBranches(branches) {
+  if (!Array.isArray(branches) || branches.length > 64) throw invalid("drawnBranches", "Expected up to 64 drawn branches");
+  const ids = new Set();
+  return branches.map((item, i) => {
+    const field = "drawnBranches." + i;
+    if (!record(item) || !/^drawn-[1-9][0-9]{0,2}$/.test(item.id) || ids.has(item.id)) {
+      throw invalid(field + ".id", "Expected a unique drawn branch ID");
+    }
+    const { id, parent, attachment, radius, points } = item;
+    if (typeof parent !== "string" || (parent !== "trunk" && !segmentId.test(parent)) ||
+        parent.startsWith("root-") || (parent.startsWith("drawn-") && !ids.has(parent.split("/")[0]))) {
+      throw invalid(field + ".parent", "Expected a trunk, generated branch or earlier drawn branch");
+    }
+    if (!Number.isFinite(attachment) || attachment < 0 || attachment > 1) throw invalid(field + ".attachment", "Expected a fraction from 0 to 1");
+    if (!Number.isFinite(radius) || radius < 0.0005 || radius > 2) throw invalid(field + ".radius", "Expected 0.0005 to 2 metres");
+    if (!Array.isArray(points) || points.length < 1 || points.length > 6 ||
+        !points.every(point => Array.isArray(point) && point.length === 3 && point.every(n => Number.isFinite(n) && Math.abs(n) <= 300)) ||
+        Math.hypot(...points.at(-1)) < 1e-6) {
+      throw invalid(field + ".points", "Expected 1–6 stroke offsets in metres with a distinct endpoint");
+    }
+    ids.add(id);
+    return { id, parent, attachment, radius, points: points.map(point => [...point]) };
+  });
 }
 
 function editVectors(values, bend) {

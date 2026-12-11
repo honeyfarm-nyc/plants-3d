@@ -255,8 +255,8 @@ const vector = { type: "array", items: { type: "number", minimum: -300, maximum:
 const point = { type: "array", items: { type: "number", minimum: -500, maximum: 500 }, minItems: 3, maxItems: 3 };
 // Twig numbers above 3 and levels below 4 come from space-colonization crowns; regrowth shoots sprout from cuts.
 const shoot = "(?:/(?:twig-[1-9][0-9]{0,2}|regrowth-[12]))";
-const segment = "^(?:branch-[1-9][0-9]{0,2}" + shoot + "{0,12}|root-[1-9][0-9]?|trunk" + shoot + "{1,12})$";
-const segmentOrTrunk = segment.replace("(?:branch-", "(?:trunk|branch-");
+const segment = "^(?:(?:branch|drawn)-[1-9][0-9]{0,2}" + shoot + "{0,12}|root-[1-9][0-9]?|trunk" + shoot + "{1,12})$";
+const segmentOrTrunk = segment.replace("^(?:", "^(?:trunk|");
 
 export function schema() {
   const properties = { version: { const: 1 } };
@@ -323,6 +323,16 @@ export function schema() {
   properties.graph = { type: "object", additionalProperties: false, properties: Object.fromEntries(
     Object.entries(connections).map(([node, sources]) => [node, { enum: Object.keys(sources), default: defaultGraph[node] }])) };
   properties.pruned = { type: "array", items: { type: "string", pattern: segment }, uniqueItems: true };
+  properties.drawnBranches = { type: "array", maxItems: 64, description: "Viewport-authored branches in parent-before-child order.",
+    items: { type: "object", required: ["id", "parent", "attachment", "radius", "points"], properties: {
+      id: { type: "string", pattern: "^drawn-[1-9][0-9]{0,2}$" },
+      parent: { type: "string", pattern: segmentOrTrunk },
+      attachment: { type: "number", minimum: 0, maximum: 1 },
+      radius: { type: "number", minimum: 0.0005, maximum: 2 },
+      points: { type: "array", minItems: 1, maxItems: 6, items: {
+        type: "array", minItems: 3, maxItems: 3, items: { type: "number", minimum: -300, maximum: 300 }
+      } }
+    } } };
   properties.prunedAt = { type: "object", propertyNames: { pattern: segment }, additionalProperties: { type: "number", minimum: 0, maximum: 1 },
     description: "Maturity of each pruning cut; a pruned segment without an entry is cut from the start." };
   properties.pinned = { type: "object", propertyNames: { pattern: segment }, additionalProperties: vector };

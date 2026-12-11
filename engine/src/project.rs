@@ -198,8 +198,19 @@ pub struct TrunkFork {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct DrawnBranch {
+    pub id: String,
+    pub parent: String,
+    pub attachment: f64,
+    pub radius: f64,
+    pub points: Vec<Vec3>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
+    #[serde(default)]
+    pub drawn_branches: Vec<DrawnBranch>,
     #[serde(default)]
     pub branch_levels: Vec<BranchLevel>,
     #[serde(default)]

@@ -7,7 +7,7 @@ import { imageSlots, isEmbedded } from "./core/images.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 import { usda } from "./core/usd.js";
 
-import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
+import { editHistory, shapePatch, strokeOffsets, viewPlaneDelta } from "./core/authoring.js";
 import { exportAges, glb } from "./core/glb.js";
 import { sceneControls } from "./scene-controls.js";
 import { textureModes } from "./core/textures.js";
@@ -72,6 +72,7 @@ let zoom = 1;
 let pickSegments = [];
 let down;
 let editShape = false;
+let drawBranch = false;
 let handles = [];
 let viewScale = 1;
 const history = editHistory();
@@ -723,19 +724,52 @@ function draw() {
       }
     }
   }
+  if (down?.stroke) {
+    path(down.stroke.points);
+    graphics.strokeStyle = "#aee28f";
+    graphics.lineWidth = Math.max(2, down.stroke.radius * down.pixels * 2);
+    graphics.stroke();
+  }
 }
 
-function distanceToSegment(x, y, [a, b]) {
+function projectToSegment(x, y, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const squared = dx * dx + dy * dy;
   const t = squared ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / squared)) : 0;
-  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+  const point = [a[0] + t * dx, a[1] + t * dy];
+  return { point, t, distance: Math.hypot(x - point[0], y - point[1]) };
+}
+
+function pickBranch(x, y, drawing = false) {
+  let best;
+  for (const { item, points } of pickSegments) {
+    if (drawing && item.id.startsWith("root-")) continue;
+    for (let i = 1; i < points.length; i++) {
+      const hit = projectToSegment(x, y, points[i - 1], points[i]);
+      if (!best || hit.distance < best.distance) {
+        best = { ...hit, id: item.id, attachment: (i - 1 + hit.t) / (points.length - 1) };
+      }
+    }
+  }
+  return best;
 }
 
 canvas.addEventListener("pointerdown", event => {
   if (down || event.button !== 0) return;
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left, y = event.clientY - rect.top;
+  if (drawBranch) {
+    if (engine && document.body.dataset.preview !== "ready") return;
+    const hit = pickBranch(x, y, true);
+    if (!hit || hit.distance > 14) return;
+    const radius = element("draw-radius").valueAsNumber;
+    if (!Number.isFinite(radius) || radius < 0.0005 || radius > 2) return status("Radius must be between 0.0005 and 2 m.");
+    stopGrowth();
+    canvas.setPointerCapture(event.pointerId);
+    down = { id: event.pointerId, yaw, pitch, pixels: viewScale, rect,
+      stroke: { parent: hit.id, attachment: hit.attachment, radius, points: [hit.point] } };
+    return;
+  }
   const handle = handles.map(item => ({ item, distance: Math.hypot(item.point[0] - x, item.point[1] - y) }))
     .sort((a, b) => a.distance - b.distance)[0];
   const picked = handle?.distance <= 14 ? handle.item : null;
@@ -746,6 +780,15 @@ canvas.addEventListener("pointerdown", event => {
 });
 canvas.addEventListener("pointermove", event => {
   if (!down || down.id !== event.pointerId) return;
+  if (down.stroke) {
+    const point = [event.clientX - down.rect.left, event.clientY - down.rect.top];
+    const last = down.stroke.points.at(-1);
+    if (Math.hypot(point[0] - last[0], point[1] - last[1]) >= 2) {
+      down.stroke.points.push(point);
+      draw();
+    }
+    return;
+  }
   if (down.handle) {
     const dx = event.clientX - down.x, dy = event.clientY - down.y;
     if (!down.moved && Math.hypot(dx, dy) < 2) return;
@@ -761,6 +804,27 @@ canvas.addEventListener("pointermove", event => {
 });
 canvas.addEventListener("pointerup", event => {
   if (!down || down.id !== event.pointerId) return;
+  if (down.stroke) {
+    const drag = down;
+    down = null;
+    const { points, ...stroke } = drag.stroke;
+    const offsets = strokeOffsets(points, drag);
+    const branches = state.drawnBranches ?? [];
+    const id = "drawn-" + (1 + Math.max(0, ...branches.map(branch => Number(branch.id.slice(6)))));
+    try {
+      if (offsets.length && Math.hypot(...offsets.at(-1)) >= 1e-6) {
+        const next = project({ ...state, drawnBranches: [...branches, { id, ...stroke, points: offsets }] });
+        selection = id;
+        setProject(next);
+      } else {
+        draw();
+      }
+    } catch (error) {
+      draw();
+      status(error.message);
+    }
+    return;
+  }
   if (down.handle) {
     const drag = down;
     down = null;
@@ -774,11 +838,9 @@ canvas.addEventListener("pointerup", event => {
   if (Math.hypot(event.clientX - down.x, event.clientY - down.y) < 5) {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
-    const hits = pickSegments.map(entry => ({ id: entry.item.id, distance: Math.min(...entry.points.slice(1).map((point, i) =>
-      distanceToSegment(x, y, [entry.points[i], point]))) }));
-    hits.sort((a, b) => a.distance - b.distance);
-    if (hits[0]?.distance < 10) {
-      selection = hits[0].id;
+    const hit = pickBranch(x, y);
+    if (hit?.distance < 10) {
+      selection = hit.id;
       syncSelection();
     }
   }
@@ -792,6 +854,7 @@ function cancelDrag(event) {
     selection = drag.handle.id;
     setProject(drag.origin, false);
   }
+  if (drag.stroke) draw();
 }
 canvas.addEventListener("pointercancel", cancelDrag);
 canvas.addEventListener("lostpointercapture", cancelDrag);
@@ -801,7 +864,7 @@ function zoomBy(factor) {
 }
 canvas.addEventListener("wheel", event => {
   event.preventDefault();
-  if (down?.handle) return;
+  if (down?.handle || down?.stroke) return;
   zoomBy(Math.exp(-event.deltaY * 0.001));
 }, { passive: false });
 element("orbit-left").onclick = () => { yaw -= 0.25; draw(); };
@@ -811,10 +874,21 @@ element("zoom-out").onclick = () => zoomBy(1 / 1.2);
 element("reset-view").onclick = () => { yaw = 0.6; pitch = 0.18; zoom = 1; draw(); };
 element("shape-mode").onclick = () => {
   editShape = !editShape;
+  if (editShape) drawBranch = false;
+  syncViewportTools();
+};
+element("draw-branch").onclick = () => {
+  drawBranch = !drawBranch;
+  if (drawBranch) editShape = false;
+  syncViewportTools();
+};
+function syncViewportTools() {
   element("shape-mode").setAttribute("aria-pressed", editShape);
   element("shape-hint").hidden = !editShape;
+  element("draw-branch").setAttribute("aria-pressed", drawBranch);
+  element("draw-hint").hidden = !drawBranch;
   draw();
-};
+}
 element("branch").onchange = event => { selection = event.target.value; syncSelection(); };
 element("pin").onclick = () => {
   try {

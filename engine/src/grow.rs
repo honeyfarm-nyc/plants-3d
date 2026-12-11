@@ -86,6 +86,10 @@ pub fn is_root(id: &str) -> bool {
     id.starts_with("root-")
 }
 
+fn is_drawn(id: &str) -> bool {
+    id.starts_with("drawn-") && !id.contains('/')
+}
+
 pub fn random(seed: i64, id: &str, channel: &str) -> f64 {
     let mut hash = (seed as i32 as u32) ^ 0x811c_9dc5;
     for byte in id.bytes().chain(":".bytes()).chain(channel.bytes()) {
@@ -347,7 +351,7 @@ impl<'a> Grower<'a> {
     /// Gravity and light steer the growth direction; mirrors `tropism` in src/tree.js.
     fn tropism(&self, id: &str, parent: Option<&str>, delta: Vec3) -> Vec3 {
         let p = self.p;
-        if (p.gravity == 0.0 && p.phototropism == 0.0) || is_root(id) || p.form == "cactus" {
+        if (p.gravity == 0.0 && p.phototropism == 0.0) || is_root(id) || is_drawn(id) || p.form == "cactus" {
             return delta;
         }
         let size = hypot(delta);
@@ -422,7 +426,7 @@ impl<'a> Grower<'a> {
                 |offset| scale(offset, length),
             ),
         };
-        let sags = p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id) && !is_root(&id) && p.form != "cactus";
+        let sags = p.gravity > 0.0 && parent.is_some() && !p.bends.contains_key(&id) && !is_root(&id) && !is_drawn(&id) && p.form != "cactus";
         let chord = scale(subtract(end, start), 1.0 / length);
         let along_chord = |vector: Vec3| -> f64 {
             vector.iter().zip(chord).map(|(value, axis)| *value * axis).sum()
@@ -989,6 +993,43 @@ impl<'a> Grower<'a> {
         }
     }
 
+    fn grow_drawn_branches(&mut self, layered: bool) {
+        let p = self.p;
+        let mut budget = 16000;
+        for stroke in p.drawn_branches.iter().take(64) {
+            let Some(parent) = self.segments.iter().find(|item| item.id == stroke.parent) else { continue };
+            let Some((&tip, points)) = stroke.points.split_last() else { continue };
+            let start = centerline(parent, stroke.attachment.clamp(0.0, 1.0));
+            let id = &stroke.id;
+            let Some(index) = self.segment_with_curve(id.clone(), Some(&stroke.parent), start, tip,
+                stroke.radius, stroke.radius * 0.12, Some([0.0; 3])) else { continue };
+            let item = &mut self.segments[index];
+            let expected = p.pinned.get(id).copied().unwrap_or(tip);
+            if hypot(subtract(item.end, add(start, expected))) < 1e-7 {
+                let original = item.nodes.take();
+                item.nodes = p.spines.get(id).cloned().or_else(|| (!points.is_empty()).then(|| {
+                    points.iter().take(5).enumerate().map(|(i, point)| {
+                        subtract(*point, scale(tip, (i + 1) as f64 / stroke.points.len() as f64))
+                    }).collect()
+                }));
+                if (0..12).any(|i| {
+                    let a = centerline(item, i as f64 / 12.0);
+                    let b = centerline(item, (i + 1) as f64 / 12.0);
+                    self.obstacles.iter().any(|obstacle| entry_fraction(a, b, obstacle, stroke.radius).is_some())
+                }) {
+                    item.nodes = original;
+                }
+            }
+            if p.graph.twigs == "branches" {
+                if layered {
+                    self.grow_branch_level(index, 1, &mut budget);
+                } else {
+                    self.grow_twigs(index);
+                }
+            }
+        }
+    }
+
     fn grow_branch_level(&mut self, parent_index: usize, depth: usize, budget: &mut usize) {
         let p = self.p;
         let Some(level) = p.branch_levels.get(depth).filter(|_| depth < 4) else { return };
@@ -1321,6 +1362,7 @@ fn grow_with(p: &Project, light: &Light) -> Tree {
         }
     }
 
+    g.grow_drawn_branches(layered);
     g.regrow();
     if light.skeleton {
         return Tree { segments: g.segments, leaves: Vec::new(), flowers: Vec::new(), fruit: Vec::new(), bodies };

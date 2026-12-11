@@ -33,8 +33,11 @@
       <canvas id="view-back" aria-hidden="true"></canvas>
       <canvas id="view-gpu" aria-hidden="true"></canvas>
       <canvas id="view" aria-label="Tree model preview"></canvas>
-      <div class="view-tools"><button id="orbit-left" aria-label="Orbit left">←</button><button id="orbit-right" aria-label="Orbit right">→</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="reset-view">Frame</button><button id="shape-mode" aria-pressed="false">Shape handles</button></div>
+      <div class="view-tools"><button id="orbit-left" aria-label="Orbit left">←</button><button id="orbit-right" aria-label="Orbit right">→</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="reset-view">Frame</button><button id="shape-mode" aria-pressed="false">Shape handles</button><button id="draw-branch" aria-pressed="false">Draw branch</button></div>
       <span id="shape-hint" class="shape-hint" hidden>Drag the square to move the tip, the circle to bend, or a diamond to move a spine node.</span>
+      <span id="draw-hint" class="shape-hint" hidden>Start on a trunk or branch and drag outward.
+        <label>Radius (m) <input id="draw-radius" type="number" min="0.0005" max="2" step="0.005" value="0.04"></label>
+      </span>
       <span class="orientation">Y ↑</span>
     </section>
     <section class="timeline" aria-label="Growth timeline">
