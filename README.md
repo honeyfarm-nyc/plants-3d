@@ -7,6 +7,19 @@ twigs, and leaves, then save the editable project or export a Y-up OBJ, GLB, or 
 Generators, scene inputs, and individual branch edits share one project format
 across desktop, mobile, and automated production workflows.
 
+## Draft from a brief with Ollama
+
+Requires Node.js 22+. Ollama chooses from the installed species presets and proposes mature height, maturity and crown spread. The project CLI writes a normal editable plant. Open the result in Studio or export it with `node apps/cli/main.js export --project birch.plants.json --output birch.glb`.
+
+From the source checkout, use Python 3.11+ and a running local Ollama with a model that supports structured output. The default is `gemma3:4b`. Choose an installed local model with `--model`.
+
+```sh
+python scripts/ollama_draft.py --models
+python scripts/ollama_draft.py "A mature silver birch 5 metres tall with a narrow crown" --output birch.plants.json
+```
+
+The helper sends the brief and allowed settings to `127.0.0.1:11434` using only `GET /v1/models` and `POST /v1/chat/completions`. It never downloads a model or falls back to another service. Omit `--output` for JSON on stdout. Existing files are never overwritten. Save the draft to reproduce the settings. Run `python scripts/test_ollama_draft.py` for offline checks.
+
 ## Authorship
 
 Plants 3D Studio is entirely AI-written, with guidance and direction from project owner Michael Shamberger. The project uses third-party frameworks and tooling, including Electron and Capacitor.
