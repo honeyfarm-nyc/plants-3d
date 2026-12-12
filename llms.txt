@@ -4,6 +4,8 @@
 
 Entry point: `node apps/cli/main.js <command> [flags]`. Node.js 22+ is enough: the Rust engine ships as a committed WebAssembly module. `npm run build:engine` adds the faster native build.
 
+Optional local drafting with Python 3.11+ and Ollama: `python scripts/ollama_draft.py "Mature 5 metre birch" --output birch.plants.json`. Use `--models` for installed IDs. See the README for setup. Save and reuse the JSON for deterministic exports.
+
 ## Commands
 
 - `describe`: JSON catalogue of parameters (flag, range, default, units), presets, the spec format, render options, and error and exit codes. Call this first.

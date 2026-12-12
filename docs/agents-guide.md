@@ -4,6 +4,8 @@ Plants 3D generates procedural trees and plants as GLB or OBJ files. Units are
 metres and Y is up. The same settings and seed always produce identical files.
 Call it from the command line or as an MCP server.
 
+Optional local drafting with Python 3.11+ and Ollama: `python scripts/ollama_draft.py "Mature 5 metre birch" --output birch.plants.json`. Use `--models` for installed IDs. See the README for setup. Save and reuse the JSON for deterministic exports.
+
 ## Workflow
 
 1. **Discover**: `node apps/cli/main.js describe` lists every parameter (flag,

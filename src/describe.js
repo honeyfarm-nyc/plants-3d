@@ -143,6 +143,7 @@ export function catalogue() {
     description: "Imported PNG or JPEG textures by slot: bark, barkNormal, leaf, leafNormal, petal, petalNormal. Each value is a data:image/png or data:image/jpeg base64 URL (embedded) or a .png/.jpg/.jpeg path, resolved relative to the project file (CLI flags: relative to the working directory; when --output writes a project, paths are stored relative to it). Colour images replace the procedural texture of their surface and show at full colour (the bark, leaf or flower colour no longer tints them); leaf and petal images use their alpha channel as the cut-out, so use PNGs with transparency. Normal maps use the glTF/OpenGL convention (green up). Bark tiling: barkTileU, barkTileV, barkOffsetU, barkOffsetV. GLB embeds the images; PNG previews show embedded PNGs only." };
   return {
     tool: "plants-3d",
+    optionalDraft: "python scripts/ollama_draft.py BRIEF [--model ID] [--output FILE.json] or --models (local Ollama)",
     version: cliVersion,
     units: "metres, Y-up",
     negativeValues: "Pass negative numbers with an equals sign, e.g. --gravity=-0.5 or --seed=-7.",
