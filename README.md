@@ -494,6 +494,39 @@ node apps/cli/main.js export --project tree.plants.json --animation wind --outpu
 The original dependency-free Python prototype is still available as
 `python generate_tree.py tree.obj`.
 
+### Export a matched pair for a distant plant
+
+From the source checkout with Node.js 22+, save the editable project and
+generate two static GLBs. Use a fresh output directory whose parent exists.
+
+```sh
+node apps/cli/main.js project --preset silver-birch --seed 42 --output birch.plants.json
+node apps/cli/detail-pair.js birch.plants.json birch-pair
+```
+
+You can also pass a preset name directly, for example
+`node apps/cli/detail-pair.js silver-birch another-pair`. The standalone
+script uses the same seed, age and project settings for `full.glb` (LOD 0)
+and `low.glb` (LOD 1). It resolves image paths relative to the saved project.
+
+Read `birch-pair/pair.json` after a successful run. Its `levels` array
+records each filename, LOD, triangle count, byte length and SHA-256 digest.
+If LOD 1 has no fewer triangles, the script stops before writing the manifest.
+Use a fresh directory on retry. For City Dressing, package the matching
+`full.glb` and supply the pair manifest for that placement. A matching
+hash verifies file identity. The pair starts with `validated: false`.
+Compare canopy edges, bark, shadows and leaf coverage at the largest
+projected size in the shot before accepting a distant version.
+
+### Generation workers
+
+The CLI starts a native Rust worker when the binary is available.
+Run `npm run build:engine` to build it. Without that binary the CLI uses
+the bundled WebAssembly engine. Use `--backend js` with the main CLI to
+choose WebAssembly explicitly. Check the JSON result for `backend`
+(`rust` or `rust-wasm`) and `warnings`. The standalone pair exporter
+chooses this backend automatically and closes the worker after both exports.
+
 ## GPU generation
 
 GPU generation is being rebuilt in Rust with CubeCL (native CUDA on NVIDIA, and
@@ -526,16 +559,14 @@ editing and reproducible command-line generation.
 - `apps/studio` contains the shared editor, with an Electron shell in `apps/desktop`.
 - `android` and `ios` contain the Capacitor native projects.
 
-Run `npm test` for the engine and CLI tests. After `npm run build`, run
+Run `npm test` for the Node suite. For a quick export check use
+`node --test tests/detail-pair.test.js tests/generation-backend.test.js tests/agent-docs.test.js`.
+Run `python scripts/test_ollama_draft.py` separately for offline draft tests.
+Rust engine changes also need `cargo test --manifest-path engine/Cargo.toml`.
+
+After `npm run build`, run
 `npx electron scripts/smoke-desktop.cjs` on a desktop session to test that the
 editor opens and responds to modeling controls. Use
 `--screenshots=docs/images` with the smoke test to refresh the walkthrough images.
 Import static, growth, and wind GLBs into Blender to inspect the mesh, materials,
 UVs, and animation.
-
-### Distant detail candidates
-
-Run `node apps/cli/detail-pair.js silver-birch birch-pair` with a preset or
-saved project JSON and a new directory. One seed and age drive static LOD 0
-and LOD 1 GLBs. Check the hashes, bytes and triangles in `pair.json`.
-Inspect canopy shape and materials at shot scale before using the low version.
