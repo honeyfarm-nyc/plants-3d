@@ -532,3 +532,10 @@ editor opens and responds to modeling controls. Use
 `--screenshots=docs/images` with the smoke test to refresh the walkthrough images.
 Import static, growth, and wind GLBs into Blender to inspect the mesh, materials,
 UVs, and animation.
+
+### Distant detail candidates
+
+Run `node apps/cli/detail-pair.js silver-birch birch-pair` with a preset or
+saved project JSON and a new directory. One seed and age drive static LOD 0
+and LOD 1 GLBs. Check the hashes, bytes and triangles in `pair.json`.
+Inspect canopy shape and materials at shot scale before using the low version.
