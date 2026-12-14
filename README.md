@@ -8,7 +8,7 @@ Generators, scene inputs, and individual branch edits share one project format
 across desktop, mobile, and automated production workflows.
 
 On Windows, [PlantFactory through PF2B](docs/pf2b.md) is an optional desktop
-and CLI source for FBX exports from an existing bridge session.
+and CLI source for single or multi-resolution FBX exports in an isolated worker or existing bridge session.
 
 ## Draft from a brief with Ollama
 

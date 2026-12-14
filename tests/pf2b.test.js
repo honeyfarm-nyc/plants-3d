@@ -74,3 +74,40 @@ exec(pathlib.Path(sys.argv[1]).read_text(), globals().copy())
       assert.ok((await fs.stat(path.join(result.output, "plants-3d.json"))).isFile());
     }
   });
+
+test("PF2B reads binary mesh counts and rejects missing or ineffective LODs", async t => {
+  const { root } = await fixture(t);
+  const { detailLevels, triangles } = await import("../apps/desktop/pf2b-levels.cjs");
+  function fbx(faces) {
+    const key = "PolygonVertexIndex";
+    const header = Buffer.alloc(27);
+    header.write("Kaydara FBX Binary");
+    header.writeUInt32LE(7400, 23);
+    const props = Buffer.alloc(13 + 12 * faces);
+    props.write("i");
+    props.writeUInt32LE(3 * faces, 1);
+    props.writeUInt32LE(12 * faces, 9);
+    for (let i = 0; i < faces; i++) props.writeInt32LE(-3, 21 + 12 * i);
+    const node = Buffer.alloc(13);
+    node.writeUInt32LE(40 + key.length + props.length);
+    node.writeUInt32LE(1, 4);
+    node.writeUInt32LE(props.length, 8);
+    node[12] = key.length;
+    return Buffer.concat([header, node, Buffer.from(key), props]);
+  }
+  const files = ["Plant_LOD0.fbx", "Plant_LOD1.fbx"];
+  await fs.writeFile(path.join(root, files[0]), fbx(10));
+  await fs.writeFile(path.join(root, files[1]), fbx(5));
+  const levels = await detailLevels(root, [...files].reverse());
+  assert.deepEqual(levels.map(v => v.triangles), [10, 5]);
+  assert.throws(() => triangles(fbx(5).subarray(0, 56)), /bounds/);
+  await assert.rejects(detailLevels(root, files.slice(1)), /consecutive/);
+  await fs.writeFile(path.join(root, files[1]), fbx(10));
+  await assert.rejects(detailLevels(root, files), /No reduced/);
+});
+
+test("isolated PF2B requires a plant, and seasonal changes require valid days", async t => {
+  const { root, env, input } = await fixture(t);
+  await assert.rejects(pf2b.generate(root, { isolated: true }, env), /requires a TPF/);
+  await assert.rejects(pf2b.generate(root, { input, seed: 1, day: 366 }, env), /day of year/);
+});

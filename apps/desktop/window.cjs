@@ -15,22 +15,28 @@ function registerStudio() {
   const validator = import(pathToFileURL(path.join(coreDirectory, "project.js")).href);
   const generation = import(pathToFileURL(path.join(coreDirectory, "generation.js")).href);
   const workers = {};
-  ipcMain.handle("plants:pf2b", async (event, seed) => {
+  ipcMain.handle("plants:pf2b", async (event, seed, season, lods) => {
     if (event.senderFrame?.url !== studioURL || event.senderFrame !== event.sender.mainFrame)
       throw new Error("Plants 3D editor required");
     const pf2b = require("./pf2b.cjs");
     await pf2b.installation();
     const owner = BrowserWindow.fromWebContents(event.sender);
-    const options = {};
-    if (process.env.PLANTS_3D_PF2B_DEDICATED === "1") {
+    const options = { lods: lods === true };
+    const isolated = process.platform === "win32" && process.env.PLANTS_3D_PF2B_BRIDGE !== "1";
+    if (isolated || process.env.PLANTS_3D_PF2B_DEDICATED === "1") {
       const plant = await dialog.showOpenDialog(owner, {
-        title: "Load into dedicated PF2B session (replaces current plant)",
+        title: isolated ? "Generate with PF2B in a private session" : "Load into dedicated PF2B session (replaces current plant)",
         defaultPath: path.join(process.env.ProgramData || "C:/ProgramData", "e-onsoftware", "PlantCatalog"),
         properties: ["openFile"], filters: [{ name: "PlantFactory", extensions: ["tpf"] }]
       });
       if (plant.canceled) return null;
       options.input = plant.filePaths[0];
       options.seed = seed;
+      options.isolated = isolated;
+      if (isolated && season !== undefined) {
+        const days = { spring: 105, summer: 185, autumn: 280, fall: 280, winter: 15 };
+        if (Object.hasOwn(days, season)) options.day = days[season];
+      }
     }
     const folder = await dialog.showOpenDialog(owner, {
       title: "Export PF2B model and textures to a new folder here", properties: ["openDirectory", "createDirectory"]
@@ -81,7 +87,7 @@ function openStudio(show = true) {
     minHeight: 520,
     backgroundColor: "#151b19",
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false,
-      additionalArguments: process.env.PLANTS_3D_PF2B_DEDICATED === "1" ? ["--plants-pf2b-dedicated"] : [],
+      additionalArguments: (process.platform === "win32" && process.env.PLANTS_3D_PF2B_BRIDGE !== "1") || process.env.PLANTS_3D_PF2B_DEDICATED === "1" ? ["--plants-pf2b-dedicated"] : [],
       preload: path.join(__dirname, "preload.cjs") }
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

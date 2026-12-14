@@ -67,12 +67,13 @@ backendPicker.onchange = refresh;
 if (window.plantsEngine?.pf2b) {
   const button = element("pf2b");
   button.hidden = false;
+  element("pf2b-options").hidden = false;
   button.textContent = window.plantsEngine.dedicatedPF2B ? "Generate from TPF" : "Export PF2B plant";
   button.onclick = async () => {
     button.disabled = true;
     status("Waiting for a plant from the PF2B bridge…");
     try {
-      const folder = await window.plantsEngine.pf2b(state.seed);
+      const folder = await window.plantsEngine.pf2b(state.seed, state.season, element("pf2b-lods").checked);
       status(folder ? "PF2B export saved in " + folder : "PF2B export canceled");
     } catch (error) {
       status(error.message);

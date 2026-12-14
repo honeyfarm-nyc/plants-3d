@@ -1,10 +1,14 @@
 import pf2b from "../desktop/pf2b.cjs";
 
-const [output, input, seed, ...extra] = process.argv.slice(2);
+const isolated = process.argv[2] === "--isolated";
+const args = process.argv.slice(isolated ? 3 : 2);
+const lods = args[0] === "--lods";
+if (lods) args.shift();
+const [output, input, seed, day, ...extra] = args;
 try {
-  if (!output || extra.length || (input && !seed))
-    throw new Error("Usage: node apps/cli/pf2b.js OUTPUT_PARENT [PLANT.tpf SEED]");
-  const result = await pf2b.generate(output, input ? { input, seed: Number(seed) } : {});
+  if (!output || (isolated && !input) || extra.length || (input && !seed))
+    throw new Error("Usage: node apps/cli/pf2b.js [--isolated] [--lods] OUTPUT_PARENT [PLANT.tpf SEED [DAY]]");
+  const result = await pf2b.generate(output, input ? { input, lods, seed: Number(seed), isolated, day: day === undefined ? undefined : Number(day) } : { lods });
   console.log(JSON.stringify(result));
 } catch (error) {
   console.error(JSON.stringify({ error: error.message }));
