@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, net, protocol } = require("electron");
+const { app, BrowserWindow, ipcMain, net, protocol, dialog, shell } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { rustEnginePath, rustWorker, wasmWorker } = require("./engine-worker.cjs");
@@ -15,6 +15,31 @@ function registerStudio() {
   const validator = import(pathToFileURL(path.join(coreDirectory, "project.js")).href);
   const generation = import(pathToFileURL(path.join(coreDirectory, "generation.js")).href);
   const workers = {};
+  ipcMain.handle("plants:pf2b", async (event, seed) => {
+    if (event.senderFrame?.url !== studioURL || event.senderFrame !== event.sender.mainFrame)
+      throw new Error("Plants 3D editor required");
+    const pf2b = require("./pf2b.cjs");
+    await pf2b.installation();
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const options = {};
+    if (process.env.PLANTS_3D_PF2B_DEDICATED === "1") {
+      const plant = await dialog.showOpenDialog(owner, {
+        title: "Load into dedicated PF2B session (replaces current plant)",
+        defaultPath: path.join(process.env.ProgramData || "C:/ProgramData", "e-onsoftware", "PlantCatalog"),
+        properties: ["openFile"], filters: [{ name: "PlantFactory", extensions: ["tpf"] }]
+      });
+      if (plant.canceled) return null;
+      options.input = plant.filePaths[0];
+      options.seed = seed;
+    }
+    const folder = await dialog.showOpenDialog(owner, {
+      title: "Export PF2B model and textures to a new folder here", properties: ["openDirectory", "createDirectory"]
+    });
+    if (folder.canceled) return null;
+    const result = await pf2b.generate(folder.filePaths[0], options);
+    shell.showItemInFolder(path.join(result.output, result.mesh));
+    return result.output;
+  });
   ipcMain.handle("plants:growth", async (event, input, ages, backend, includeMesh) => {
     if (event.senderFrame?.url !== studioURL) throw new Error("Plants 3D editor required");
     if (!Array.isArray(ages) || ages.length < 1 || ages.length > 120 ||
@@ -56,6 +81,7 @@ function openStudio(show = true) {
     minHeight: 520,
     backgroundColor: "#151b19",
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false,
+      additionalArguments: process.env.PLANTS_3D_PF2B_DEDICATED === "1" ? ["--plants-pf2b-dedicated"] : [],
       preload: path.join(__dirname, "preload.cjs") }
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

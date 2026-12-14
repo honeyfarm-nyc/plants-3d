@@ -7,6 +7,9 @@ twigs, and leaves, then save the editable project or export a Y-up OBJ, GLB, or 
 Generators, scene inputs, and individual branch edits share one project format
 across desktop, mobile, and automated production workflows.
 
+On Windows, [PlantFactory through PF2B](docs/pf2b.md) is an optional desktop
+and CLI source for FBX exports from an existing bridge session.
+
 ## Draft from a brief with Ollama
 
 Requires Node.js 22+. Ollama chooses from the installed species presets and proposes mature height, maturity and crown spread. The project CLI writes a normal editable plant. Open the result in Studio or export it with `node apps/cli/main.js export --project birch.plants.json --output birch.glb`.
