@@ -2,6 +2,8 @@
 
 Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI share the same project format, modeling engine, and exporters.
 
+[Project overview](README.md) · [Local verification](#local-verification) · [Git and publishing](#git-and-publishing)
+
 ## Code map
 
 | Path | Responsibility |
@@ -81,14 +83,22 @@ Add focused tests for new behavior and regressions, including older project data
 
 `npm run build` copies the shared editor and core to `dist/`. When adding a browser module, update the desktop resource allowlist in `apps/desktop/window.cjs` as needed so it loads in the sandboxed renderer.
 
+<details>
+<summary>Visual example · Studio growth timeline</summary>
+
+Check the order of stages and the continuity of the silhouette.
+
+![Studio growth timeline](docs/images/growth-timeline.png)
+
+</details>
+
 ## Git and publishing
 
 - Before editing, check the branch, checkout path, and working-tree status. Keep unrelated changes out of the commit. Use an isolated worktree if existing work conflicts with the task.
 - Create new feature branches from the latest `develop`. Use `origin/develop` if the local `develop` contains unpublished work.
-- Name new task branches `<agent-name>/<task-slug>`. Use your own lowercase agent name as the prefix. For example, Codex uses `codex/add-stem-generator`, Claude uses `claude/add-stem-generator`, Grok uses `grok/add-stem-generator`, and Genesys uses `genesys/add-stem-generator`. Follow an explicit branch name from the owner when one is provided.
+- Name branches `<agent-name>/<task-slug>` using the lowercase agent name, unless the owner supplies a name.
 - Make small, scoped commits after local verification. Keep the repository's Git author configuration and use its saved Codex approvals when applicable.
-- Start every commit message subject with your own lowercase agent name, a colon, and a space, followed by a short summary. For example, Claude writes `claude: add WebGPU viewport`, Codex writes `codex: add stem generator`, and Grok writes `grok: fix leaf UVs`. Humans may omit the prefix.
-- Use the same prefix for everything you write on GitHub: pull request titles, reviews, review comments, and issue comments. For example, a review from Claude starts `claude: Looks right, but needs CI before merging`. Keep Markdown valid after the prefix: write `claude: **Summary**` rather than `claude: ## Summary`.
-- Delete a pull request's head branch once it is merged. If you opened the pull request, delete the branch after the merge (`git push origin --delete <branch>`) unless GitHub already removed it; if your environment cannot delete branches, say so when you report the merge so the owner can. Never delete `develop`, `main`, or a branch whose pull request is still open, and leave other agents' and people's branches to them.
+- Prefix commit subjects, PR titles, reviews and comments with the lowercase agent name, a colon and a space. Humans may omit the commit prefix. Keep Markdown valid after the prefix, as in `codex: **Summary**`.
+- After your PR merges, delete only its own task branch if GitHub has not removed it. Report any branch you cannot delete. Never delete integration, release, unmerged or other contributors' branches.
 - Keep generated builds, downloaded dependencies, simulator output, and temporary exports out of Git. Commit README screenshots when they are requested documentation assets.
 - Keep commits local during the current local-testing phase. Confirm the correct destination when publishing is requested. A push to `origin/develop` can trigger desktop builds and mobile simulator jobs.
