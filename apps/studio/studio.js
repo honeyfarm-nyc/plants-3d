@@ -14,6 +14,8 @@ import { textureModes } from "./core/textures.js";
 import { createViewport } from "./viewport.js";
 import { foliageTints, seasonNames } from "./core/season.js";
 
+import { preferred, search } from "./core/catalog.js";
+
 const element = id => document.getElementById(id);
 const canvas = element("view");
 const overlay = canvas.getContext("2d");
@@ -64,23 +66,66 @@ const engine = window.plantsEngine && {
 const backendPicker = element("compute-backend");
 backendPicker.hidden = !engine;
 backendPicker.onchange = refresh;
+let refreshCatalog = () => {};
 if (window.plantsEngine?.pf2b) {
   const button = element("pf2b");
   button.hidden = false;
   element("pf2b-options").hidden = false;
   button.textContent = window.plantsEngine.dedicatedPF2B ? "Generate from TPF" : "Export PF2B plant";
-  button.onclick = async () => {
-    button.disabled = true;
-    status("Waiting for a plant from the PF2B bridge…");
+  const savePlant = element("catalog-export");
+  button.onclick = () => generateInstalled();
+  async function generateInstalled(id) {
+    savePlant.disabled = button.disabled = true;
+    status("Preparing PlantFactory export…");
     try {
-      const folder = await window.plantsEngine.pf2b(state.seed, state.season, element("pf2b-lods").checked);
+      const folder = await window.plantsEngine.pf2b(state.seed, state.season, element("pf2b-lods").checked, id);
       status(folder ? "PF2B export saved in " + folder : "PF2B export canceled");
     } catch (error) {
       status(error.message);
     } finally {
-      button.disabled = false;
+      savePlant.disabled = button.disabled = false;
     }
-  };
+  }
+  if (window.plantsEngine.catalog && window.plantsEngine.dedicatedPF2B) {
+    const query = element("catalog-search"), level = element("catalog-detail");
+    const choice = element("catalog-results"), info = element("catalog-info");
+    const prefer = element("prefer-installed"), scan = element("catalog-refresh");
+    let rows = [], previous;
+    element("installed-plants").hidden = false;
+    try { prefer.checked = localStorage.getItem("prefer-installed") !== "false"; } catch {}
+    function describe() {
+      const item = rows.find(row => row.id === choice.value);
+      savePlant.textContent = item ? "Export installed FBX" : "Export native GLB";
+      info.textContent = item ? item.library + " · " + item.category + " · " + item.name +
+        " · Native preview and edits are separate." : rows.length + " installed · Using native editor plant";
+    }
+    function list() {
+      const results = search(rows, query.value, level.value);
+      const auto = prefer.checked && preferred(results, state.species, level.value);
+      choice.replaceChildren(new Option("Native editor plant", ""), ...results.map(row =>
+        new Option([row.name, row.detail, row.library].filter(Boolean).join(" · "), row.id)));
+      choice.value = auto?.id || "";
+      describe();
+    }
+    refreshCatalog = () => {
+      const key = JSON.stringify(state.species);
+      if (key !== previous) { previous = key; query.value = ""; list(); }
+    };
+    scan.onclick = async () => {
+      scan.disabled = savePlant.disabled = true;
+      try { rows = await window.plantsEngine.catalog(); list(); }
+      catch (error) { info.textContent = error.message; }
+      finally { scan.disabled = savePlant.disabled = false; }
+    };
+    query.oninput = level.onchange = list;
+    choice.onchange = describe;
+    prefer.onchange = () => {
+      try { localStorage.setItem("prefer-installed", String(prefer.checked)); } catch {}
+      list();
+    };
+    savePlant.onclick = () => choice.value ? generateInstalled(choice.value) : exportTree("glb");
+    scan.onclick();
+  }
 }
 let selection = "trunk";
 let stage = 0;
@@ -147,6 +192,7 @@ async function pumpPreview() {
 }
 
 function refresh() {
+  refreshCatalog();
   for (const [node, sources] of Object.entries(connections)) {
     element("source-" + node).textContent = sources[state.graph[node]];
   }

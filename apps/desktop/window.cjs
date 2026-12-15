@@ -5,7 +5,7 @@ const { rustEnginePath, rustWorker, wasmWorker } = require("./engine-worker.cjs"
 
 const studioURL = "plants://studio/index.html";
 
-const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/textures.js", "/core/images.js", "/core/node-presets.js", "/core/errors.js", "/core/presets.js", "/core/season.js", "/core/surfaces.js", "/core/engine-wasm.js", "/core/mesh-frame.js", "/core/engine.js", "/core/plants-engine.wasm", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/usd.js", "/core/environment.js"]);
+const files = new Set(["/index.html", "/studio.css", "/studio.js", "/scene-controls.js", "/viewport.js", "/core/catalog.js", "/core/textures.js", "/core/images.js", "/core/node-presets.js", "/core/errors.js", "/core/presets.js", "/core/season.js", "/core/surfaces.js", "/core/engine-wasm.js", "/core/mesh-frame.js", "/core/engine.js", "/core/plants-engine.wasm", "/core/project.js", "/core/authoring.js", "/core/tree.js", "/core/glb.js", "/core/usd.js", "/core/environment.js"]);
 protocol.registerSchemesAsPrivileged([
   { scheme: "plants", privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ]);
@@ -15,7 +15,13 @@ function registerStudio() {
   const validator = import(pathToFileURL(path.join(coreDirectory, "project.js")).href);
   const generation = import(pathToFileURL(path.join(coreDirectory, "generation.js")).href);
   const workers = {};
-  ipcMain.handle("plants:pf2b", async (event, seed, season, lods) => {
+  const catalog = require("./catalog.cjs");
+  ipcMain.handle("plants:catalog", async event => {
+    if (event.senderFrame?.url !== studioURL || event.senderFrame !== event.sender.mainFrame)
+      throw new Error("Plants 3D editor required");
+    return (await catalog.discover()).map(({ file, ...entry }) => entry);
+  });
+  ipcMain.handle("plants:pf2b", async (event, seed, season, lods, id) => {
     if (event.senderFrame?.url !== studioURL || event.senderFrame !== event.sender.mainFrame)
       throw new Error("Plants 3D editor required");
     const pf2b = require("./pf2b.cjs");
@@ -24,7 +30,7 @@ function registerStudio() {
     const options = { lods: lods === true };
     const isolated = process.platform === "win32" && process.env.PLANTS_3D_PF2B_BRIDGE !== "1";
     if (isolated || process.env.PLANTS_3D_PF2B_DEDICATED === "1") {
-      const plant = await dialog.showOpenDialog(owner, {
+      const plant = id ? { filePaths: [(await catalog.resolve(id)).file] } : await dialog.showOpenDialog(owner, {
         title: isolated ? "Generate with PF2B in a private session" : "Load into dedicated PF2B session (replaces current plant)",
         defaultPath: path.join(process.env.ProgramData || "C:/ProgramData", "e-onsoftware", "PlantCatalog"),
         properties: ["openFile"], filters: [{ name: "PlantFactory", extensions: ["tpf"] }]
