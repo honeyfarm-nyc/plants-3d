@@ -1,27 +1,12 @@
 # Plants 3D Studio
 
-Plants 3D Studio is a procedural vegetation authoring tool for artists and
-technical users who need editable plants for environments, games, animation,
-or architectural visualization. Generate a tree, adjust its trunk, branches,
-twigs, and leaves, then save the editable project or export a Y-up OBJ, GLB, or USD in meters.
-Generators, scene inputs, and individual branch edits share one project format
-across desktop, mobile, and automated production workflows.
+Create a plant, shape individual branches and export a Y-up OBJ, GLB or USD in meters.
+Use the same editable project on desktop, mobile and the command line.
+
+[Download Studio](#download) · [Run the CLI](#command-line) · [Use the JavaScript package](#javascript-package)
 
 On Windows, [PlantFactory through PF2B](docs/pf2b.md) is an optional desktop
 and CLI source for single or multi-resolution FBX exports in an isolated worker or existing bridge session.
-
-## Draft from a brief with Ollama
-
-Requires Node.js 22+. Ollama chooses from the installed species presets and proposes mature height, maturity and crown spread. The project CLI writes a normal editable plant. Open the result in Studio or export it with `node apps/cli/main.js export --project birch.plants.json --output birch.glb`.
-
-From the source checkout, use Python 3.11+ and a running local Ollama with a model that supports structured output. The default is `gemma3:4b`. Choose an installed local model with `--model`.
-
-```sh
-python scripts/ollama_draft.py --models
-python scripts/ollama_draft.py "A mature silver birch 5 metres tall with a narrow crown" --output birch.plants.json
-```
-
-The helper sends the brief and allowed settings to `127.0.0.1:11434` using only `GET /v1/models` and `POST /v1/chat/completions`. It never downloads a model or falls back to another service. Omit `--output` for JSON on stdout. Existing files are never overwritten. Save the draft to reproduce the settings. Run `python scripts/test_ollama_draft.py` for offline checks.
 
 ## Authorship
 
@@ -255,6 +240,9 @@ entries `"nodePresets": ["daisy-heads", "my-twigs.json"]`. A preset file looks l
 
 ### Growth forms
 
+<details>
+<summary>Growth settings by plant type</summary>
+
 The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) picks the plant's structure:
 
 - `woody` (default): trunk, branches, and twigs for trees and shrubs.
@@ -332,7 +320,12 @@ Each form has a library preset: `feather-reed-grass`, `lady-fern`, `echeveria`, 
 `scarlet-runner-bean`, and `common-ivy`. Projects, the CLI, and exports stay in metres, for example
 `node apps/cli/main.js export --form rosette --height 0.02 --leaves 24 --leaf-size 0.15 --output rosette.glb`.
 
+</details>
+
 ### Flowers
+
+<details>
+<summary>Flower shapes and controls</summary>
 
 The **Flowers** node (`--inflorescence`, `"inflorescence"` in a project) adds flowers at the shoot tips: every
 shoot of a soft stem, the terminal shoots of a woody plant, or a flowering stalk (`stalkLength`) that rises from a
@@ -368,7 +361,12 @@ and `flowerFlare` (0–1) turns the rim and lobe tips outward. Shaped flowers ge
 `centerColor`, and the corolla exports as its own opaque, double-sided **Corollas** material (OBJ group `Corolla`).
 Composite heads ignore the shape.
 
+</details>
+
 ### Leaves and fruit
+
+<details>
+<summary>Leaf and fruit controls</summary>
 
 **Leaf shape** (`leafShape`) replaces the classic leaf card with a shaped blade: `elliptic`, `ovate`, `obovate`,
 `lanceolate`, `linear`, `needle`, `round`, `cordate` (heart), or `lobed` (oak, maple). For any other outline, give
@@ -386,6 +384,8 @@ set).
 **Materials** stay assigned in every export. GLB writes one primitive per material: **Bark**, **Foliage**,
 **Petals**, **Flower centres**, and **Fruit** (only the ones the plant uses, after Bark and Foliage). An OBJ written to
 a file gets a matching `.mtl` library next to it, and each group selects its material with `usemtl`.
+
+</details>
 
 ### Studio walkthrough
 
@@ -422,6 +422,19 @@ an iOS Simulator app. Pushing a version tag (`git tag v0.3.0 && git push origin 
 desktop bundles as a GitHub release, which the [Download](#download) section links to. Store releases and signed
 device packages are planned.
 
+## Draft from a brief with Ollama
+
+Requires Node.js 22+. Ollama chooses from the installed species presets and proposes mature height, maturity and crown spread. The project CLI writes a normal editable plant. Open the result in Studio or export it with `node apps/cli/main.js export --project birch.plants.json --output birch.glb`.
+
+From the source checkout, use Python 3.11+ and a running local Ollama with a model that supports structured output. The default is `gemma3:4b`. Choose an installed local model with `--model`.
+
+```sh
+python scripts/ollama_draft.py --models
+python scripts/ollama_draft.py "A mature silver birch 5 metres tall with a narrow crown" --output birch.plants.json
+```
+
+The helper sends the brief and allowed settings to `127.0.0.1:11434` using only `GET /v1/models` and `POST /v1/chat/completions`. It never downloads a model or falls back to another service. Omit `--output` for JSON on stdout. Existing files are never overwritten. Save the draft to reproduce the settings. Run `python scripts/test_ollama_draft.py` for offline checks.
+
 ## JavaScript package
 
 The engine, presets, and exporters are packaged for Node.js and browsers as
@@ -432,6 +445,9 @@ See [docs/library.md](docs/library.md) for the API and compatibility policy.
 and publishes it, after approval, when a `library-v<version>` tag is pushed.
 
 ## Command line
+
+<details>
+<summary>Project, export and generation commands</summary>
 
 The CLI is designed to be called by AI agents as well as people. Agents should
 start with [llms.txt](llms.txt), the [agent guide](docs/agents-guide.md), and the
@@ -529,6 +545,8 @@ the bundled WebAssembly engine. Use `--backend js` with the main CLI to
 choose WebAssembly explicitly. Check the JSON result for `backend`
 (`rust` or `rust-wasm`) and `warnings`. The standalone pair exporter
 chooses this backend automatically and closes the worker after both exports.
+
+</details>
 
 ## GPU generation
 
