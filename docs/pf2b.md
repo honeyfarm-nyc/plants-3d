@@ -47,3 +47,30 @@ With both bridge settings the desktop button becomes **Generate from TPF**. Pick
 - The host searches the Blender user extensions folders under APPDATA. Set PLANTS_3D_PF2B to a trusted absolute extension directory to override discovery. The extension and catalog are never bundled.
 - Each job creates a unique PF2B-* directory. Preserve the FBX, its JSON sidecar, any exported texture files and the plants-3d.json receipt together. The receipt requires a matching bridge sidecar and basic FBX header and length checks. It does not certify visual quality, texture completeness or redistribution rights. Failed jobs can leave partial files without a receipt.
 - The default tests check missing bridges and missing outputs. With Python available, TEST_INSTALLED_PF2B=1 also exercises the installed exporter using simulated PlantFactory calls. This test does not generate a real plant.
+
+## Installed plant preference
+
+The desktop editor scans PlantCatalog and PlantFactory/Species under
+ProgramData/e-onsoftware when it can load a TPF in an isolated or dedicated
+session. Use PLANTS_3D_CATALOG and PLANTS_3D_SPECIES for alternate roots.
+Rescan after installing assets. Discovery does not start PlantFactory.
+The Installed plants panel prefers an exact scientific or common name match.
+It prefers HD over LD and RT within the same catalog. Change the detail
+filter or select an entry by hand. Search does not automatically pick a
+different species. Turn off the preference to keep native selection.
+
+Use the panel export button for this choice. The ordinary editor preview,
+animation and GLB/OBJ/USD export controls always use native geometry. A
+PlantFactory choice exports FBX via PF2B using the seed and season. Native
+edits do not alter an installed TPF. A failed PF2B job reports the error.
+
+    node apps/cli/catalog.js --search willow
+    node apps/cli/catalog.js --detail LD --search trees
+    node apps/cli/catalog.js --preset weeping-willow
+    node apps/cli/catalog.js --preset weeping-willow --output dist --seed 84 --day 185
+    node apps/cli/catalog.js --id ID_FROM_SEARCH --output dist --lods
+
+Omit --output to inspect without generating. A preset with no installed
+match falls back to native GLB. PF2B-specific options --day and --lods
+require a matching model. Export by ID requires a currently installed model.
+The CLI returns local paths. Keep results and library files private.

@@ -53,6 +53,18 @@
     </section>
   </section>
   <aside>
+    <details id="installed-plants" class="scene-panel" hidden open>
+      <summary>Installed plants</summary>
+      <label><input id="prefer-installed" type="checkbox" checked> Prefer installed matches</label>
+      <input type="search" id="catalog-search" aria-label="Search installed plants" placeholder="Species or category">
+      <select id="catalog-detail" aria-label="Source detail">
+        <option value="">All detail levels</option><option>HD</option><option>LD</option><option>RT</option>
+      </select>
+      <select id="catalog-results" aria-label="Installed plant"></select>
+      <div id="catalog-info" role="status"></div>
+      <button id="catalog-export" type="button" disabled>Export plant</button>
+      <button id="catalog-refresh" type="button">Rescan</button>
+    </details>
     <h2 id="stage-title">Trunk</h2><div id="parameters"></div>
     <details class="scene-panel">
       <summary>Node presets</summary>
