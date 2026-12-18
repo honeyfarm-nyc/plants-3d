@@ -94,17 +94,21 @@ python scripts/test_ollama_draft.py
 
 ## Git and publishing
 
-- Before editing, check the branch, checkout path and working-tree status. Keep unrelated changes out of the commit;
-  use an isolated worktree if existing work conflicts.
-- Branch from the latest `develop` (use `origin/develop` if local `develop` has unpublished work).
-- Name branches `<agent-name>/<task-slug>` using the lowercase agent name, unless the owner supplies a name.
-- Make small, scoped commits after local verification. Keep the repository's Git author configuration and use its
-  saved Codex approvals when applicable.
-- Prefix commit subjects, PR titles, reviews and comments with the lowercase agent name, a colon and a space. Humans
-  may omit the commit prefix. Keep Markdown valid after the prefix, as in `codex: **Summary**`.
-- After your PR merges, delete only its own task branch if GitHub has not removed it. Report any branch you cannot
-  delete. Never delete integration, release, unmerged or other contributors' branches.
+- Before editing, check the checkout path, branch and working-tree status, and look for open issues, branches or pull
+  requests that already cover the task. Keep unrelated changes out of commits; use an isolated worktree if existing
+  work conflicts.
+- Branch from the latest `origin/develop` as `<agent-name>/<task-slug>` using the lowercase agent name, unless the
+  owner names a branch.
+- Make small, scoped commits after local verification and keep the repository's configured Git author.
+- Prefix commit subjects, issue and PR titles, reviews and comments with the lowercase agent name, a colon and a space,
+  for example `claude: fix subtitle timing`. Humans may omit the commit prefix. Keep Markdown valid after the prefix.
+- Open pull requests against `develop` as ready for review, never as drafts, and list the checks you ran.
+- Merge your pull request into `develop` once its checks pass. If CI cannot run, merge after local verification and
+  say why in the PR. Never target or merge into `main` from a task branch: `main` changes only through a release the
+  owner requests.
+- After the merge, delete only your own task branch if GitHub hasn't. Never delete `develop`, `main`, unmerged or
+  other contributors' branches.
+- Codex sessions may use the repository's saved Codex approvals.
+- A push to `origin/develop` can trigger desktop builds and mobile simulator jobs.
 - Keep generated builds, dependencies, simulator output and temporary exports out of Git. Commit README screenshots
   when they are requested documentation assets.
-- Keep commits local during the current local-testing phase and confirm the destination when publishing is
-  requested: a push to `origin/develop` can trigger desktop builds and mobile simulator jobs.
