@@ -1,0 +1,6 @@
+# Generated and bulky files. Agent searches (ripgrep) skip these; open one directly or use `rg -uu`.
+*.lock
+package-lock.json
+pnpm-lock.yaml
+*.min.js
+*.map

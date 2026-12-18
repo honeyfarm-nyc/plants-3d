@@ -1,0 +1,26 @@
+name: Doc budget
+# Keeps README.md under 8 KB and AGENTS.md under 3 KB so agents read less before each task. Put detail in docs/.
+on:
+  pull_request:
+    paths: ["README.md", "AGENTS.md", ".github/workflows/doc-budget.yml"]
+  push:
+    branches: [develop]
+    paths: ["README.md", "AGENTS.md", ".github/workflows/doc-budget.yml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check sizes
+        run: |
+          status=0
+          for entry in README.md:8192 AGENTS.md:3072; do
+            file=${entry%%:*}; limit=${entry##*:}
+            [ -f "$file" ] || continue
+            size=$(wc -c < "$file")
+            if [ "$size" -gt "$limit" ]; then
+              echo "::error file=$file::$file is $size bytes; keep it under $limit and move detail to docs/"
+              status=1
+            fi
+          done
+          exit $status
