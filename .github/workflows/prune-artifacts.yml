@@ -1,0 +1,49 @@
+name: Prune build artifacts
+
+# Keep only the newest two artifacts of each name so build uploads cannot
+# fill the account's shared artifact storage. Runs after each build workflow.
+on:
+  workflow_run:
+    workflows: ['Application packages', 'npm package']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: prune-artifacts
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          KEEP: '2'
+        with:
+          script: |
+            const keep = Number(process.env.KEEP);
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, { ...repo, per_page: 100 });
+            const byName = new Map();
+            for (const artifact of artifacts) {
+              if (artifact.expired) continue;
+              if (!byName.has(artifact.name)) byName.set(artifact.name, []);
+              byName.get(artifact.name).push(artifact);
+            }
+            let removed = 0;
+            for (const list of byName.values()) {
+              list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+              for (const old of list.slice(keep)) {
+                try {
+                  await github.rest.actions.deleteArtifact({ ...repo, artifact_id: old.id });
+                  removed += 1;
+                } catch (error) {
+                  if (error.status !== 404) throw error;  // already removed by a concurrent run
+                }
+              }
+            }
+            core.info(`Removed ${removed} artifacts; kept the newest ${keep} of each of ${byName.size} names.`);
