@@ -2,6 +2,8 @@
 
 Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI share the same project format, modeling engine, and exporters.
 
+[Project overview](README.md) · [Local verification](#local-verification) · [Git and publishing](#git-and-publishing)
+
 ## Code map
 
 | Path | Responsibility |
@@ -33,6 +35,8 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 | `apps/cli/main.js` | Headless project editing, inspection, growth sampling, and export; `--json` envelopes |
 | `apps/cli/spec.js` | `generate` command: JSON specs, preset × seed batches, variants, path templates, triangle budgets, previews, forests (placements and instanced scenes), and reproducible manifests |
 | `apps/cli/mcp.js` | `mcp` command: stdio Model Context Protocol server with describe, generate, render, and inspect tools |
+| `apps/cli/detail-pair.js` | Static full and distant GLB export through the shared job runner, plus a hashed pair manifest |
+| `scripts/ollama_draft.py` | Local OpenAI-compatible Ollama helper that passes proposed settings through the project CLI |
 | `apps/cli/engine.js` | CLI generation backends: native Rust worker, else in-process WebAssembly |
 | `apps/desktop/` | Electron shell, sandboxed IPC, and engine workers (native Rust process or WebAssembly worker thread) |
 | `android/`, `ios/` | Capacitor app wrappers for the same Studio build |
@@ -55,24 +59,46 @@ Plants 3D Studio is a procedural vegetation authoring app. The editor and CLI sh
 
 ## Local verification
 
-From the repository root, run the local unit tests with Node.js.
+Use Node.js 22+ at the repository root. The focused command checks the
+detail pair, worker selection and documented agent examples. The full suite
+also starts CLI subprocesses. The Python tests mock Ollama.
 
 ```sh
-node --test tests/core.test.js tests/authoring.test.js tests/export.test.js tests/textures.test.js tests/agent-cli.test.js tests/render.test.js tests/generate.test.js tests/mcp.test.js tests/agent-docs.test.js tests/rust-engine.test.js tests/presets.test.js tests/season.test.js tests/generation-backend.test.js tests/herbaceous.test.js tests/flowers.test.js tests/leaves-fruit.test.js tests/forms.test.js tests/forest.test.js tests/billboard-wind.test.js tests/library.test.js tests/usd.test.js tests/crown.test.js tests/light.test.js tests/roots.test.js tests/palms.test.js tests/cacti.test.js tests/bamboo.test.js tests/colliders.test.js tests/glb-compact.test.js tests/images.test.js tests/node-presets.test.js tests/mesh-frame.test.js tests/impostor.test.js tests/bark.test.js
+node --test tests/detail-pair.test.js tests/generation-backend.test.js tests/agent-docs.test.js
+npm test
+python scripts/test_ollama_draft.py
 ```
 
-`npm test` also includes local CLI subprocess tests. Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.
+Keep the Ollama helper on localhost using only `GET /v1/models` and
+`POST /v1/chat/completions`. Validate proposals through the same project
+path as hand-authored settings. Keep model access out of the engine and
+release CLI workers in a finally block.
+
+For detail changes, test preset and saved-project inputs in fresh output
+folders. Preserve one seed, age and transform across both levels. Check
+triangle reduction and file hashes. Keep the pair unapproved until visual
+review. Do not commit generated GLBs or manifests.
+
+Add focused tests for new behavior and regressions, including older project data when it is affected. Keep desktop smoke tests, Blender runs, platform packages, and Android/iOS simulator cycles paused unless the owner requests them.
 
 `npm run build` copies the shared editor and core to `dist/`. When adding a browser module, update the desktop resource allowlist in `apps/desktop/window.cjs` as needed so it loads in the sandboxed renderer.
+
+<details>
+<summary>Visual example · Studio growth timeline</summary>
+
+Check the order of stages and the continuity of the silhouette.
+
+![Studio growth timeline](docs/images/growth-timeline.png)
+
+</details>
 
 ## Git and publishing
 
 - Before editing, check the branch, checkout path, and working-tree status. Keep unrelated changes out of the commit. Use an isolated worktree if existing work conflicts with the task.
 - Create new feature branches from the latest `develop`. Use `origin/develop` if the local `develop` contains unpublished work.
-- Name new task branches `<agent-name>/<task-slug>`. Use your own lowercase agent name as the prefix. For example, Codex uses `codex/add-stem-generator`, Claude uses `claude/add-stem-generator`, Grok uses `grok/add-stem-generator`, and Genesys uses `genesys/add-stem-generator`. Follow an explicit branch name from the owner when one is provided.
+- Name branches `<agent-name>/<task-slug>` using the lowercase agent name, unless the owner supplies a name.
 - Make small, scoped commits after local verification. Keep the repository's Git author configuration and use its saved Codex approvals when applicable.
-- Start every commit message subject with your own lowercase agent name, a colon, and a space, followed by a short summary. For example, Claude writes `claude: add WebGPU viewport`, Codex writes `codex: add stem generator`, and Grok writes `grok: fix leaf UVs`. Humans may omit the prefix.
-- Use the same prefix for everything you write on GitHub: pull request titles, reviews, review comments, and issue comments. For example, a review from Claude starts `claude: Looks right, but needs CI before merging`. Keep Markdown valid after the prefix: write `claude: **Summary**` rather than `claude: ## Summary`.
-- Delete a pull request's head branch once it is merged. If you opened the pull request, delete the branch after the merge (`git push origin --delete <branch>`) unless GitHub already removed it; if your environment cannot delete branches, say so when you report the merge so the owner can. Never delete `develop`, `main`, or a branch whose pull request is still open, and leave other agents' and people's branches to them.
+- Prefix commit subjects, PR titles, reviews and comments with the lowercase agent name, a colon and a space. Humans may omit the commit prefix. Keep Markdown valid after the prefix, as in `codex: **Summary**`.
+- After your PR merges, delete only its own task branch if GitHub has not removed it. Report any branch you cannot delete. Never delete integration, release, unmerged or other contributors' branches.
 - Keep generated builds, downloaded dependencies, simulator output, and temporary exports out of Git. Commit README screenshots when they are requested documentation assets.
 - Keep commits local during the current local-testing phase. Confirm the correct destination when publishing is requested. A push to `origin/develop` can trigger desktop builds and mobile simulator jobs.

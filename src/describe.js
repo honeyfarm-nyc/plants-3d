@@ -1,5 +1,5 @@
 // Machine-readable catalogue and JSON Schema of the project format, for AI agents and tools.
-import { barkStyles, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
+import { barkStyles, branchLevelFields, branchProfiles, categories, connections, defaultGraph, leafSources, fields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, inflorescences, leafShapes, materials, phyllotaxes, presets, crowns, crownShapes } from "./project.js";
 import { nodePresets } from "./node-presets.js";
 import { errorCodes, exitCodes } from "./errors.js";
 import { textureModes } from "./textures.js";
@@ -39,6 +39,7 @@ const descriptions = {
   stalkLength: "Length of the flowering stalk that rises from a rosette, in metres. Other forms flower at their shoot tips.",
   petiole: "Leaf stalk length as a fraction of the blade length (shaped leaves; 0 = sessile).",
   leafDroop: "Blade curvature for shaped leaves: positive bends the tip down (up to 1), negative curls it up.",
+  leafFacing: "For woody plants, biases leaves to extend away from the trunk, with their upper surfaces angled toward the sky and crown exterior.",
   leafFold: "Midrib fold for shaped leaves: positive raises the edges (V-fold), negative domes the blade (convex succulent leaves).",
   serration: "Toothed leaf margin depth for shaped leaves, 0-1.",
   clusters: "Flower and fruit clusters per flowering shoot: 1 at the tip only; more are spread down the shoot (blossom along branches).",
@@ -58,6 +59,8 @@ const descriptions = {
   rootFlare: "Woody trunks only: how much the trunk widens where it meets the ground (0 none, 1 about 2.4 times the radius at the base).",
   roots: "Woody plants only: roots root-1 … root-N running out over the ground from the trunk base (0 none). They can be pruned, pinned, bent and given spines like branches; set weld to blend them into the trunk.",
   rootSize: "Root base radius as a fraction of the trunk radius.",
+  undergroundRoots: "Number of roots that grow below the soil line. Herbaceous forms use thinner roots for a fibrous root ball.",
+  rootDepth: "Maximum depth of a mature root system in metres. Requires undergroundRoots.",
   rootSpread: "Root length as a multiple of the default (about 9 trunk radii at maturity).",
   buttress: "Buttress roots (0-1): roots start higher on the trunk and are tall, narrow planks near it, as on figs and kapok trees.",
   colliders: "Collision capsules for game engines (0 none, up to 64): the thickest wood spans, largest first. GLB adds them as static KHR_physics_rigid_bodies nodes with KHR_implicit_shapes capsules (plus mesh extras plants3dColliders); USD as UsdPhysics Capsule prims under /<name>/Colliders. Studio outlines them.",
@@ -111,6 +114,8 @@ export function catalogue() {
     description: "Woody crown generator. procedural: branches, twigs, and twig levels (the classic generator). colonization: space colonization (Runions 2007) grows branches toward attractors scattered in the crownShape envelope (crown radius = 0.3 x height x spread) above crownBase; deterministic for a seed, avoids walls and obstacles, thins under shade, bends with gravity and light. branches, twigs, twigDepth, and curvature do not apply." };
   parameters.crownShape = { flag: "--crown-shape", type: "enum", values: Object.keys(crownShapes), default: "ellipsoid",
     description: "Space-colonization crown envelope: ellipsoid, cone (conifers), dome (flat-bottomed), column (fastigiate), or vase (narrow base, wide top)." };
+  parameters.branchProfile = { flag: "--branch-profile", type: "enum", values: Object.keys(branchProfiles), default: "classic",
+    description: "Primary branch length profile for procedural woody crowns with branchLevels." };
   parameters.leafShape = { flag: "--leaf-shape", type: "enum", values: Object.keys(leafShapes), default: "card",
     description: "Leaf outline. card is the classic four-point card (cheapest); the others are shaped blades sized by leafSize and leafWidth that support petiole, leafDroop, leafFold, and serration." };
   parameters.leafProfile = { flag: "--leaf-profile", type: "array", items: "number 0-1", minItems: 2, maxItems: 16, default: [],
@@ -138,6 +143,7 @@ export function catalogue() {
     description: "Imported PNG or JPEG textures by slot: bark, barkNormal, leaf, leafNormal, petal, petalNormal. Each value is a data:image/png or data:image/jpeg base64 URL (embedded) or a .png/.jpg/.jpeg path, resolved relative to the project file (CLI flags: relative to the working directory; when --output writes a project, paths are stored relative to it). Colour images replace the procedural texture of their surface and show at full colour (the bark, leaf or flower colour no longer tints them); leaf and petal images use their alpha channel as the cut-out, so use PNGs with transparency. Normal maps use the glTF/OpenGL convention (green up). Bark tiling: barkTileU, barkTileV, barkOffsetU, barkOffsetV. GLB embeds the images; PNG previews show embedded PNGs only." };
   return {
     tool: "plants-3d",
+    optionalDraft: "python scripts/ollama_draft.py BRIEF [--model ID] [--output FILE.json] or --models (local Ollama)",
     version: cliVersion,
     units: "metres, Y-up",
     negativeValues: "Pass negative numbers with an equals sign, e.g. --gravity=-0.5 or --seed=-7.",
@@ -250,8 +256,8 @@ const vector = { type: "array", items: { type: "number", minimum: -300, maximum:
 const point = { type: "array", items: { type: "number", minimum: -500, maximum: 500 }, minItems: 3, maxItems: 3 };
 // Twig numbers above 3 and levels below 4 come from space-colonization crowns; regrowth shoots sprout from cuts.
 const shoot = "(?:/(?:twig-[1-9][0-9]{0,2}|regrowth-[12]))";
-const segment = "^(?:branch-[1-9][0-9]{0,2}" + shoot + "{0,12}|root-[1-9][0-9]?|trunk" + shoot + "{1,12})$";
-const segmentOrTrunk = segment.replace("(?:branch-", "(?:trunk|branch-");
+const segment = "^(?:(?:branch|drawn)-[1-9][0-9]{0,2}" + shoot + "{0,12}|root-[1-9][0-9]?|trunk" + shoot + "{1,12})$";
+const segmentOrTrunk = segment.replace("^(?:", "^(?:trunk|");
 
 export function schema() {
   const properties = { version: { const: 1 } };
@@ -276,7 +282,16 @@ export function schema() {
   properties.form = { enum: Object.keys(forms), default: "woody", description: "Growth form: woody, stem (soft herbaceous stem), or rosette (basal rosette)." };
   properties.inflorescence = { enum: Object.keys(inflorescences), default: "none", description: "Flower arrangement at the shoot tips." };
   properties.crown = { enum: Object.keys(crowns), default: "procedural", description: "Woody crown generator." };
+  properties.branchLevels = { type: "array", minItems: 1, maxItems: 4,
+    description: "Optional levels for a woody procedural crown, starting with branches on the trunk. At most 16,000 branches across all levels.",
+    items: { type: "object", additionalProperties: false, required: Object.keys(branchLevelFields), properties: branchLevelFields } };
   properties.crownShape = { enum: Object.keys(crownShapes), default: "ellipsoid", description: "Space-colonization crown envelope." };
+  properties.branchProfile = { enum: Object.keys(branchProfiles), default: "classic",
+    description: "Primary branch length profile for procedural woody crowns with branchLevels." };
+  properties.trunkFork = { type: "object", additionalProperties: false, required: ["height", "angle"],
+    description: "Fork a woody procedural trunk into two leaders when branchLevels is set.",
+    properties: { height: { type: "number", minimum: 0.1, maximum: 0.85, description: "Fork height as a fraction of total height." },
+      angle: { type: "number", minimum: 5, maximum: 100, description: "Spread between leaders in degrees." } } };
   properties.leafShape = { enum: Object.keys(leafShapes), default: "card", description: "Leaf outline: card or a shaped blade." };
   properties.leafProfile = { type: "array", items: { type: "number", minimum: 0, maximum: 1 }, maxItems: 16, default: [],
     description: "Custom leaf outline half-widths, base to tip (2-16 values, or empty)." };
@@ -309,6 +324,16 @@ export function schema() {
   properties.graph = { type: "object", additionalProperties: false, properties: Object.fromEntries(
     Object.entries(connections).map(([node, sources]) => [node, { enum: Object.keys(sources), default: defaultGraph[node] }])) };
   properties.pruned = { type: "array", items: { type: "string", pattern: segment }, uniqueItems: true };
+  properties.drawnBranches = { type: "array", maxItems: 64, description: "Viewport-authored branches in parent-before-child order.",
+    items: { type: "object", required: ["id", "parent", "attachment", "radius", "points"], properties: {
+      id: { type: "string", pattern: "^drawn-[1-9][0-9]{0,2}$" },
+      parent: { type: "string", pattern: segmentOrTrunk },
+      attachment: { type: "number", minimum: 0, maximum: 1 },
+      radius: { type: "number", minimum: 0.0005, maximum: 2 },
+      points: { type: "array", minItems: 1, maxItems: 6, items: {
+        type: "array", minItems: 3, maxItems: 3, items: { type: "number", minimum: -300, maximum: 300 }
+      } }
+    } } };
   properties.prunedAt = { type: "object", propertyNames: { pattern: segment }, additionalProperties: { type: "number", minimum: 0, maximum: 1 },
     description: "Maturity of each pruning cut; a pruned segment without an entry is cut from the start." };
   properties.pinned = { type: "object", propertyNames: { pattern: segment }, additionalProperties: vector };

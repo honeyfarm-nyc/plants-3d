@@ -1,4 +1,4 @@
-import { applyPreset, barkStyles, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
+import { applyPreset, barkStyles, branchProfiles, categories, centimetreFields, connections, leafSourceAfter, leafSources, fields, formFields, forms, bambooHabits, cactusShapes, flowerShapes, frondTypes, fruitKinds, herbaceousFields, inflorescences, leafShapes, materials, phyllotaxes, presets, project, stages, crowns, crownShapes } from "./core/project.js";
 import { faceGroups, materialColors } from "./core/surfaces.js";
 import { texturePixels } from "./core/textures.js";
 import { decodeResult } from "./core/mesh-frame.js";
@@ -7,12 +7,14 @@ import { imageSlots, isEmbedded } from "./core/images.js";
 import { centerline, generate, mesh, obj, subtract, visibleSegments } from "./core/tree.js";
 import { usda } from "./core/usd.js";
 
-import { editHistory, shapePatch, viewPlaneDelta } from "./core/authoring.js";
+import { editHistory, shapePatch, strokeOffsets, viewPlaneDelta } from "./core/authoring.js";
 import { exportAges, glb } from "./core/glb.js";
 import { sceneControls } from "./scene-controls.js";
 import { textureModes } from "./core/textures.js";
 import { createViewport } from "./viewport.js";
 import { foliageTints, seasonNames } from "./core/season.js";
+
+import { preferred, search } from "./core/catalog.js";
 
 const element = id => document.getElementById(id);
 const canvas = element("view");
@@ -64,6 +66,67 @@ const engine = window.plantsEngine && {
 const backendPicker = element("compute-backend");
 backendPicker.hidden = !engine;
 backendPicker.onchange = refresh;
+let refreshCatalog = () => {};
+if (window.plantsEngine?.pf2b) {
+  const button = element("pf2b");
+  button.hidden = false;
+  element("pf2b-options").hidden = false;
+  button.textContent = window.plantsEngine.dedicatedPF2B ? "Generate from TPF" : "Export PF2B plant";
+  const savePlant = element("catalog-export");
+  button.onclick = () => generateInstalled();
+  async function generateInstalled(id) {
+    savePlant.disabled = button.disabled = true;
+    status("Preparing PlantFactory export…");
+    try {
+      const folder = await window.plantsEngine.pf2b(state.seed, state.season, element("pf2b-lods").checked, id);
+      status(folder ? "PF2B export saved in " + folder : "PF2B export canceled");
+    } catch (error) {
+      status(error.message);
+    } finally {
+      savePlant.disabled = button.disabled = false;
+    }
+  }
+  if (window.plantsEngine.catalog && window.plantsEngine.dedicatedPF2B) {
+    const query = element("catalog-search"), level = element("catalog-detail");
+    const choice = element("catalog-results"), info = element("catalog-info");
+    const prefer = element("prefer-installed"), scan = element("catalog-refresh");
+    let rows = [], previous;
+    element("installed-plants").hidden = false;
+    try { prefer.checked = localStorage.getItem("prefer-installed") !== "false"; } catch {}
+    function describe() {
+      const item = rows.find(row => row.id === choice.value);
+      savePlant.textContent = item ? "Export installed FBX" : "Export native GLB";
+      info.textContent = item ? item.library + " · " + item.category + " · " + item.name +
+        " · Native preview and edits are separate." : rows.length + " installed · Using native editor plant";
+    }
+    function list() {
+      const results = search(rows, query.value, level.value);
+      const auto = prefer.checked && preferred(results, state.species, level.value);
+      choice.replaceChildren(new Option("Native editor plant", ""), ...results.map(row =>
+        new Option([row.name, row.detail, row.library].filter(Boolean).join(" · "), row.id)));
+      choice.value = auto?.id || "";
+      describe();
+    }
+    refreshCatalog = () => {
+      const key = JSON.stringify(state.species);
+      if (key !== previous) { previous = key; query.value = ""; list(); }
+    };
+    scan.onclick = async () => {
+      scan.disabled = savePlant.disabled = true;
+      try { rows = await window.plantsEngine.catalog(); list(); }
+      catch (error) { info.textContent = error.message; }
+      finally { scan.disabled = savePlant.disabled = false; }
+    };
+    query.oninput = level.onchange = list;
+    choice.onchange = describe;
+    prefer.onchange = () => {
+      try { localStorage.setItem("prefer-installed", String(prefer.checked)); } catch {}
+      list();
+    };
+    savePlant.onclick = () => choice.value ? generateInstalled(choice.value) : exportTree("glb");
+    scan.onclick();
+  }
+}
 let selection = "trunk";
 let stage = 0;
 let yaw = 0.6;
@@ -72,6 +135,7 @@ let zoom = 1;
 let pickSegments = [];
 let down;
 let editShape = false;
+let drawBranch = false;
 let handles = [];
 let viewScale = 1;
 const history = editHistory();
@@ -128,6 +192,7 @@ async function pumpPreview() {
 }
 
 function refresh() {
+  refreshCatalog();
   for (const [node, sources] of Object.entries(connections)) {
     element("source-" + node).textContent = sources[state.graph[node]];
   }
@@ -308,10 +373,16 @@ function showStage(index) {
   const choices = { crown: ["Crown generator", crowns], crownShape: ["Crown shape", crownShapes], leafShape: ["Leaf shape", leafShapes], phyllotaxis: ["Leaf arrangement", phyllotaxes], fruit: ["Fruit", fruitKinds], flowerShape: ["Flower shape", flowerShapes], frondType: ["Frond type", frondTypes], cactusShape: ["Cactus shape", cactusShapes], bambooHabit: ["Bamboo habit", bambooHabits], barkStyle: ["Bark style", barkStyles] };
   // Grasses, ferns, succulents, and bulbs use shaped leaves by default.
   const formShaped = ["grass", "fern", "succulent", "bulb"].includes(state.form);
+  const hasBranchLevels = state.form === "woody" && state.crown === "procedural" && state.branchLevels;
+  choices.branchProfile = ["Crown profile", branchProfiles];
   const controls = node.fields.filter(key => (herbaceous || !herbaceousFields.includes(key)) &&
+    (key !== "leafFacing" || state.form === "woody") &&
     (shapedLeaves || formShaped || ![...bladeFields, "leafThickness"].includes(key)) &&
     (!formFields[key] || formFields[key].includes(state.form)) &&
-    (state.crown === "colonization" || !["crownShape", "attractors", "crownBase"].includes(key))).map(key => {
+    (state.crown === "colonization" || !["crownShape", "attractors"].includes(key)) &&
+    (key !== "crownBase" || state.crown === "colonization" || hasBranchLevels) &&
+    (key !== "branchProfile" || hasBranchLevels) &&
+    (!hasBranchLevels || !["branches", "spread", "twigs", "twigDepth"].includes(key))).map(key => {
     if (choices[key]) {
       const [title, table] = choices[key];
       const label = document.createElement("label");
@@ -320,7 +391,7 @@ function showStage(index) {
       const select = document.createElement("select");
       select.id = key;
       select.replaceChildren(...Object.entries(table).map(([value, name]) => new Option(name, value)));
-      select.value = state[key];
+      select.value = state[key] ?? Object.keys(table)[0];
       select.onchange = () => {
         setProject({ ...state, [key]: select.value });
         showStage(stage);
@@ -717,19 +788,52 @@ function draw() {
       }
     }
   }
+  if (down?.stroke) {
+    path(down.stroke.points);
+    graphics.strokeStyle = "#aee28f";
+    graphics.lineWidth = Math.max(2, down.stroke.radius * down.pixels * 2);
+    graphics.stroke();
+  }
 }
 
-function distanceToSegment(x, y, [a, b]) {
+function projectToSegment(x, y, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const squared = dx * dx + dy * dy;
   const t = squared ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / squared)) : 0;
-  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+  const point = [a[0] + t * dx, a[1] + t * dy];
+  return { point, t, distance: Math.hypot(x - point[0], y - point[1]) };
+}
+
+function pickBranch(x, y, drawing = false) {
+  let best;
+  for (const { item, points } of pickSegments) {
+    if (drawing && item.id.startsWith("root-")) continue;
+    for (let i = 1; i < points.length; i++) {
+      const hit = projectToSegment(x, y, points[i - 1], points[i]);
+      if (!best || hit.distance < best.distance) {
+        best = { ...hit, id: item.id, attachment: (i - 1 + hit.t) / (points.length - 1) };
+      }
+    }
+  }
+  return best;
 }
 
 canvas.addEventListener("pointerdown", event => {
   if (down || event.button !== 0) return;
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left, y = event.clientY - rect.top;
+  if (drawBranch) {
+    if (engine && document.body.dataset.preview !== "ready") return;
+    const hit = pickBranch(x, y, true);
+    if (!hit || hit.distance > 14) return;
+    const radius = element("draw-radius").valueAsNumber;
+    if (!Number.isFinite(radius) || radius < 0.0005 || radius > 2) return status("Radius must be between 0.0005 and 2 m.");
+    stopGrowth();
+    canvas.setPointerCapture(event.pointerId);
+    down = { id: event.pointerId, yaw, pitch, pixels: viewScale, rect,
+      stroke: { parent: hit.id, attachment: hit.attachment, radius, points: [hit.point] } };
+    return;
+  }
   const handle = handles.map(item => ({ item, distance: Math.hypot(item.point[0] - x, item.point[1] - y) }))
     .sort((a, b) => a.distance - b.distance)[0];
   const picked = handle?.distance <= 14 ? handle.item : null;
@@ -740,6 +844,15 @@ canvas.addEventListener("pointerdown", event => {
 });
 canvas.addEventListener("pointermove", event => {
   if (!down || down.id !== event.pointerId) return;
+  if (down.stroke) {
+    const point = [event.clientX - down.rect.left, event.clientY - down.rect.top];
+    const last = down.stroke.points.at(-1);
+    if (Math.hypot(point[0] - last[0], point[1] - last[1]) >= 2) {
+      down.stroke.points.push(point);
+      draw();
+    }
+    return;
+  }
   if (down.handle) {
     const dx = event.clientX - down.x, dy = event.clientY - down.y;
     if (!down.moved && Math.hypot(dx, dy) < 2) return;
@@ -755,6 +868,27 @@ canvas.addEventListener("pointermove", event => {
 });
 canvas.addEventListener("pointerup", event => {
   if (!down || down.id !== event.pointerId) return;
+  if (down.stroke) {
+    const drag = down;
+    down = null;
+    const { points, ...stroke } = drag.stroke;
+    const offsets = strokeOffsets(points, drag);
+    const branches = state.drawnBranches ?? [];
+    const id = "drawn-" + (1 + Math.max(0, ...branches.map(branch => Number(branch.id.slice(6)))));
+    try {
+      if (offsets.length && Math.hypot(...offsets.at(-1)) >= 1e-6) {
+        const next = project({ ...state, drawnBranches: [...branches, { id, ...stroke, points: offsets }] });
+        selection = id;
+        setProject(next);
+      } else {
+        draw();
+      }
+    } catch (error) {
+      draw();
+      status(error.message);
+    }
+    return;
+  }
   if (down.handle) {
     const drag = down;
     down = null;
@@ -768,11 +902,9 @@ canvas.addEventListener("pointerup", event => {
   if (Math.hypot(event.clientX - down.x, event.clientY - down.y) < 5) {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
-    const hits = pickSegments.map(entry => ({ id: entry.item.id, distance: Math.min(...entry.points.slice(1).map((point, i) =>
-      distanceToSegment(x, y, [entry.points[i], point]))) }));
-    hits.sort((a, b) => a.distance - b.distance);
-    if (hits[0]?.distance < 10) {
-      selection = hits[0].id;
+    const hit = pickBranch(x, y);
+    if (hit?.distance < 10) {
+      selection = hit.id;
       syncSelection();
     }
   }
@@ -786,6 +918,7 @@ function cancelDrag(event) {
     selection = drag.handle.id;
     setProject(drag.origin, false);
   }
+  if (drag.stroke) draw();
 }
 canvas.addEventListener("pointercancel", cancelDrag);
 canvas.addEventListener("lostpointercapture", cancelDrag);
@@ -795,7 +928,7 @@ function zoomBy(factor) {
 }
 canvas.addEventListener("wheel", event => {
   event.preventDefault();
-  if (down?.handle) return;
+  if (down?.handle || down?.stroke) return;
   zoomBy(Math.exp(-event.deltaY * 0.001));
 }, { passive: false });
 element("orbit-left").onclick = () => { yaw -= 0.25; draw(); };
@@ -805,10 +938,21 @@ element("zoom-out").onclick = () => zoomBy(1 / 1.2);
 element("reset-view").onclick = () => { yaw = 0.6; pitch = 0.18; zoom = 1; draw(); };
 element("shape-mode").onclick = () => {
   editShape = !editShape;
+  if (editShape) drawBranch = false;
+  syncViewportTools();
+};
+element("draw-branch").onclick = () => {
+  drawBranch = !drawBranch;
+  if (drawBranch) editShape = false;
+  syncViewportTools();
+};
+function syncViewportTools() {
   element("shape-mode").setAttribute("aria-pressed", editShape);
   element("shape-hint").hidden = !editShape;
+  element("draw-branch").setAttribute("aria-pressed", drawBranch);
+  element("draw-hint").hidden = !drawBranch;
   draw();
-};
+}
 element("branch").onchange = event => { selection = event.target.value; syncSelection(); };
 element("pin").onclick = () => {
   try {

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plants 3D | Oak LOD comparison</title>
+  <style>
+    body { margin: 0; color: #1b2c24; background: #e2ebe2; font: 16px system-ui, sans-serif; }
+    header { position: absolute; top: 1rem; left: 1rem; padding: .8rem 1rem; background: #f7faf3; border-radius: .4rem; }
+    h1 { margin: 0 0 .35rem; font-size: 1.15rem; }
+    p { margin: .25rem 0; }
+    canvas { display: block; }
+    label { display: flex; align-items: center; gap: .6rem; }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>Oak detail levels</h1>
+    <p>Drag to orbit. Scroll or use the slider to zoom.</p>
+    <label>Distance <input id="distance" type="range" min="0" max="100" step="0.1" value="0" disabled></label>
+    <p id="status" role="status">Loading tree assets…</p>
+  </header>
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

@@ -114,6 +114,12 @@ test("the software renderer shows imported PNGs and warns about JPEGs", () => {
   const center = (32 * 64 + 32) * 4;
   assert.ok(pixels[center] > 150 && pixels[center + 1] < 20 && pixels[center + 2] < 20, "the bark image shows at full colour");
   assert.deepEqual(red.warnings, []);
+  const barkNormal = toDataUrl(png({ width: 1, height: 1, pixels: new Uint8Array([128, 255, 128, 255]) }), "image/png");
+  const shaded = renderPreview(project({ ...state, images: { ...state.images, barkNormal } }), geometry,
+    { views: ["front"], size: 64, background: "transparent", inflate: inflateSync });
+  const shadedPixels = decodePng(shaded.png, { inflate: inflateSync }).pixels;
+  assert.ok(shadedPixels[center] > pixels[center] + 10, "the tangent-space normal changes the light");
+  assert.equal(shadedPixels[center + 3], pixels[center + 3], "normal maps do not affect opacity");
   const jpeg = renderPreview({ ...state, images: { bark: embedded("bark.jpg") } }, geometry, { views: ["front"], size: 64 });
   assert.match(jpeg.warnings[0], /Image bark is not shown/);
 });

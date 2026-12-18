@@ -1,11 +1,12 @@
 # Plants 3D Studio
 
-Plants 3D Studio is a procedural vegetation authoring tool for artists and
-technical users who need editable plants for environments, games, animation,
-or architectural visualization. Generate a tree, adjust its trunk, branches,
-twigs, and leaves, then save the editable project or export a Y-up OBJ, GLB, or USD in meters.
-Generators, scene inputs, and individual branch edits share one project format
-across desktop, mobile, and automated production workflows.
+Create a plant, shape individual branches and export a Y-up OBJ, GLB or USD in meters.
+Use the same editable project on desktop, mobile and the command line.
+
+[Download Studio](#download) · [Run the CLI](#command-line) · [Use the JavaScript package](#javascript-package)
+
+On Windows, [PlantFactory through PF2B](docs/pf2b.md) is an optional desktop
+and CLI source for single or multi-resolution FBX exports in an isolated worker or existing bridge session.
 
 ## Authorship
 
@@ -53,6 +54,10 @@ handle to move the tip or its circular handle to bend the centerline. The trunk
 has a bend handle. Descendants follow the edited curve and the edit remains
 attached to the same segment ID when the plant regenerates. Use **Clear shape**
 (bend and spine nodes) or **Clear pin** to restore the corresponding procedural default.
+
+Choose **Draw branch**, set a radius, and draw outward from a trunk or branch in the viewport.
+The stroke becomes an editable branch with its own twigs and leaves. Studio saves it in `drawnBranches`,
+with a stable `drawn-N` ID and an attachment along its parent. Drawing is one undoable action.
 
 Set **Spine nodes** on the Branches node to give every branch, twig, and the trunk
 several control nodes instead of one curve. **Gnarl** offsets those nodes
@@ -153,6 +158,10 @@ trunk, as on figs and kapok trees. Roots are segments named `root-1`, `root-2`, 
 pinned, and bent like branches. See the `english-oak` and `moreton-bay-fig` presets, or
 `node apps/cli/main.js export --preset english-oak --roots 8 --buttress 0.4 --output oak.glb`.
 
+Set `undergroundRoots` and `rootDepth` to show roots below the soil line in a cutaway.
+Herbaceous plants use thinner roots for a fibrous root ball. Below-ground roots have stable IDs starting at
+`root-17` and support pruning and shape edits. In the CLI, use `--underground-roots 18 --root-depth 0.16` for a small nursery plant.
+
 ### Species library
 
 Run `node apps/cli/main.js presets` to list the library, or `presets --category shrub --json`.
@@ -231,6 +240,9 @@ entries `"nodePresets": ["daisy-heads", "my-twigs.json"]`. A preset file looks l
 
 ### Growth forms
 
+<details>
+<summary>Growth settings by plant type</summary>
+
 The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) picks the plant's structure:
 
 - `woody` (default): trunk, branches, and twigs for trees and shrubs.
@@ -241,6 +253,37 @@ The **Growth form** control on the Trunk node (`--form`, `"form"` in a project) 
   above `crownBase`, with pipe-model branch thickness. It avoids walls and obstacles and thins under shade. See the
   `european-beech` preset. **Junction weld** (`weld`, 0–1) starts every child branch on its parent's surface with a
   collar, blended normals, and continuous bark UVs instead of overlapping tubes.
+
+  Set `branchLevels` in a woody project JSON to give each level of a procedural crown its own branching rules.
+  The first entry describes branches on the trunk, the second describes branches on those branches, and so on
+  for up to four levels. Open the project JSON in Studio or pass it to the CLI with `--project`.
+
+  ```json
+  {
+    "form": "woody",
+    "seed": 7,
+    "height": 12,
+    "branchLevels": [
+      { "count": 12, "length": 0.42, "angle": 85, "rotation": 137.5, "curvature": 42, "taper": 0.92 },
+      { "count": 4, "length": 0.55, "angle": 55, "rotation": 155, "curvature": 15, "taper": 0.95 }
+    ]
+  }
+  ```
+
+  `count` is per parent. This example grows up to 12 primary branches and 48 side branches.
+  `length` is the maximum branch length relative to its parent, with shorter branches near the parent's tip.
+  `angle` is measured from the parent tangent, `rotation` is the turn around the parent between siblings,
+  and `curvature` is the total turn of the branch. All three use degrees. Positive curvature turns toward
+  the parent tangent. `taper` ranges from 0 (constant radius) to 1 (nearly pointed).
+  The levels replace the flat branch count, spread, and twig settings for this crown. The flat curvature
+  still controls the trunk.
+  Set `"branchProfile": "cone"` for long lower limbs or `"branchProfile": "ellipsoid"` for a wider middle.
+  `dome`, `column`, and `vase` give a rounded top, even lengths, and a wider upper crown, respectively.
+  If omitted, the project uses `classic`, the original per-level length profile. Studio shows **Crown profile**
+  in the Branches node for these projects, and the CLI accepts `--branch-profile`.
+  To grow two leaders, add `"trunkFork": { "height": 0.3, "angle": 46 }` to the project JSON.
+  The trunk divides 30% of the way up, the leaders spread by 46°, and each grows its own branch levels.
+
 - `rosette`: leaves radiating from a short basal crown (`height` is the crown height). Outer leaves are the
   longest and flattest; inner leaves are shorter and more upright.
 - `grass`: a clump of arching strap blades (`leaves` blades of `leafSize`, rising inside a `clump` wide tuft), with
@@ -277,7 +320,12 @@ Each form has a library preset: `feather-reed-grass`, `lady-fern`, `echeveria`, 
 `scarlet-runner-bean`, and `common-ivy`. Projects, the CLI, and exports stay in metres, for example
 `node apps/cli/main.js export --form rosette --height 0.02 --leaves 24 --leaf-size 0.15 --output rosette.glb`.
 
+</details>
+
 ### Flowers
+
+<details>
+<summary>Flower shapes and controls</summary>
 
 The **Flowers** node (`--inflorescence`, `"inflorescence"` in a project) adds flowers at the shoot tips: every
 shoot of a soft stem, the terminal shoots of a woody plant, or a flowering stalk (`stalkLength`) that rises from a
@@ -313,12 +361,18 @@ and `flowerFlare` (0–1) turns the rim and lobe tips outward. Shaped flowers ge
 `centerColor`, and the corolla exports as its own opaque, double-sided **Corollas** material (OBJ group `Corolla`).
 Composite heads ignore the shape.
 
+</details>
+
 ### Leaves and fruit
+
+<details>
+<summary>Leaf and fruit controls</summary>
 
 **Leaf shape** (`leafShape`) replaces the classic leaf card with a shaped blade: `elliptic`, `ovate`, `obovate`,
 `lanceolate`, `linear`, `needle`, `round`, `cordate` (heart), or `lobed` (oak, maple). For any other outline, give
 `leafProfile`: 2–16 half-widths from base to tip (`--leaf-profile 0.2,0.9,1,0.6,0`, or the Custom outline field in
-Studio). Shaped blades also take a leaf stalk (`petiole`), `leafDroop`, a midrib `leafFold`, and toothed margins
+Studio). For woody trees, `leafFacing` (0–1) biases the leaf blades to extend outward, with their upper
+surfaces facing the sky and crown exterior. Shaped blades also take a leaf stalk (`petiole`), `leafDroop`, a midrib `leafFold`, and toothed margins
 (`serration`). `phyllotaxis` arranges leaves along shoots: `spiral` (golden angle), `alternate`, `opposite` pairs, or
 `whorled`. Shaped blades cost more triangles than cards, so large trees may need a lower `leaves` count or a budget.
 
@@ -330,6 +384,8 @@ set).
 **Materials** stay assigned in every export. GLB writes one primitive per material: **Bark**, **Foliage**,
 **Petals**, **Flower centres**, and **Fruit** (only the ones the plant uses, after Bark and Foliage). An OBJ written to
 a file gets a matching `.mtl` library next to it, and each group selects its material with `usemtl`.
+
+</details>
 
 ### Studio walkthrough
 
@@ -366,6 +422,19 @@ an iOS Simulator app. Pushing a version tag (`git tag v0.3.0 && git push origin 
 desktop bundles as a GitHub release, which the [Download](#download) section links to. Store releases and signed
 device packages are planned.
 
+## Draft from a brief with Ollama
+
+Requires Node.js 22+. Ollama chooses from the installed species presets and proposes mature height, maturity and crown spread. The project CLI writes a normal editable plant. Open the result in Studio or export it with `node apps/cli/main.js export --project birch.plants.json --output birch.glb`.
+
+From the source checkout, use Python 3.11+ and a running local Ollama with a model that supports structured output. The default is `gemma3:4b`. Choose an installed local model with `--model`.
+
+```sh
+python scripts/ollama_draft.py --models
+python scripts/ollama_draft.py "A mature silver birch 5 metres tall with a narrow crown" --output birch.plants.json
+```
+
+The helper sends the brief and allowed settings to `127.0.0.1:11434` using only `GET /v1/models` and `POST /v1/chat/completions`. It never downloads a model or falls back to another service. Omit `--output` for JSON on stdout. Existing files are never overwritten. Save the draft to reproduce the settings. Run `python scripts/test_ollama_draft.py` for offline checks.
+
 ## JavaScript package
 
 The engine, presets, and exporters are packaged for Node.js and browsers as
@@ -376,6 +445,9 @@ See [docs/library.md](docs/library.md) for the API and compatibility policy.
 and publishes it, after approval, when a `library-v<version>` tag is pushed.
 
 ## Command line
+
+<details>
+<summary>Project, export and generation commands</summary>
 
 The CLI is designed to be called by AI agents as well as people. Agents should
 start with [llms.txt](llms.txt), the [agent guide](docs/agents-guide.md), and the
@@ -441,6 +513,41 @@ node apps/cli/main.js export --project tree.plants.json --animation wind --outpu
 The original dependency-free Python prototype is still available as
 `python generate_tree.py tree.obj`.
 
+### Export a matched pair for a distant plant
+
+From the source checkout with Node.js 22+, save the editable project and
+generate two static GLBs. Use a fresh output directory whose parent exists.
+
+```sh
+node apps/cli/main.js project --preset silver-birch --seed 42 --output birch.plants.json
+node apps/cli/detail-pair.js birch.plants.json birch-pair
+```
+
+You can also pass a preset name directly, for example
+`node apps/cli/detail-pair.js silver-birch another-pair`. The standalone
+script uses the same seed, age and project settings for `full.glb` (LOD 0)
+and `low.glb` (LOD 1). It resolves image paths relative to the saved project.
+
+Read `birch-pair/pair.json` after a successful run. Its `levels` array
+records each filename, LOD, triangle count, byte length and SHA-256 digest.
+If LOD 1 has no fewer triangles, the script stops before writing the manifest.
+Use a fresh directory on retry. For City Dressing, package the matching
+`full.glb` and supply the pair manifest for that placement. A matching
+hash verifies file identity. The pair starts with `validated: false`.
+Compare canopy edges, bark, shadows and leaf coverage at the largest
+projected size in the shot before accepting a distant version.
+
+### Generation workers
+
+The CLI starts a native Rust worker when the binary is available.
+Run `npm run build:engine` to build it. Without that binary the CLI uses
+the bundled WebAssembly engine. Use `--backend js` with the main CLI to
+choose WebAssembly explicitly. Check the JSON result for `backend`
+(`rust` or `rust-wasm`) and `warnings`. The standalone pair exporter
+chooses this backend automatically and closes the worker after both exports.
+
+</details>
+
 ## GPU generation
 
 GPU generation is being rebuilt in Rust with CubeCL (native CUDA on NVIDIA, and
@@ -473,7 +580,12 @@ editing and reproducible command-line generation.
 - `apps/studio` contains the shared editor, with an Electron shell in `apps/desktop`.
 - `android` and `ios` contain the Capacitor native projects.
 
-Run `npm test` for the engine and CLI tests. After `npm run build`, run
+Run `npm test` for the Node suite. For a quick export check use
+`node --test tests/detail-pair.test.js tests/generation-backend.test.js tests/agent-docs.test.js`.
+Run `python scripts/test_ollama_draft.py` separately for offline draft tests.
+Rust engine changes also need `cargo test --manifest-path engine/Cargo.toml`.
+
+After `npm run build`, run
 `npx electron scripts/smoke-desktop.cjs` on a desktop session to test that the
 editor opens and responds to modeling controls. Use
 `--screenshots=docs/images` with the smoke test to refresh the walkthrough images.

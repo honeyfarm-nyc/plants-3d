@@ -6,7 +6,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { deflateSync, inflateSync } from "node:zlib";
 import { embedImages, resolveImages } from "./images.js";
 import { textureFiles } from "../../src/texture-files.js";
-import { billboardGlb, drawCalls, exportAges, glb, glbScene, impostorGlb, instancingModes, windDataModes } from "../../src/glb.js";
+import { billboardGlb, drawCalls, exportAges, glb, glbScene, impostorGlb, instancingModes, meshDrawCalls, windDataModes } from "../../src/glb.js";
 import { cliVersion } from "../../src/describe.js";
 import { PlantsError } from "../../src/errors.js";
 import { applyPreset, presets, project } from "../../src/project.js";
@@ -427,7 +427,7 @@ export async function runJob(job, engine) {
       }
       outputs.push({ path: output.path, format: "glb", impostor: { frames: atlas.frames, size: atlas.size,
         layout: atlas.hemi ? "hemi-octahedral" : "octahedral", radius: Math.round(atlas.radius * 1e4) / 1e4 }, lod: level, triangles: 2,
-        ...await written(output.path, impostorGlb(state, atlas, { deflate: deflateSync, geometry: result.meshes[0] })) });
+        drawCalls: 1, ...await written(output.path, impostorGlb(state, atlas, { deflate: deflateSync, geometry: result.meshes[0] })) });
       continue;
     }
     if (output.billboard) {
@@ -440,7 +440,7 @@ export async function runJob(job, engine) {
       }
       outputs.push({ path: output.path, format: "glb", billboard: { planes: atlas.cells.length, size: atlas.height,
         extent: Math.round(atlas.extent * 1e4) / 1e4 }, lod: level, triangles: atlas.cells.length * 2,
-        ...await written(output.path, billboardGlb(state, atlas, { deflate: deflateSync })) });
+        drawCalls: 1, ...await written(output.path, billboardGlb(state, atlas, { deflate: deflateSync })) });
       continue;
     }
     const triangles = triangleCount(result.meshes[0]);
@@ -456,6 +456,7 @@ export async function runJob(job, engine) {
       : output.format === "usda" ? usda(state, result.meshes[0], { name: stem, maps: textures.maps })
       : glb(state, { animation: output.animation, windData: output.windData, quantize: output.quantize, meshAtAge: age => byAge.get(age) });
     outputs.push({ path: output.path, format: output.format, animation: output.animation, lod: level,
+      ...(output.format === "glb" ? { drawCalls: meshDrawCalls(result.meshes[0]) } : {}),
       ...(output.windData !== "attributes" ? { windData: output.windData } : {}), triangles, ...await written(output.path, content) });
     if (materials) {
       const path = join(dirname(output.path), materials);
@@ -497,7 +498,7 @@ async function runForest(job, engine) {
     backend = result.backend;
     const [tree, surface] = [result.trees[0], result.meshes[0]];
     const materials = asset.format === "obj" ? basename(asset.path).replace(/\.[^.]*$/, "") + ".mtl" : null;
-    const content = asset.format === "obj" ? obj(state, surface, { materials }) : glb(state);
+    const content = asset.format === "obj" ? obj(state, surface, { materials }) : glb(state, { meshAtAge: () => surface });
     const file = await written(asset.path, content);
     if (materials) {
       const textures = textureFiles(state, basename(asset.path).replace(/\.[^.]*$/, ""), { deflate: deflateSync, geometry: surface });
@@ -508,7 +509,8 @@ async function runForest(job, engine) {
     const species = asset.preset ? presets[asset.preset] : null;
     records.push({ name: asset.name, species: asset.species, path: asset.path, format: asset.format,
       ...(asset.preset ? { preset: asset.preset, presetVersion: species.version, scientificName: species.scientificName } : {}),
-      seed: state.seed, lod, project: { ...asset.state, lod }, stats, ...file });
+      seed: state.seed, lod, project: { ...asset.state, lod }, stats,
+      ...(asset.format === "glb" ? { drawCalls: meshDrawCalls(surface) } : {}), ...file });
     built.push({ name: asset.name, state, geometry: surface });
   }
   const index = new Map(records.map((record, i) => [record.name, i]));
@@ -534,6 +536,7 @@ async function runForest(job, engine) {
       drawCalls: drawCalls(sceneAssets, sceneInstances, job.instancing), ...await written(job.scene, scene) });
   }
   outputs.push(...records.map(record => ({ path: record.path, format: record.format, asset: record.name,
+    ...(record.drawCalls === undefined ? {} : { drawCalls: record.drawCalls }),
     triangles: record.stats.triangles, bytes: record.bytes, sha256: record.sha256 })));
   const warnings = instances.length < job.count
     ? ["Placed " + instances.length + " of " + job.count + " trees; reduce forest.spacing or enlarge forest.area."] : [];

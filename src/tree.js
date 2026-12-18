@@ -2,7 +2,8 @@
 // Plant generation itself lives in the Rust engine (engine/); grow() and mesh() come from it via WebAssembly.
 import { mesh } from "./engine.js";
 import { project } from "./project.js";
-import { faceGroups, materialColors, surfaces } from "./surfaces.js";
+import { materialColors, surfaces } from "./surfaces.js";
+import { meshFaces, meshTriangleCount, meshVectorReader, meshVertexCount } from "./mesh-frame.js";
 export { generate, grow, mesh } from "./engine.js";
 
 const add = (a, b) => a.map((value, i) => value + b[i]);
@@ -58,19 +59,31 @@ export function mtl(input, { maps = {} } = {}) {
 // `materials` assigns a material to each group with usemtl: a file name also references that .mtl library
 // (written by mtl()); true assigns materials without a library. Omitted, the output is the original plain OBJ.
 export function obj(input, geometry = mesh(input), { materials } = {}) {
-  const { vertices, uv, normals } = geometry;
+  const vertices = meshVectorReader(geometry, "vertices", 3);
+  const uv = meshVectorReader(geometry, "uv", 2);
+  const normals = meshVectorReader(geometry, "normals", 3);
+  const count = meshVertexCount(geometry);
   const rows = ["# Plants 3D | Y up | meters", ...(typeof materials === "string" ? ["mtllib " + materials] : []), "o Tree"];
   // 9 significant digits, without trailing zeros (written out by hand: dense meshes have millions of numbers).
   const n = value => Number(value.toPrecision(9));
-  for (const [x, y, z] of vertices) rows.push("v " + n(x) + " " + n(y) + " " + n(z));
+  for (let i = 0; i < count; i++) {
+    const [x, y, z] = vertices(i);
+    rows.push("v " + n(x) + " " + n(y) + " " + n(z));
+  }
   // OBJ texture coordinates start at the bottom of the image; the mesh's are glTF's (top), so v is flipped.
-  for (const [u, v] of uv) rows.push("vt " + n(u) + " " + n(1 - v));
-  for (const [x, y, z] of normals) rows.push("vn " + n(x) + " " + n(y) + " " + n(z));
-  for (const [group, faces] of faceGroups(geometry).map((faces, i) => [surfaces[i].obj, faces])) {
-    if (!faces.length) continue;
+  for (let i = 0; i < count; i++) {
+    const [u, v] = uv(i);
+    rows.push("vt " + n(u) + " " + n(1 - v));
+  }
+  for (let i = 0; i < count; i++) {
+    const [x, y, z] = normals(i);
+    rows.push("vn " + n(x) + " " + n(y) + " " + n(z));
+  }
+  for (const { key, obj: group } of surfaces) {
+    if (!meshTriangleCount(geometry, key)) continue;
     rows.push("g " + group, ...(materials ? ["usemtl " + group] : []));
     // A loop, not push(...faces), which overflows the call stack for meshes with ~100k+ faces.
-    for (const face of faces) {
+    for (const face of meshFaces(geometry, key)) {
       let row = "f";
       for (const index of face) row += " " + index + "/" + index + "/" + index;
       rows.push(row);

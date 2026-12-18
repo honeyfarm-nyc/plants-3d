@@ -98,6 +98,11 @@ test("GPU-instanced scenes place every tree where plain nodes do", () => {
   const primitives = asset => asset.geometry.wood.length && asset.geometry.foliage.length ? 2 : 1;
   assert.equal(drawCalls(assets, instances, "gpu"), primitives(assets[0]) + primitives(assets[1]));
   assert.equal(drawCalls(assets, instances), 4 * primitives(assets[0]) + 3 * primitives(assets[1]));
+  const unrotated = instances.map(instance => ({ ...instance, rotation: 0, scale: 1 }));
+  const simple = parse(glbScene(assets, unrotated, { instancing: "gpu" }));
+  for (const node of simple.gltf.nodes.slice(1)) {
+    assert.deepEqual(Object.keys(node.extensions.EXT_mesh_gpu_instancing.attributes), ["TRANSLATION"]);
+  }
 });
 
 test("CLI and forest specs expose quantization and instancing", () => {
@@ -106,7 +111,11 @@ test("CLI and forest specs expose quantization and instancing", () => {
     const run = args => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", cwd: folder });
     let result = run(["export", "--branches", "4", "--quantize", "--output", "q.glb", "--json"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(JSON.parse(result.stdout).error?.field ?? null, null);
+    const exported = JSON.parse(result.stdout);
+    assert.equal(exported.error?.field ?? null, null);
+    const file = readFileSync(join(folder, "q.glb"));
+    const primitives = parse(file).gltf.meshes[0].primitives.length;
+    assert.deepEqual([exported.outputs[0].drawCalls, exported.outputs[0].bytes], [primitives, file.length]);
     result = run(["export", "--quantize", "--format", "obj", "--output", "q.obj", "--json"]);
     assert.equal(JSON.parse(result.stdout).error.field, "quantize");
     writeFileSync(join(folder, "forest.json"), JSON.stringify({ name: "small", forest: { count: 6, area: [20, 20], spacing: 2,
@@ -114,9 +123,11 @@ test("CLI and forest specs expose quantization and instancing", () => {
       scene: "scene.glb", instancing: "gpu", quantize: true }));
     result = run(["generate", "--spec", "forest.json", "--json"]);
     assert.equal(result.status, 0, result.stdout);
-    const scene = JSON.parse(result.stdout).jobs[0].outputs.find(output => output.path.endsWith("scene.glb"));
+    const outputs = JSON.parse(result.stdout).jobs[0].outputs;
+    const scene = outputs.find(output => output.path.endsWith("scene.glb"));
     assert.deepEqual([scene.instancing, scene.quantize], ["gpu", true]);
     assert.ok(scene.drawCalls >= 1 && scene.drawCalls <= 4 && scene.bytes > 0);
+    assert.ok(outputs.filter(output => output.asset).every(output => output.drawCalls > 0 && output.bytes > 0));
     writeFileSync(join(folder, "bad.json"), JSON.stringify({ forest: { species: [{ preset: "silver-birch" }] }, placements: "p.json",
       instancing: "fast" }));
     assert.equal(JSON.parse(run(["generate", "--spec", "bad.json", "--json"]).stdout).error.field, "instancing");

@@ -1,6 +1,7 @@
 // Seasonal foliage: which leaves show, how large they are, and their colours.
 // A project stores its own seasonal table (`seasons`) so previews and exports stay reproducible.
 import { invalid } from "./errors.js";
+import { meshVertexCount } from "./mesh-frame.js";
 
 export const seasonNames = ["spring", "summer", "autumn", "winter"];
 const hex = /^#[0-9a-f]{6}$/i;
@@ -83,7 +84,7 @@ export function foliageTints(state, geometry) {
   const palette = seasonProfile(state)?.leafColors;
   if (!palette || palette.length < 2) return null;
   const colors = palette.map(unit);
-  const tints = new Float32Array(geometry.vertices.length * 3).fill(1);
+  const tints = new Float32Array(meshVertexCount(geometry) * 3).fill(1);
   for (const part of geometry.parts) {
     if (!/\/leaf-\d+$/.test(part.id)) continue;
     const color = colors[Math.floor(random(state.seed, part.id, "season-color") * colors.length)];

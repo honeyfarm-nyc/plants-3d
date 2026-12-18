@@ -3,11 +3,12 @@
 // UsdUVTexture colour, cut-out and normal-map inputs that reference image files beside the .usda; animation stays GLB-only.
 import { mesh } from "./engine.js";
 import { project } from "./project.js";
-import { faceGroups, materialColors, surfaces } from "./surfaces.js";
+import { materialColors, surfaces } from "./surfaces.js";
+import { meshFaces, meshTriangleCount, meshVectorReader } from "./mesh-frame.js";
 import { wraps } from "./textures.js";
 
 const number = n => String(Number(n.toPrecision(9)));
-const tuple = values => "(" + values.map(number).join(", ") + ")";
+const tuple = values => "(" + Array.from(values, number).join(", ") + ")";
 const list = (items, format) => "[" + items.map(format).join(", ") + "]";
 const quote = text => JSON.stringify(String(text));
 const linear = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -21,6 +22,9 @@ function identifier(name, fallback) {
 // Faces of one surface re-indexed onto their own compact vertex arrays.
 function submesh(geometry, faces) {
   const index = new Map(), points = [], normals = [], st = [], counts = [], indices = [];
+  const pointsAt = meshVectorReader(geometry, "vertices", 3);
+  const normalAt = meshVectorReader(geometry, "normals", 3);
+  const uvAt = meshVectorReader(geometry, "uv", 2);
   for (const face of faces) {
     counts.push(face.length);
     for (const one of face) {
@@ -28,10 +32,11 @@ function submesh(geometry, faces) {
       if (local === undefined) {
         local = points.length;
         index.set(one, local);
-        points.push(geometry.vertices[one - 1]);
-        normals.push(geometry.normals[one - 1]);
+        points.push(pointsAt(one - 1));
+        normals.push(normalAt(one - 1));
         // USD texture coordinates start at the bottom of the image; the mesh's are glTF's (top).
-        st.push([geometry.uv[one - 1][0], 1 - geometry.uv[one - 1][1]]);
+        const [u, v] = uvAt(one - 1);
+        st.push([u, 1 - v]);
       }
       indices.push(local);
     }
@@ -52,13 +57,12 @@ export function usda(input, geometry = mesh(input), { name = "Plant", maps = {} 
   const state = project(input);
   const root = identifier(name, "Plant");
   const colors = materialColors(state);
-  const groups = faceGroups(geometry);
   const rows = ["#usda 1.0", "(", `    defaultPrim = ${quote(root)}`, "    metersPerUnit = 1", '    upAxis = "Y"',
     `    doc = "Plants 3D | Y up | meters | seed ${state.seed}"`, ")", "",
     `def Xform ${quote(root)} (`, '    kind = "component"', ")", "{"];
-  surfaces.forEach((surface, i) => {
-    if (!groups[i].length) return;
-    const part = submesh(geometry, groups[i]);
+  surfaces.forEach(surface => {
+    if (!meshTriangleCount(geometry, surface.key)) return;
+    const part = submesh(geometry, meshFaces(geometry, surface.key));
     rows.push(
       `    def Mesh ${quote(surface.obj)} (`, '        prepend apiSchemas = ["MaterialBindingAPI"]', "    )", "    {",
       `        float3[] extent = ${list(extent(part.points), tuple)}`,
@@ -74,7 +78,7 @@ export function usda(input, geometry = mesh(input), { name = "Plant", maps = {} 
   });
   rows.push('    def Scope "Materials"', "    {");
   surfaces.forEach((surface, i) => {
-    if (!groups[i].length) return;
+    if (!meshTriangleCount(geometry, surface.key)) return;
     const path = `/${root}/Materials/${surface.obj}`;
     const map = surface.texture ? maps[surface.texture] ?? {} : {};
     const wrap = surface.texture && wraps[surface.texture] ? "repeat" : "clamp";

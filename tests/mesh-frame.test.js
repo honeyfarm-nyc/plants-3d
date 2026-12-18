@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeMesh, splitFrame } from "../src/mesh-frame.js";
+import { decodeMesh, packedMeshField, splitFrame } from "../src/mesh-frame.js";
 import { obj } from "../src/tree.js";
 import { glb } from "../src/glb.js";
 import { project } from "../src/project.js";
+import { usda } from "../src/usd.js";
+import { renderPreview } from "../src/render.js";
 
 // A frame by hand: header line, then 8-byte-aligned float64 and uint32 buffers.
 function frame(mesh) {
@@ -36,6 +38,18 @@ test("binary frames decode to the same mesh objects as JSON, and old JSON-only r
     parts: [{ id: "trunk", parent: null, first: 0, count: 3, pivot: [0, 0, 0] }] };
   const { header, binary } = splitFrame(frame(mesh));
   assert.equal(binary.byteLength, header.binary);
+  const stored = decodeMesh(header.result.meshes[0], binary);
+  const state = project({ textures: "procedural" });
+  assert.deepEqual(glb(state, { meshAtAge: () => stored }), glb(state, { meshAtAge: () => mesh }));
+  assert.equal(obj(state, stored), obj(state, mesh));
+  assert.equal(usda(state, stored), usda(state, mesh));
+  const options = { size: 64, views: ["front"] };
+  assert.deepEqual(renderPreview(state, stored, options).png, renderPreview(state, mesh, options).png);
+  assert.ok(packedMeshField(stored, "vertices") instanceof Float64Array);
+  assert.ok(packedMeshField(stored, "wood").indices instanceof Uint32Array);
+  stored.vertices[0][0] = 0.25;
+  assert.equal(packedMeshField(stored, "vertices"), undefined);
+  assert.match(obj(state, stored), /^v 0.25 1.5 -2$/m);
   assert.deepEqual(decodeMesh(header.result.meshes[0], binary), mesh);
   const legacy = splitFrame(new TextEncoder().encode(JSON.stringify({ id: 2, result: { trees: [] } })));
   assert.deepEqual(legacy, { header: { id: 2, result: { trees: [] } }, binary: null });

@@ -1,18 +1,20 @@
 // Summary numbers for generated plants, used in CLI results and budgets.
-import { faceGroups } from "./surfaces.js";
+import { surfaces } from "./surfaces.js";
+import { meshTriangleCount, meshVertexCount, packedMeshField } from "./mesh-frame.js";
 
 export function triangleCount(geometry) {
-  let count = 0;
-  for (const faces of faceGroups(geometry)) for (const face of faces) count += face.length - 2;
-  return count;
+  return surfaces.reduce((count, { key }) => count + meshTriangleCount(geometry, key), 0);
 }
 
 export function plantStats(tree, geometry) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (const vertex of geometry.vertices) {
+  const packed = packedMeshField(geometry, "vertices");
+  const vertices = meshVertexCount(geometry);
+  for (let i = 0; i < vertices; i++) {
     for (let axis = 0; axis < 3; axis++) {
-      min[axis] = Math.min(min[axis], vertex[axis]);
-      max[axis] = Math.max(max[axis], vertex[axis]);
+      const value = packed ? packed[i * 3 + axis] : geometry.vertices[i][axis];
+      min[axis] = Math.min(min[axis], value);
+      max[axis] = Math.max(max[axis], value);
     }
   }
   const round = values => values.map(value => Number.isFinite(value) ? Math.round(value * 1e4) / 1e4 : 0);
@@ -21,7 +23,7 @@ export function plantStats(tree, geometry) {
     leaves: tree.leaves.length,
     flowers: tree.flowers?.length ?? 0,
     fruit: tree.fruit?.length ?? 0,
-    vertices: geometry.vertices.length,
+    vertices,
     triangles: triangleCount(geometry),
     bounds: { min: round(min), max: round(max) }
   };

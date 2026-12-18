@@ -9,6 +9,14 @@ import { decodeMesh, decodeResult, splitFrame } from "../src/mesh-frame.js";
 // Projects that exercise every engine feature; shared with tests/python-worker.test.js in spirit.
 export const parityInputs = [
   {},
+  { drawnBranches: [{ id: "drawn-1", parent: "trunk", attachment: 0.55, radius: 0.04,
+    points: [[0.3, 0.25, 0], [0.8, 0.35, -0.1], [1.4, 0.8, -0.1]] }], leaves: 3 },
+  { form: "stem", height: 0.3, undergroundRoots: 18, rootDepth: 0.2, pruned: ["root-18"] },
+  { branchLevels: [
+    { count: 5, length: 0.42, angle: 85, rotation: 137.5, curvature: 42, taper: 0.92 },
+    { count: 3, length: 0.55, angle: 55, rotation: 155, curvature: -15, taper: 0.95 }
+  ], branchProfile: "ellipsoid", trunkFork: { height: 0.3, angle: 46 }, leaves: 3, pruned: ["branch-2/twig-1"] },
+  { branches: 5, twigs: 2, leaves: 7, leafFacing: 0.7, leafShape: "ovate" },
   { branches: 5, leaves: 4, seed: -2147483648, bends: { trunk: [0, 0, 0] } },
   { ...presets["silver-birch"].settings, branches: 6, lod: 1, wall: 1.4, shade: 0.35,
     volumes: [
