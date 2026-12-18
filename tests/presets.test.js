@@ -32,7 +32,7 @@ test("every preset is valid, categorised, documented, and generates a reasonable
     const low = state.form === "fern" ? 0.1 : 0.6;
     assert.ok(top > state.height * low && top < state.height * 1.6 + flowering, id + " height is plausible (" + top + ")");
     assert.ok(existsSync(new URL("../docs/images/presets/" + id + ".png", import.meta.url)), id + " thumbnail (npm run thumbnails)");
-    assert.ok(readFileSync(new URL("../README.md", import.meta.url), "utf8").includes("`" + id + "`"), id + " in README");
+    assert.ok(readFileSync(new URL("../docs/using-studio.md", import.meta.url), "utf8").includes("`" + id + "`"), id + " in docs/using-studio.md");
   }
   assert.deepEqual(Object.keys(categories), ["tree", "shrub", "flower", "small-plant", "grass", "climber", "cactus"]);
   for (const category of Object.keys(categories)) assert.ok(Object.values(presets).some(preset => preset.category === category));
